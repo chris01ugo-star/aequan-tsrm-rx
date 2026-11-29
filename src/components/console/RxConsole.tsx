@@ -68,7 +68,7 @@ export function RxConsole() {
   const [doorClosed, setDoorClosed] = useState(false);
   const [acceptance, setAcceptance] = useState<Acceptance>(INITIAL_ACCEPTANCE);
   const [quality, setQuality] = useState<QualityReview>(INITIAL_QUALITY);
-  const [technique, setTechnique] = useState<Technique>(DEFAULT_TECHNIQUE);
+  const [technique, setTechnique] = useState<Technique>(() => clampTechnique(DEFAULT_TECHNIQUE));
   const [shots, setShots] = useState<ExposureShot[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [exposureCount, setExposureCount] = useState(0);
@@ -114,7 +114,7 @@ export function RxConsole() {
 
   function resetExam() {
     if (timer.current !== null) window.clearTimeout(timer.current);
-    setTechnique(DEFAULT_TECHNIQUE);
+    setTechnique(clampTechnique(DEFAULT_TECHNIQUE));
     setShots([]);
     setSelectedIndex(0);
     setExposureCount(0);

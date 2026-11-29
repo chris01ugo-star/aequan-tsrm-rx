@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Box, Columns2, DoorOpen, LocateFixed, Maximize2, Minimize2, Minus, Plus, Radiation, RotateCcw, RotateCw, Ruler, ScanLine, User } from "lucide-react";
+import { Box, Columns2, LocateFixed, Maximize2, Minimize2, Minus, Plus, Radiation, RotateCcw, RotateCw, Ruler, ScanLine, User } from "lucide-react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { formatNum } from "@/lib/number";
+import { clampTechnique } from "@/lib/rxGeometry";
 import { PLAN_LAYER, ROOM_ONLY_LAYER, SIDE_LAYER } from "@/lib/room3dEquipment";
 import type { Technique } from "@/types/rx";
 import { createRoomScene, type RoomMode } from "@/components/sim/roomScene";
@@ -152,7 +153,7 @@ function placeOrtho(axial: THREE.OrthographicCamera, side: THREE.OrthographicCam
   side.lookAt(0, s.y, s.z);
 }
 
-type CameraPreset = "patient" | "tube" | "detector" | "room";
+type CameraPreset = "clinical" | "patient" | "tube" | "detector" | "room";
 type CameraCommand =
   | { kind: "preset"; preset: CameraPreset }
   | { kind: "orbit"; angle: number }
@@ -163,6 +164,11 @@ type Pose = { position: THREE.Vector3; target: THREE.Vector3 };
 /** Pose di camera relative al torace del paziente, così seguono centratura e decubito. */
 function presetPose(preset: CameraPreset, supine: boolean, focus: THREE.Vector3): Pose {
   const at = (x: number, y: number, z: number) => focus.clone().add(new THREE.Vector3(x, y, z));
+  if (preset === "clinical") {
+    return supine
+      ? { position: at(110, 86, 78), target: at(0, 6, 0) }
+      : { position: at(118, 42, -64), target: at(0, 6, 6) };
+  }
   if (preset === "tube") {
     return supine
       ? { position: at(34, 150, 74), target: at(0, 6, 0) }
@@ -190,7 +196,7 @@ function inside(rect: Rect | null, x: number, y: number) {
 }
 
 export function Room3DViewport({
-  technique,
+  technique: incoming,
   roomMode,
   variant = "full",
   fullscreen = false,
@@ -202,13 +208,22 @@ export function Room3DViewport({
   fullscreen?: boolean;
   onToggleFullscreen?: () => void;
 }) {
+  const technique = useMemo(() => clampTechnique(incoming), [incoming]);
   const feed = variant === "feed";
   const hostRef = useRef<HTMLDivElement>(null);
   const techniqueRef = useRef(technique);
   const modeRef = useRef<RoomMode>(roomMode ?? "training");
+  const landmarksRef = useRef(true);
+  const fieldLightRef = useRef(true);
+  const [landmarksOn, setLandmarksOn] = useState(true);
+  const [fieldLight, setFieldLight] = useState(true);
   const commandsRef = useRef<CameraCommand[]>([]);
   const [activePreset, setActivePreset] = useState<CameraPreset | null>("patient");
   const [touched, setTouched] = useState(false);
+  const chooseCamera = (preset: CameraPreset) => {
+    setRequestedView(preset === "room" ? "3d" : "split");
+    send({ kind: "preset", preset });
+  };
   const send = (command: CameraCommand) => {
     commandsRef.current.push(command);
     setActivePreset(command.kind === "preset" ? command.preset : null);
@@ -269,7 +284,7 @@ export function Room3DViewport({
 
     renderer.setClearColor(ROOM_CLEAR, 1);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.02;
+    renderer.toneMappingExposure = 1.08;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -305,7 +320,10 @@ export function Room3DViewport({
     controls.enableZoom = !feed;
     controls.enableRotate = !feed;
 
-    room.update(techniqueRef.current, modeRef.current);
+    room.update(techniqueRef.current, modeRef.current, {
+      landmarks: landmarksRef.current,
+      fieldLight: fieldLightRef.current,
+    });
     const initial = presetPose("patient", techniqueRef.current.decubitus === "SUPINO", room.patientFocus());
     main.position.copy(initial.position);
     controls.target.copy(initial.target);
@@ -358,6 +376,7 @@ export function Room3DViewport({
 
     let lastTechnique: Technique | null = null;
     let lastMode: RoomMode | null = null;
+    let lastFlags = "";
     let lastFrames: RoomFrames | null = null;
     let shadowKey = "";
 
@@ -375,8 +394,10 @@ export function Room3DViewport({
         dirty = true;
       }
 
-      if (current !== lastTechnique || currentMode !== lastMode) {
-        room.update(current, currentMode);
+      const flags = `${landmarksRef.current}|${fieldLightRef.current}`;
+      if (current !== lastTechnique || currentMode !== lastMode || flags !== lastFlags) {
+        lastFlags = flags;
+        room.update(current, currentMode, { landmarks: landmarksRef.current, fieldLight: fieldLightRef.current });
         const spans = orthoSpans(supine, current.dff);
         placeOrtho(axial, side, spans);
         if (layout.axial) fitOrtho(axial, layout.axial, spans.axialRight, spans.axialUp);
@@ -598,11 +619,22 @@ export function Room3DViewport({
               <span className="my-0.5 h-px w-5 bg-[#e3e8e5]" />
               <NavButton label="Centra sul paziente" onClick={() => send({ kind: "center" })}><LocateFixed size={15} /></NavButton>
             </div>
-            <div className="pointer-events-auto absolute right-3 bottom-3 flex rounded-full bg-white/92 p-1 shadow-[0_4px_18px_rgba(20,26,24,0.1)] backdrop-blur">
-              <PresetButton active={activePreset === "patient"} onClick={() => send({ kind: "preset", preset: "patient" })} icon={<User size={14} />}>Paziente</PresetButton>
-              <PresetButton active={activePreset === "tube"} onClick={() => send({ kind: "preset", preset: "tube" })} icon={<Radiation size={14} />}>Tubo</PresetButton>
-              <PresetButton active={activePreset === "detector"} onClick={() => send({ kind: "preset", preset: "detector" })} icon={<ScanLine size={14} />}>Detettore</PresetButton>
-              <PresetButton active={activePreset === "room"} onClick={() => send({ kind: "preset", preset: "room" })} icon={<DoorOpen size={14} />}>Sala</PresetButton>
+            <p className={`pointer-events-none absolute left-1/2 z-10 max-w-[calc(100%-9rem)] -translate-x-1/2 truncate rounded-full bg-[#141a18]/82 px-3 py-1 text-[11px] font-medium text-white tabular-nums ${touched ? "top-3" : "top-12"}`}>
+              SID {formatNum(technique.dff, 0)} cm · Campo {formatNum(technique.collW, 0)}×{formatNum(technique.collH, 0)} cm · CC {cc}° ML {formatNum(technique.tubeAngulationMLDeg, 0)}° · {technique.projection}
+            </p>
+            <div className="pointer-events-none absolute bottom-3 left-3 flex max-w-[calc(100%-72px)]">
+              <div className="pointer-events-auto flex max-w-full flex-wrap gap-1 rounded-2xl bg-white/92 p-1 shadow-[0_4px_18px_rgba(20,26,24,0.1)] backdrop-blur">
+                <PresetButton active={activePreset === "clinical"} onClick={() => chooseCamera("clinical")}>3/4</PresetButton>
+                <PresetButton active={activePreset === "patient"} onClick={() => chooseCamera("patient")} icon={<User size={14} />}>Paziente</PresetButton>
+                <PresetButton active={activePreset === "tube"} onClick={() => chooseCamera("tube")} icon={<Radiation size={14} />}>Tubo</PresetButton>
+                <PresetButton active={activePreset === "detector"} onClick={() => chooseCamera("detector")} icon={<ScanLine size={14} />}>Stativo</PresetButton>
+                <PresetButton active={requestedView === "plan"} onClick={() => setRequestedView("plan")}>Top / Side</PresetButton>
+                <PresetButton active={false} onClick={() => chooseCamera("patient")}>Reset</PresetButton>
+                <PresetButton active={fieldLight} onClick={() => { const next = !fieldLightRef.current; fieldLightRef.current = next; setFieldLight(next); }}>Luce campo</PresetButton>
+                {mode === "training" ? (
+                  <PresetButton active={landmarksOn} onClick={() => { const next = !landmarksRef.current; landmarksRef.current = next; setLandmarksOn(next); }}>Reperi</PresetButton>
+                ) : null}
+              </div>
             </div>
           </div>
         ) : null}
@@ -712,7 +744,7 @@ function PresetButton({
 }: {
   active: boolean;
   onClick: () => void;
-  icon: ReactNode;
+  icon?: ReactNode;
   children: string;
 }) {
   return (

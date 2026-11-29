@@ -46,11 +46,19 @@ function arm(track: Track, skin: THREE.Material): THREE.Group {
   elbow.position.y = -23.5;
   const fore = mesh(track, new THREE.CapsuleGeometry(2.05, 16, 3, 8), skin);
   fore.position.y = -34;
-  const hand = mesh(track, new THREE.BoxGeometry(3.3, 7.2, 1.5), skin);
-  hand.position.set(0, -45.2, 0.2);
-  const thumb = mesh(track, new THREE.BoxGeometry(1.1, 2.4, 1.1), skin);
-  thumb.position.set(1.5, -42.2, 0.8);
-  group.add(deltoid, upper, elbow, fore, hand, thumb);
+  const palm = mesh(track, new THREE.BoxGeometry(3.4, 4.2, 1.35), skin);
+  palm.position.set(0, -43.6, 0.15);
+  const hand = new THREE.Group();
+  hand.position.set(0, -46.2, 0.35);
+  for (let finger = 0; finger < 4; finger += 1) {
+    const digit = mesh(track, new THREE.CapsuleGeometry(0.38, 2.6, 2, 5), skin);
+    digit.position.set(-1.15 + finger * 0.78, -1.6, 0);
+    hand.add(digit);
+  }
+  const thumb = mesh(track, new THREE.CapsuleGeometry(0.42, 1.8, 2, 5), skin);
+  thumb.position.set(1.7, 0.4, 0.45);
+  thumb.rotation.z = -0.8;
+  group.add(deltoid, upper, elbow, fore, palm, hand, thumb);
   return group;
 }
 
@@ -159,12 +167,23 @@ function mountPatientGlb(
   const box = new THREE.Box3().setFromObject(source);
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
-  const scale = 175 / Math.max(size.y, 0.001);
+  const scale = 172 / Math.max(size.y, 0.001);
   source.scale.setScalar(scale);
-  source.position.copy(center).multiplyScalar(-scale);
+  source.position.set(-center.x * scale, -box.min.y * scale - 125, -center.z * scale);
   source.traverse((node) => {
     const item = node as THREE.Mesh;
     if (!item.isMesh) return;
+    item.castShadow = true;
+    item.receiveShadow = true;
+    const materials = Array.isArray(item.material) ? item.material : [item.material];
+    materials.forEach((entry) => {
+      const physical = entry as THREE.MeshStandardMaterial;
+      if (physical.isMeshStandardMaterial) {
+        physical.roughness = Math.max(physical.roughness, 0.35);
+        physical.metalness = Math.min(physical.metalness, 0.2);
+        physical.envMapIntensity = 0.8;
+      }
+    });
     track(item.geometry);
     const material = item.material;
     if (Array.isArray(material)) material.forEach((entry) => owned.push(entry));
@@ -302,6 +321,14 @@ export function createPhantom(look: StudioLook, track: Track): PhantomRig {
   bump(7.2, 15.6, 6.4, 0.42);
   bump(0, -4, 9.2, 0.38);
   bump(0, 22, -7.6, 0.48);
+  bump(-11.5, -30, 2.2, 0.42);
+  bump(11.5, -30, 2.2, 0.42);
+  const midline = new THREE.Line(
+    track(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 20, 9.5), new THREE.Vector3(0, -34, 5.5)])),
+    new THREE.LineBasicMaterial({ color: 0x1d5c4b }),
+  );
+  surface.add(midline);
+  owned.push(midline.material as THREE.Material);
   procedural.add(surface);
 
   const skeleton = new THREE.Group();
@@ -388,7 +415,7 @@ export function posePhantom(rig: PhantomRig, state: RoomGeometryState, training:
   rig.skeleton.visible = training;
   rig.t7.visible = training;
   rig.scapMark.visible = training;
-  rig.surfaceMarks.visible = !training;
+  rig.surfaceMarks.visible = training;
   const breath = state.respiration === "apnea_inspiratoria" ? 1.08 : state.respiration === "apnea_espiratoria" ? 0.9 : 1;
   rig.lungs.scale.set(1, breath, 1);
 
@@ -396,25 +423,30 @@ export function posePhantom(rig: PhantomRig, state: RoomGeometryState, training:
   const lateral = state.projection === "LL";
   const rolled = state.shouldersRolledForward && !supine && !lateral;
   if (lateral) {
-    rig.armL.position.set(-6, 30, 1);
-    rig.armR.position.set(6, 30, 1);
-    rig.armL.rotation.set(2.7, 0, 0.25);
-    rig.armR.rotation.set(2.7, 0, -0.25);
+    rig.armL.position.set(-4, 34, 2);
+    rig.armR.position.set(4, 34, 2);
+    rig.armL.rotation.set(2.95, 0, 0.12);
+    rig.armR.rotation.set(2.95, 0, -0.12);
   } else if (supine) {
-    rig.armL.position.set(-17.5, 12, 1);
-    rig.armR.position.set(17.5, 12, 1);
-    rig.armL.rotation.set(0.12, 0, 0.18);
-    rig.armR.rotation.set(0.12, 0, -0.18);
+    rig.armL.position.set(-18, 11, 0.4);
+    rig.armR.position.set(18, 11, 0.4);
+    rig.armL.rotation.set(0.05, 0, 0.08);
+    rig.armR.rotation.set(0.05, 0, -0.08);
   } else if (rolled) {
-    rig.armL.position.set(-15.5, 13, 6);
-    rig.armR.position.set(15.5, 13, 6);
-    rig.armL.rotation.set(1.05, 0.15, 0.55);
-    rig.armR.rotation.set(1.05, -0.15, -0.55);
+    rig.armL.position.set(-14, 14, 8);
+    rig.armR.position.set(14, 14, 8);
+    rig.armL.rotation.set(1.35, 0.2, 0.75);
+    rig.armR.rotation.set(1.35, -0.2, -0.75);
+  } else if (state.projection === "AP") {
+    rig.armL.position.set(-18, 14, -1);
+    rig.armR.position.set(18, 14, -1);
+    rig.armL.rotation.set(0.2, 0, 0.48);
+    rig.armR.rotation.set(0.2, 0, -0.48);
   } else {
-    rig.armL.position.set(-16.5, 14, 0.5);
-    rig.armR.position.set(16.5, 14, 0.5);
-    rig.armL.rotation.set(0.08, 0, 0.14);
-    rig.armR.rotation.set(0.08, 0, -0.14);
+    rig.armL.position.set(-15, 12, 5);
+    rig.armR.position.set(15, 12, 5);
+    rig.armL.rotation.set(0.95, 0.1, 0.5);
+    rig.armR.rotation.set(0.95, -0.1, -0.5);
   }
   rig.legL.rotation.set(supine ? -0.18 : 0, 0, supine ? 0.04 : 0);
   rig.legR.rotation.set(supine ? -0.18 : 0, 0, supine ? -0.04 : 0);

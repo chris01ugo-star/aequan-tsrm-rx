@@ -1,8 +1,13 @@
+import { DEFAULT_TECHNIQUE } from "@/data/cases";
 import { clamp, quantize } from "@/lib/number";
 import type {
+  Decubitus,
+  FocalSpot,
   FocalSpotId,
   GridMode,
+  MarkerSide,
   Projection,
+  Respiration,
   RoomGeometryState,
   Technique,
 } from "@/types/rx";
@@ -125,29 +130,68 @@ export function toRoomGeometry(technique: Technique): RoomGeometryState {
   };
 }
 
-/** Tiene i gradi di libertà dentro i limiti fisici della sala e allinea `grid` a `gridMode`. */
-export function clampTechnique(technique: Technique): Technique {
-  const gridMode = technique.gridMode;
-  return {
-    ...technique,
-    dff: quantize(clamp(technique.dff, SID_MIN_CM, SID_MAX_CM), SID_STEP_CM),
-    collW: clamp(Math.round(technique.collW), COLL_MIN_CM, COLL_MAX_CM),
-    collH: clamp(Math.round(technique.collH), COLL_MIN_CM, COLL_MAX_CM),
-    patientRotationDeg: clamp(technique.patientRotationDeg, ROTATION_MIN_DEG, ROTATION_MAX_DEG),
-    centeringOffsetXCm: clamp(technique.centeringOffsetXCm, CENTER_X_MIN_CM, CENTER_X_MAX_CM),
-    centeringOffsetYCm: clamp(technique.centeringOffsetYCm, CENTER_Y_MIN_CM, CENTER_Y_MAX_CM),
-    tubeAngulationCCDeg: clamp(technique.tubeAngulationCCDeg, TUBE_CC_MIN_DEG, TUBE_CC_MAX_DEG),
-    tubeAngulationMLDeg: clamp(technique.tubeAngulationMLDeg, TUBE_ML_MIN_DEG, TUBE_ML_MAX_DEG),
-    shouldersRolledForward: Boolean(technique.shouldersRolledForward),
+type TechniqueInput = (Partial<Technique> & {
+  /** Nome storico della DFF, presente in sessioni salvate prima del campo `dff`. */
+  sidCm?: number;
+  /** Nomi storici della collimazione, prima di `collW` / `collH`. */
+  collimationWidthCm?: number;
+  collimationHeightCm?: number;
+}) | null | undefined;
+
+function finite(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof value === "string" && allowed.includes(value as T) ? (value as T) : fallback;
+}
+
+/**
+ * Completa una tecnica parziale o storica con i default di sala, poi la tiene
+ * nei limiti fisici. Un campo assente non diventa NaN: resta il numero di partenza.
+ */
+export function clampTechnique(input: TechniqueInput): Technique {
+  const raw = input ?? {};
+  const gridMode = oneOf(raw.gridMode, ["none", "focused_100", "focused_180"] as const, DEFAULT_TECHNIQUE.gridMode);
+  const merged: Technique = {
+    ...DEFAULT_TECHNIQUE,
+    ...raw,
+    projection: oneOf<Projection>(raw.projection, ["PA", "AP", "LL"], DEFAULT_TECHNIQUE.projection),
+    decubitus: oneOf<Decubitus>(raw.decubitus, ["ORTOSTATISMO", "SUPINO"], DEFAULT_TECHNIQUE.decubitus),
+    respiration: oneOf<Respiration>(raw.respiration, ["INSP", "ESP", "LIBERO"], DEFAULT_TECHNIQUE.respiration),
+    focal: oneOf<FocalSpot>(raw.focal, ["FINE", "GROSSA"], DEFAULT_TECHNIQUE.focal),
+    markerSide: oneOf<MarkerSide>(raw.markerSide, ["none", "DX", "SX"], DEFAULT_TECHNIQUE.markerSide),
+    kvp: finite(raw.kvp, DEFAULT_TECHNIQUE.kvp),
+    mas: finite(raw.mas, DEFAULT_TECHNIQUE.mas),
+    dff: finite(raw.dff ?? raw.sidCm, DEFAULT_TECHNIQUE.dff),
+    collW: finite(raw.collW ?? raw.collimationWidthCm, DEFAULT_TECHNIQUE.collW),
+    collH: finite(raw.collH ?? raw.collimationHeightCm, DEFAULT_TECHNIQUE.collH),
+    patientRotationDeg: finite(raw.patientRotationDeg, DEFAULT_TECHNIQUE.patientRotationDeg),
+    centeringOffsetXCm: finite(raw.centeringOffsetXCm, DEFAULT_TECHNIQUE.centeringOffsetXCm),
+    centeringOffsetYCm: finite(raw.centeringOffsetYCm, DEFAULT_TECHNIQUE.centeringOffsetYCm),
+    tubeAngulationCCDeg: finite(raw.tubeAngulationCCDeg, DEFAULT_TECHNIQUE.tubeAngulationCCDeg),
+    tubeAngulationMLDeg: finite(raw.tubeAngulationMLDeg, DEFAULT_TECHNIQUE.tubeAngulationMLDeg),
+    shouldersRolledForward: Boolean(raw.shouldersRolledForward),
     gridMode,
     grid: gridMode !== "none",
-    exposureMode: technique.exposureMode === "aec" ? "aec" : "manual",
+    exposureMode: raw.exposureMode === "aec" ? "aec" : "manual",
     aecChambers: {
-      left: Boolean(technique.aecChambers?.left),
-      center: technique.aecChambers ? Boolean(technique.aecChambers.center) : true,
-      right: Boolean(technique.aecChambers?.right),
+      left: Boolean(raw.aecChambers?.left),
+      center: raw.aecChambers ? Boolean(raw.aecChambers.center) : DEFAULT_TECHNIQUE.aecChambers.center,
+      right: Boolean(raw.aecChambers?.right),
     },
-    aecDensityStep: sanitizeDensity(technique.aecDensityStep),
+    aecDensityStep: sanitizeDensity(raw.aecDensityStep),
+  };
+  return {
+    ...merged,
+    dff: quantize(clamp(merged.dff, SID_MIN_CM, SID_MAX_CM), SID_STEP_CM),
+    collW: clamp(Math.round(merged.collW), COLL_MIN_CM, COLL_MAX_CM),
+    collH: clamp(Math.round(merged.collH), COLL_MIN_CM, COLL_MAX_CM),
+    patientRotationDeg: clamp(merged.patientRotationDeg, ROTATION_MIN_DEG, ROTATION_MAX_DEG),
+    centeringOffsetXCm: clamp(merged.centeringOffsetXCm, CENTER_X_MIN_CM, CENTER_X_MAX_CM),
+    centeringOffsetYCm: clamp(merged.centeringOffsetYCm, CENTER_Y_MIN_CM, CENTER_Y_MAX_CM),
+    tubeAngulationCCDeg: clamp(merged.tubeAngulationCCDeg, TUBE_CC_MIN_DEG, TUBE_CC_MAX_DEG),
+    tubeAngulationMLDeg: clamp(merged.tubeAngulationMLDeg, TUBE_ML_MIN_DEG, TUBE_ML_MAX_DEG),
   };
 }
 

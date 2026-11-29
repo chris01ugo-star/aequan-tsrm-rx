@@ -99,6 +99,12 @@ export function createEquipment(scene: THREE.Scene, look: StudioLook, track: Tra
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
+  const metric: number[] = [-40, 0.22, -16, 40, 0.22, -16];
+  for (let tick = -40; tick <= 40; tick += 10) metric.push(tick, 0.22, -18, tick, 0.22, -14);
+  const metricGeo = track(new THREE.BufferGeometry());
+  metricGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(metric), 3));
+  const metricLine = new THREE.LineSegments(metricGeo, own(new THREE.LineBasicMaterial({ color: 0x8ea097 })));
+  scene.add(metricLine);
 
   const grid = new THREE.GridHelper(400, 40, 0x9fb2aa, 0xd2dcd7);
   grid.position.y = 0.1;
@@ -279,7 +285,8 @@ export function createEquipment(scene: THREE.Scene, look: StudioLook, track: Tra
   const mattress = box(track, [64, 1.5, 250], look.slate, 0, 84.1, 16);
   const pillow = box(track, [36, 3.2, 22], look.slate, 0, 86.2, -92);
   const bolster = box(track, [32, 2.2, 16], look.slate, 0, 85.6, 78);
-  table.add(pedestal, pedalL, pedalR, top, railL, railR, mattress, pillow, bolster);
+  const drawer = box(track, [10, 7, 46], look.anthracite, 34, 72, 20);
+  table.add(pedestal, pedalL, pedalR, top, railL, railR, mattress, pillow, bolster, drawer);
   table.visible = false;
 
   const ceilingRail = box(track, [16, 6, 300], look.brushed, 0, 236, -40);
@@ -309,12 +316,13 @@ export function createEquipment(scene: THREE.Scene, look: StudioLook, track: Tra
   const cable = new THREE.Mesh(
     track(
       new THREE.TubeGeometry(
-        new THREE.CatmullRomCurve3([
-          new THREE.Vector3(8, 6, 22),
-          new THREE.Vector3(16, 28, 30),
-          new THREE.Vector3(4, 52, 18),
-        ]),
-        10,
+        new THREE.CatmullRomCurve3(
+          Array.from({ length: 18 }, (_, index) => {
+            const t = index / 17;
+            return new THREE.Vector3(7 + Math.sin(t * Math.PI * 5) * 2.4, 2 + t * 54, 16 + Math.cos(t * Math.PI * 5) * 2.4);
+          }),
+        ),
+        48,
         0.7,
         5,
         false,
@@ -360,13 +368,19 @@ export function createEquipment(scene: THREE.Scene, look: StudioLook, track: Tra
   knobR.rotation.x = Math.PI / 2;
   knobL.position.set(-8.4, 2, 1);
   knobR.position.set(4, -7.2, 1);
+  const lightBtn = new THREE.Mesh(
+    track(new THREE.CylinderGeometry(0.7, 0.7, 0.45, 10)),
+    own(new THREE.MeshStandardMaterial({ color: 0x2a4d78, roughness: 0.35 })),
+  );
+  lightBtn.position.set(6.2, 3.6, 4.2);
+  const filterSlot = box(track, [7, 0.45, 1.1], look.slate, 0, 6.6, 1.5);
   const bladeH = track(new THREE.BoxGeometry(7.2, 0.45, 0.25));
   const bladeV = track(new THREE.BoxGeometry(0.45, 6.4, 0.25));
   const bladeTop = new THREE.Mesh(bladeH, look.medicalWhite);
   const bladeBottom = new THREE.Mesh(bladeH, look.medicalWhite);
   const bladeLeft = new THREE.Mesh(bladeV, look.medicalWhite);
   const bladeRight = new THREE.Mesh(bladeV, look.medicalWhite);
-  collimator.add(collBody, window, knobL, knobR, bladeTop, bladeBottom, bladeLeft, bladeRight);
+  collimator.add(collBody, window, knobL, knobR, lightBtn, filterSlot, bladeTop, bladeBottom, bladeLeft, bladeRight);
 
   tube.traverse((node) => {
     const mesh = node as THREE.Mesh;
