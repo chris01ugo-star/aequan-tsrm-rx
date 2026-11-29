@@ -8,8 +8,10 @@ import { stampUnremovedMetal } from "@/lib/foreignMetal";
 import { oidCm, toRoomGeometry } from "@/lib/rxGeometry";
 import type { LatentImage, Technique } from "@/types/rx";
 
-export const DRR_SIZE = 512;
-const STEPS = 156;
+export const DRR_SIZE = 768;
+const STEPS = 232;
+/** Fattore di scala dei raggi in pixel rispetto alla matrice storica a 512. */
+const PX = DRR_SIZE / 512;
 
 export type DrrExposure = {
   /** Fluenza relativa al detettore. 1 = tecnica di riferimento. */
@@ -98,15 +100,16 @@ float muOf(vec3 p) {
   vec3 uv = (p - uOrigin) / uSize;
   float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0) * step(0.0, uv.z) * step(uv.z, 1.0);
   float stored = texture(uVolume, clamp(uv, 0.0, 1.0)).r * 2048.0 - 1024.0;
-  float dome = (p.x < 0.0 ? -6.2 : -7.8) - (uInsp - 0.65) * 7.2 + p.x * p.x * 0.01;
+  float ax = abs(p.x);
+  float off = ax - 6.8;
+  float dome = (p.x < 0.0 ? -6.0 : -7.4) - (uInsp - 0.65) * 7.2;
+  dome -= off > 0.0 ? off * off * 0.085 : off * off * 0.05;
+  dome += min(p.z + 1.0, 0.0) * 0.42 - max(p.z - 5.0, 0.0) * 0.12;
   float lungish = 1.0 - smoothstep(-860.0, -420.0, stored);
-  if (lungish > 0.45 && p.y < dome && abs(p.x) < 13.0) {
-    stored = 40.0;
-    lungish = 0.0;
-  }
-  if (p.y > dome && p.y < dome + 2.4 && abs(p.x) > 3.0 && abs(p.x) < 12.5 && p.z > -3.0 && stored > -200.0) {
-    stored = mix(-780.0, -650.0, uInsp);
-    lungish = 1.0;
+  float below = smoothstep(dome + 0.25, dome - 0.25, p.y);
+  if (lungish > 0.45 && below > 0.0) {
+    stored = mix(stored, 45.0, below);
+    lungish *= 1.0 - below;
   }
   if (lungish > 0.5) stored -= (uInsp - 0.5) * 160.0;
 
@@ -117,12 +120,12 @@ float muOf(vec3 p) {
   density *= 1.0 - boneW;
   float E = max(28.0, uKvp * 0.40 + 12.0);
   float pe = pow(56.0 / E, 3.0);
-  float mu = density * (0.155 + 0.045 * pe) + boneW * (0.20 + 0.72 * pe);
+  float mu = density * (0.155 + 0.045 * pe) + boneW * (0.30 + 0.3 * pe);
   if (lungish > 0.5) mu *= mix(1.28, 0.82, uInsp);
   if (uInsp < 0.5) {
-    float hx = (p.x - 3.2) / 6.4;
-    float hy = (p.y + 1.0) / 6.8;
-    float hz = (p.z - 3.0) / 4.6;
+    float hx = (p.x - 2.6) / 7.4;
+    float hy = (p.y + 4.4) / 5.8;
+    float hz = (p.z - 2.6) / 5.4;
     float heart = hx * hx + hy * hy + hz * hz;
     if (heart < 1.0) mu += (0.5 - uInsp) * 0.22;
   }
@@ -156,18 +159,50 @@ void main() {
     tau += muOf(ro + rd * t) * stepLen * live;
     t += stepLen;
   }
-  outColor = pack(exp(-tau));
+  outColor = pack(min(exp(-tau), 0.99999));
 }`;
 
+/** Rumore approssimativamente gaussiano (σ ≈ 0,58), senza pattern a righe. */
 function grain(index: number, seed: number): number {
-  let n = (index + 1) ^ seed;
   let sum = 0;
   for (let k = 0; k < 4; k += 1) {
-    n = Math.imul(n ^ (n >>> 16), 0x7feb352d);
-    n ^= seed + k * 17;
-    sum += (n & 255) / 255;
+    let h = Math.imul(index ^ Math.imul(seed + k, 0x9e3779b1), 0x85ebca6b);
+    h ^= h >>> 13;
+    h = Math.imul(h, 0xc2b2ae35);
+    h ^= h >>> 16;
+    h = Math.imul(h ^ (index >>> 7), 0x27d4eb2f);
+    h ^= h >>> 15;
+    sum += (h >>> 0) / 4294967296;
   }
   return sum - 2;
+}
+
+/** Box blur a somme cumulative, O(1) per pixel qualunque sia il raggio. */
+function boxPass(src: Float32Array, dst: Float32Array, size: number, r: number, horizontal: boolean) {
+  const stride = horizontal ? 1 : size;
+  const lineStep = horizontal ? size : 1;
+  for (let line = 0; line < size; line += 1) {
+    const base = line * lineStep;
+    let sum = 0;
+    let n = 0;
+    for (let k = 0; k <= Math.min(r, size - 1); k += 1) {
+      sum += src[base + k * stride];
+      n += 1;
+    }
+    for (let k = 0; k < size; k += 1) {
+      dst[base + k * stride] = sum / n;
+      const add = k + r + 1;
+      const drop = k - r;
+      if (add < size) {
+        sum += src[base + add * stride];
+        n += 1;
+      }
+      if (drop >= 0) {
+        sum -= src[base + drop * stride];
+        n -= 1;
+      }
+    }
+  }
 }
 
 function blurSeparable(
@@ -175,39 +210,42 @@ function blurSeparable(
   size: number,
   radius: number,
   verticalOnly: boolean,
+  passes = 1,
 ): Float32Array {
-  const r = Math.max(1, Math.min(18, Math.round(radius)));
-  const tmp = new Float32Array(src.length);
-  const dst = new Float32Array(src.length);
-  for (let y = 0; y < size; y += 1) {
-    const row = y * size;
-    for (let x = 0; x < size; x += 1) {
-      let sum = 0;
-      let n = 0;
-      const x0 = Math.max(0, x - r);
-      const x1 = Math.min(size - 1, x + r);
-      for (let xx = x0; xx <= x1; xx += 1) {
-        sum += src[row + xx];
-        n += 1;
-      }
-      tmp[row + x] = sum / n;
+  const r = Math.max(1, Math.round(radius));
+  let a = new Float32Array(src);
+  let b = new Float32Array(src.length);
+  for (let pass = 0; pass < passes; pass += 1) {
+    if (!verticalOnly) {
+      boxPass(a, b, size, r, true);
+      [a, b] = [b, a];
     }
+    boxPass(a, b, size, verticalOnly ? r : Math.max(1, Math.round(r * 0.9)), false);
+    [a, b] = [b, a];
   }
-  const vr = verticalOnly ? r : Math.max(1, Math.round(r * 0.65));
-  for (let y = 0; y < size; y += 1) {
-    const y0 = Math.max(0, y - vr);
-    const y1 = Math.min(size - 1, y + vr);
-    for (let x = 0; x < size; x += 1) {
-      let sum = 0;
-      let n = 0;
-      for (let yy = y0; yy <= y1; yy += 1) {
-        sum += tmp[yy * size + x];
-        n += 1;
-      }
-      dst[y * size + x] = sum / n;
-    }
+  return a;
+}
+
+function percentile(values: Float32Array, count: number, q: number): number {
+  const bins = 2048;
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 0; i < count; i += 1) {
+    const v = values[i];
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
   }
-  return dst;
+  if (!(hi > lo)) return lo;
+  const hist = new Uint32Array(bins);
+  const scale = (bins - 1) / (hi - lo);
+  for (let i = 0; i < count; i += 1) hist[((values[i] - lo) * scale) | 0] += 1;
+  const target = q * count;
+  let acc = 0;
+  for (let k = 0; k < bins; k += 1) {
+    acc += hist[k];
+    if (acc >= target) return lo + k / scale;
+  }
+  return hi;
 }
 
 const GLYPH: Record<"D" | "X" | "S", number[]> = {
@@ -218,12 +256,12 @@ const GLYPH: Record<"D" | "X" | "S", number[]> = {
 
 function stampMarker(pixels: Float32Array, shutter: Uint8Array, side: "DX" | "SX", collW: number, collH: number) {
   const letters = side === "DX" ? (["D", "X"] as const) : (["S", "X"] as const);
-  const scale = 3;
+  const scale = Math.round(3 * PX);
   const glyphW = 5 * scale;
-  const gap = 2;
-  const bw = glyphW * 2 + gap + 8;
-  const bh = 7 * scale + 6;
-  const margin = 8;
+  const gap = Math.round(2 * PX);
+  const bw = glyphW * 2 + gap + Math.round(8 * PX);
+  const bh = 7 * scale + Math.round(6 * PX);
+  const margin = Math.round(8 * PX);
   const fieldLeft = ((1 - collW / 43) / 2) * DRR_SIZE;
   const fieldTop = ((1 - collH / 43) / 2) * DRR_SIZE;
   const fieldRight = DRR_SIZE - fieldLeft;
@@ -241,8 +279,8 @@ function stampMarker(pixels: Float32Array, shutter: Uint8Array, side: "DX" | "SX
   }
   letters.forEach((letter, index) => {
     const rows = GLYPH[letter];
-    const ox = x0 + 4 + index * (glyphW + gap);
-    const oy = y0 + 3;
+    const ox = x0 + Math.round(4 * PX) + index * (glyphW + gap);
+    const oy = y0 + Math.round(3 * PX);
     for (let row = 0; row < 7; row += 1) {
       for (let col = 0; col < 5; col += 1) {
         if (((rows[row] >> (4 - col)) & 1) === 0) continue;
@@ -451,7 +489,7 @@ export function renderDrr(
   let signal: Float32Array<ArrayBufferLike> = new Float32Array(count);
   for (let i = 0; i < count; i += 1) signal[i] = transmission[i] * fluence;
 
-  const blurred = blurSeparable(signal, DRR_SIZE, 12, false);
+  const blurred = blurSeparable(signal, DRR_SIZE, 14 * PX, false, 2);
   const scatter = scatterWeight(technique);
   for (let i = 0; i < count; i += 1) {
     signal[i] = signal[i] * (1 - scatter) + blurred[i] * scatter;
@@ -479,51 +517,102 @@ export function renderDrr(
     }
   }
 
-  const ugPx = Math.min(2.4, exposure.ugMm * 3.2);
+  const ugPx = Math.min(2.4, exposure.ugMm * 3.2) * PX;
   if (ugPx >= 0.45) signal = blurSeparable(signal, DRR_SIZE, ugPx, false);
 
   if (technique.respiration === "LIBERO") {
-    const motion = Math.min(7, 1.2 + exposure.exposureTimeMs / 14);
+    const motion = Math.min(7, 1.2 + exposure.exposureTimeMs / 14) * PX;
     const vertical = blurSeparable(signal, DRR_SIZE, motion, true);
     for (let i = 0; i < count; i += 1) signal[i] = signal[i] * 0.35 + vertical[i] * 0.65;
   }
 
-  const noiseGain = 0.1 / Math.sqrt(fluence);
+  // Rumore quantico: σ/S = k/√S, quindi pochi fotoni sul mediastino → grana visibile.
   const rngSeed = seed >>> 0 || 1;
   for (let i = 0; i < count; i += 1) {
-    const sigma = noiseGain * Math.sqrt(Math.max(signal[i], 1e-4));
-    signal[i] = Math.max(0, signal[i] + grain(i, rngSeed) * sigma);
+    const sigma = 0.0125 * Math.sqrt(Math.max(signal[i], 1e-6));
+    signal[i] = Math.max(1e-6, signal[i] + grain(i, rngSeed) * sigma);
   }
 
   const pixels = new Float32Array(count);
   const shutter = new Uint8Array(count);
+  const edgeGain = new Float32Array(count);
   const halfW = (technique.collW / 43) * 0.5 * DRR_SIZE;
   const halfH = (technique.collH / 43) * 0.5 * DRR_SIZE;
   const cx = DRR_SIZE / 2;
   const cy = DRR_SIZE / 2;
-  const penumbra = 2.2;
+  const penumbra = 2.2 * PX;
+  let fieldCount = 0;
   for (let y = 0; y < DRR_SIZE; y += 1) {
     for (let x = 0; x < DRR_SIZE; x += 1) {
       const i = y * DRR_SIZE + x;
-      const dx = Math.abs(x - cx) - halfW;
-      const dy = Math.abs(y - cy) - halfH;
-      const outside = Math.max(dx, dy);
-      if (outside > penumbra) {
-        shutter[i] = 0;
-        pixels[i] = 0;
-        continue;
-      }
+      const outside = Math.max(Math.abs(x - cx) - halfW, Math.abs(y - cy) - halfH);
+      if (outside > penumbra) continue;
       shutter[i] = 1;
-      const edge = outside > 0 ? 1 - outside / penumbra : 1;
-      const norm = (signal[i] * edge) / fluence;
-      const film = norm / (norm + 0.11);
-      let mono = (1 - film) * 4095;
-      if (fluence > 4) {
-        const wash = Math.min(0.34, (fluence - 4) / 30);
-        mono = mono * (1 - wash) + 2050 * wash;
-      }
-      pixels[i] = Math.max(0, Math.min(4095, mono));
+      edgeGain[i] = outside > 0 ? 1 - outside / penumbra : 1;
+      fieldCount += 1;
     }
+  }
+  if (fieldCount === 0) return { width: DRR_SIZE, height: DRR_SIZE, pixels, shutter };
+
+  // Elaborazione DR: log, equalizzazione delle grandi aree, esaltazione dei dettagli, LUT.
+  const logImg = new Float32Array(count);
+  let fieldSum = 0;
+  for (let i = 0; i < count; i += 1) {
+    if (!shutter[i]) continue;
+    const v = -Math.log(Math.max(signal[i] / fluence, 1e-5));
+    logImg[i] = v;
+    fieldSum += v;
+  }
+  const fieldMean = fieldSum / fieldCount;
+  for (let i = 0; i < count; i += 1) if (!shutter[i]) logImg[i] = fieldMean;
+
+  // Equalizzazione normalizzata sul solo tessuto: l'aria non deve creare aloni sul profilo cutaneo.
+  const tissue = new Float32Array(count);
+  const weighted = new Float32Array(count);
+  let tissueSum = 0;
+  let tissueW = 0;
+  for (let i = 0; i < count; i += 1) {
+    const v = logImg[i];
+    const w = shutter[i] ? Math.min(1, Math.max(0, (v - 0.35) / 0.4)) : 0;
+    tissue[i] = w;
+    weighted[i] = v * w;
+    tissueSum += v * w;
+    tissueW += w;
+  }
+  const tissueMean = tissueW > 0 ? tissueSum / tissueW : fieldMean;
+  const largeW = blurSeparable(weighted, DRR_SIZE, 30 * PX, false, 2);
+  const largeM = blurSeparable(tissue, DRR_SIZE, 30 * PX, false, 2);
+  const equalized = new Float32Array(count);
+  for (let i = 0; i < count; i += 1) {
+    const local = largeM[i] > 0.02 ? largeW[i] / largeM[i] : tissueMean;
+    equalized[i] = logImg[i] - 0.55 * tissue[i] * (local - tissueMean);
+  }
+  const fine = blurSeparable(equalized, DRR_SIZE, 2 * PX, false, 2);
+  const mid = blurSeparable(equalized, DRR_SIZE, 7 * PX, false, 1);
+  const detail = new Float32Array(fieldCount);
+  let n = 0;
+  for (let i = 0; i < count; i += 1) {
+    const v = equalized[i] + 0.7 * (equalized[i] - fine[i]) + 0.6 * (fine[i] - mid[i]);
+    equalized[i] = v;
+    if (shutter[i]) detail[n++] = v;
+  }
+
+  const lo = Math.min(percentile(detail, fieldCount, 0.004), 0.08);
+  const hi = Math.max(percentile(detail, fieldCount, 0.998), lo + 0.5);
+  const shift = -0.075 * Math.log(fluence);
+  const tanhK = Math.tanh(1.12);
+  for (let i = 0; i < count; i += 1) {
+    if (!shutter[i]) continue;
+    let t = (equalized[i] - lo) / (hi - lo);
+    t = Math.max(-0.1, Math.min(1.1, t));
+    t = t > 0 ? Math.pow(t, 1.12) : t;
+    let v = 0.5 + (0.5 * Math.tanh((t - 0.52) * 2.2)) / tanhK + shift;
+    if (fluence > 4) {
+      const wash = Math.min(0.34, (fluence - 4) / 30);
+      v = v * (1 - wash) + 0.4 * wash;
+    }
+    const mono = (1230 + v * 2100) * edgeGain[i];
+    pixels[i] = Math.max(0, Math.min(4095, mono));
   }
 
   if (technique.markerSide === "DX" || technique.markerSide === "SX") {
