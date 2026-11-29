@@ -5,6 +5,8 @@ import { useState } from "react";
 import { BriefingDialog } from "@/components/library/BriefingDialog";
 import { DrlDialog } from "@/components/library/DrlDialog";
 import { card, secondaryBtn } from "@/components/ui/buttons";
+import { CASES } from "@/data/cases";
+import { PROFILE_LABEL } from "@/lib/osceEvaluation";
 import type { ClinicalCase, SimMode } from "@/types/rx";
 
 type Filter = "all" | "todo" | "done";
@@ -20,24 +22,30 @@ const OTHER_MODALITIES = ["Tomografia computerizzata (TC)", "Risonanza magnetica
 export function CaseLibrary({
   clinical,
   completed,
+  completedIds = [],
   inProgress,
   onStart,
 }: {
   clinical: ClinicalCase;
   query?: string;
   completed: boolean;
+  completedIds?: string[];
   inProgress: boolean;
-  onStart: (mode: SimMode) => void;
+  onStart: (mode: SimMode, caseId?: string) => void;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
-  const [briefing, setBriefing] = useState(false);
+  const [briefing, setBriefing] = useState<ClinicalCase | null>(null);
   const [drl, setDrl] = useState(false);
 
-  const cases = [
-    { id: "RX-01", title: "Caso 01 — Torace PA", detail: "Sospetta polmonite lobare destra", ready: true, done: completed },
-    { id: "RX-02", title: "Caso 02 — Ginocchio AP/LL", detail: "Trauma distorsivo", ready: false, done: false },
-    { id: "RX-03", title: "Caso 03 — Addome diretto", detail: "Sospetta occlusione intestinale", ready: false, done: false },
-  ].filter((item) => (filter === "done" ? item.done : filter === "todo" ? !item.done : true));
+  const cases = CASES.map((item) => ({
+    source: item,
+    id: item.id,
+    title: item.title,
+    detail: item.indication,
+    profile: PROFILE_LABEL[item.contextProfile ?? "ambulatoriale_standard"],
+    ready: true,
+    done: completedIds.includes(item.id) || (item.id === clinical.id && completed),
+  })).filter((item) => (filter === "done" ? item.done : filter === "todo" ? !item.done : true));
 
   return (
     <div className="mx-auto flex max-w-[1180px] flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
@@ -81,7 +89,7 @@ export function CaseLibrary({
                   <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[12px] font-medium text-emerald-700">
                     <Check size={13} /> Completato
                   </span>
-                ) : item.ready && inProgress ? (
+                ) : item.ready && inProgress && item.id === clinical.id ? (
                   <span className="rounded-md bg-[#e6f1ec] px-2 py-0.5 text-[12px] font-medium text-[#1d5c4b]">In corso</span>
                 ) : !item.ready ? (
                   <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[12px] text-slate-500">
@@ -91,10 +99,11 @@ export function CaseLibrary({
               </div>
               <h2 className="mt-3 font-display text-[20px] font-semibold text-[#141a18]">{item.title}</h2>
               <p className="mt-1 font-display text-[15px] text-slate-500 italic">{item.detail}</p>
+              <p className="mt-2 text-[12px] text-[#1d5c4b]">{item.profile}</p>
               <button
                 type="button"
                 disabled={!item.ready}
-                onClick={() => setBriefing(true)}
+                onClick={() => setBriefing(item.source)}
                 className="mt-6 inline-flex items-center gap-2 self-start text-[14px] font-medium text-[#1d5c4b] disabled:text-slate-400"
               >
                 {item.ready ? "Apri richiesta clinica" : "Non ancora disponibile"}
@@ -118,7 +127,13 @@ export function CaseLibrary({
         </ul>
       </section>
 
-      {briefing ? <BriefingDialog clinical={clinical} onClose={() => setBriefing(false)} onStart={onStart} /> : null}
+      {briefing ? (
+        <BriefingDialog
+          clinical={briefing}
+          onClose={() => setBriefing(null)}
+          onStart={(mode) => onStart(mode, briefing.id)}
+        />
+      ) : null}
       {drl ? <DrlDialog onClose={() => setDrl(false)} /> : null}
     </div>
   );

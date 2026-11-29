@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { ViewerTool } from "@/components/console/ViewerPanel";
 import { MODE_LABEL, type Acceptance, type QualityReview, type StationId } from "@/components/sim/examSession";
 import { QuickGuideDialog } from "@/components/sim/QuickGuideDialog";
@@ -8,8 +8,8 @@ import { StationAcceptance } from "@/components/sim/stations/StationAcceptance";
 import { StationConsole } from "@/components/sim/stations/StationConsole";
 import { StationQuality } from "@/components/sim/stations/StationQuality";
 import { StationRoom } from "@/components/sim/stations/StationRoom";
-import { CircleHelp, LogOut, Timer, Volume2, VolumeX } from "lucide-react";
-import { secondaryBtn } from "@/components/ui/buttons";
+import { CircleHelp, LogOut, Pause, Play, Timer, Volume2, VolumeX } from "lucide-react";
+import { ghostBtn, primaryBtn, secondaryBtn } from "@/components/ui/buttons";
 import { Stepper } from "@/components/ui/Stepper";
 import { warmupDrr } from "@/lib/drrEngine";
 import { isRxAudioEnabled, setRxAudioEnabled, subscribeRxAudio } from "@/lib/rxAudio";
@@ -49,6 +49,7 @@ export function SimulationScreen({
   onReject,
   onExpose,
   onDeliver,
+  onPauseChange,
   onExit,
 }: {
   clinical: ClinicalCase;
@@ -80,8 +81,9 @@ export function SimulationScreen({
   onView: (patch: { zoom?: number; panX?: number; panY?: number; overlay?: boolean; tool?: ViewerTool }) => void;
   onResetView: () => void;
   onReject: (index: number, reason: RejectReason) => void;
-  onExpose: () => void;
+  onExpose: (detail?: { breathHeld?: boolean }) => void;
   onDeliver: () => void;
+  onPauseChange: (paused: boolean) => void;
   onExit: () => void;
 }) {
   useEffect(() => {
@@ -90,6 +92,37 @@ export function SimulationScreen({
   }, []);
 
   const [guide, setGuide] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
+  const onPauseChangeRef = useRef(onPauseChange);
+  useEffect(() => {
+    onPauseChangeRef.current = onPauseChange;
+  }, [onPauseChange]);
+  const setPause = (next: boolean) => {
+    pausedRef.current = next;
+    onPauseChangeRef.current(next);
+    if (next && document.fullscreenElement) void document.exitFullscreen();
+    setPaused(next);
+  };
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "p" || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+      const target = event.target;
+      if (target instanceof HTMLElement) {
+        const tag = target.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) return;
+      }
+      event.preventDefault();
+      const next = !pausedRef.current;
+      pausedRef.current = next;
+      onPauseChangeRef.current(next);
+      if (next && document.fullscreenElement) void document.exitFullscreen();
+      setPaused(next);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const audioOn = useSyncExternalStore(subscribeRxAudio, isRxAudioEnabled, () => true);
   const seconds = mode === "exam" ? Math.max(0, 600 - elapsedSec) : elapsedSec;
   const clock = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
@@ -100,11 +133,11 @@ export function SimulationScreen({
   const initials = clinical.pseudoId.replace(/[^A-Z]/g, "").slice(0, 2) || "PT";
 
   return (
-    <div className="flex min-h-dvh flex-col gap-4 bg-[#eef1ef] p-3 text-[#141a18] sm:p-5 lg:h-dvh lg:overflow-hidden">
+    <div className="relative flex min-h-dvh flex-col gap-4 bg-[#eef1ef] p-3 text-[#141a18] sm:p-5 lg:h-dvh lg:overflow-hidden">
       <header className="flex shrink-0 flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <p className="text-[13px] text-slate-500">
-            Caso 01 <span className="mx-1 text-slate-300">/</span> {clinical.title}
+            {clinical.id} <span className="mx-1 text-slate-300">/</span> {clinical.title}
             <span className="mx-1 text-slate-300">/</span> Stazione {station} di {STEPS.length}
           </p>
           <h1 className="mt-1 font-display text-[28px] leading-none font-semibold tracking-[-0.02em] sm:text-[36px]">{STEPS[station - 1]}</h1>
@@ -136,6 +169,10 @@ export function SimulationScreen({
               <CircleHelp size={17} />
             </IconPill>
           </div>
+          <button type="button" onClick={() => setPause(true)} className={secondaryBtn} title="Pausa (P)">
+            <Pause size={16} />
+            Pausa
+          </button>
           <button type="button" onClick={onExit} className={secondaryBtn}>
             <LogOut size={16} />
             Esci
@@ -213,6 +250,29 @@ export function SimulationScreen({
       ) : null}
       </div>
       {guide ? <QuickGuideDialog onClose={() => setGuide(false)} /> : null}
+      {paused ? (
+        <div
+          className={`fixed inset-0 z-[60] flex items-center justify-center p-6 ${
+            mode === "exam" ? "bg-[#141a18]/50 backdrop-blur-md" : "bg-[#eef1ef]/80"
+          }`}
+        >
+          <div className="w-full max-w-md rounded-[28px] border border-[#e9edeb] bg-white px-8 py-8 text-center shadow-[0_20px_60px_rgba(20,26,24,0.12)]">
+            <p className="text-[13px] text-slate-500">
+              Stazione {station} di {STEPS.length} · {STEPS[station - 1]}
+            </p>
+            <h2 className="mt-2 font-display text-[32px] leading-none font-semibold tracking-[-0.02em]">Simulazione in pausa</h2>
+            <p className="mt-5 font-display text-[44px] leading-none font-semibold tabular-nums">{clock}</p>
+            <p className="mt-2 text-[13px] text-slate-500">{mode === "exam" ? "Tempo residuo" : "Tempo trascorso"}</p>
+            <button type="button" className={`${primaryBtn} mt-6 w-full`} onClick={() => setPause(false)}>
+              <Play size={16} />
+              Riprendi simulazione
+            </button>
+            <button type="button" className={`${ghostBtn} mt-2`} onClick={onExit}>
+              Torna alla libreria
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

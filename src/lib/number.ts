@@ -2,10 +2,12 @@ export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-export function formatNum(value: number, digits: number): string {
+export function formatNum(value: unknown, digits = 0): string {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "—";
+  const places = typeof digits === "number" && Number.isFinite(digits) ? Math.max(0, Math.min(20, Math.trunc(digits))) : 0;
   return value.toLocaleString("it-IT", {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
+    minimumFractionDigits: places,
+    maximumFractionDigits: places,
     useGrouping: false,
   });
 }

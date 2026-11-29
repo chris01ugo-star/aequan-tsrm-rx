@@ -19,7 +19,7 @@ const SUPINE_DET = new THREE.Vector3(0, 78, 0);
  */
 export function createRoomScene(renderer: THREE.WebGLRenderer): {
   scene: THREE.Scene;
-  update: (technique: Technique, mode: RoomMode) => void;
+  update: (technique: Technique, mode: RoomMode, options?: { landmarks?: boolean; fieldLight?: boolean }) => void;
   /** Centro del torace (T7) in coordinate di sala, aggiornato da `update`. */
   patientFocus: () => THREE.Vector3;
   dispose: () => void;
@@ -27,7 +27,7 @@ export function createRoomScene(renderer: THREE.WebGLRenderer): {
   const look = createStudioLook(renderer);
   const scene = new THREE.Scene();
   scene.environment = look.environment.texture;
-  scene.environmentIntensity = 0.7;
+  scene.environmentIntensity = 0.85;
 
   const key = look.key;
   const sky = new THREE.HemisphereLight(0xffffff, 0xd9ddd8, 0.85);
@@ -74,11 +74,15 @@ export function createRoomScene(renderer: THREE.WebGLRenderer): {
     array[index + 2] = point.z;
   };
 
-  const update = (technique: Technique, mode: RoomMode) => {
+  const update = (technique: Technique, mode: RoomMode, options?: { landmarks?: boolean; fieldLight?: boolean }) => {
     const state = toRoomGeometry(technique);
     const supine = state.decubitus === "supino";
     const training = mode === "training";
-    const skin = training ? look.fresnelSkin : look.examSkin;
+    const landmarks = training && options?.landmarks !== false;
+    const skin = landmarks ? look.fresnelSkin : look.examSkin;
+    const fieldLight = options?.fieldLight !== false;
+    room.beam.visible = fieldLight;
+    room.field.visible = fieldLight;
 
     room.focus.visible = training;
     room.centralRay.visible = training;
@@ -144,7 +148,7 @@ export function createRoomScene(renderer: THREE.WebGLRenderer): {
       phantom.patient.rotation.set(0, yaw + spin, 0);
       phantom.patient.position.set(state.centeringOffsetXCm, detCenter.y - state.centeringOffsetYCm, -gap);
     }
-    posePhantom(phantom, state, training, skin);
+    posePhantom(phantom, state, landmarks, skin);
 
     const openX = 0.9 + (state.collimationWidthCm / 43) * 3.1;
     const openY = 0.9 + (state.collimationHeightCm / 43) * 2.6;

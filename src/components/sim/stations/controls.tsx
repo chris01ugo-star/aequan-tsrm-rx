@@ -143,6 +143,7 @@ export function FieldStep({
   resetLabel,
   onReset,
   hint,
+  dense = false,
 }: {
   label: string;
   value: number;
@@ -156,6 +157,7 @@ export function FieldStep({
   resetLabel?: string;
   onReset?: () => void;
   hint?: string;
+  dense?: boolean;
 }) {
   const clampValue = (raw: number) => Math.min(max, Math.max(min, Math.round(raw * 10) / 10));
   const next = (dir: number) => onChange(clampValue(value + dir * step));
@@ -170,12 +172,51 @@ export function FieldStep({
   const delta = hasCenter ? value - center : 0;
   const deltaText = `${delta > 0 ? "+" : delta < 0 ? "−" : ""}${formatNum(Math.abs(delta), digits)} ${unit}`.trim();
 
+  if (dense) {
+    return (
+      <div className="rounded-lg bg-[#f6f8f7] px-1.5 py-1" title={hint ?? label}>
+        <div className="flex items-center justify-between gap-1">
+          <p className="truncate text-[11px] font-medium text-[#141a18]">{label}</p>
+          <span className="shrink-0 text-[11px] font-semibold tabular-nums text-[#141a18]">
+            {formatNum(value, digits)} {unit}
+          </span>
+        </div>
+        <div className="mt-0.5 flex items-center gap-0.5">
+          <HoldButton small icon={<Minus size={12} strokeWidth={2.2} />} title={`Diminuisci ${label}`} onStep={() => next(-1)} />
+          <div className="relative h-5 min-w-0 flex-1">
+            <span className="absolute inset-x-[10px] top-1/2 h-1 -translate-y-1/2 rounded-full bg-[#e3e9e6]" />
+            <span
+              className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full"
+              style={{ left: at(from), width: `calc((100% - 20px) * ${pct(to) - pct(from)})`, backgroundColor: accent, opacity: 0.85 }}
+            />
+            {hasCenter ? (
+              <span className="absolute top-1/2 h-3 w-[2px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#9fb2aa]" style={{ left: at(center) }} />
+            ) : null}
+            <input
+              type="range"
+              className="rx-slider"
+              min={min}
+              max={max}
+              step={step}
+              value={value}
+              aria-label={label}
+              aria-valuetext={`${formatNum(value, digits)} ${unit}`}
+              onChange={(event) => onChange(clampValue(Number(event.target.value)))}
+              style={{ ["--thumb" as string]: accent }}
+            />
+          </div>
+          <HoldButton small icon={<Plus size={12} strokeWidth={2.2} />} title={`Aumenta ${label}`} onStep={() => next(1)} />
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="rounded-2xl bg-[#f6f8f7] px-3.5 pt-3 pb-2.5" title={hint}>
+    <div className={dense ? "rounded-lg bg-[#f6f8f7] px-2 py-1 [&_button]:h-6 [&_button]:w-6" : "rounded-2xl bg-[#f6f8f7] px-3.5 pt-3 pb-2.5"} title={hint}>
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-medium text-[#141a18]">{label}</p>
-          {hasCenter ? (
+          <p className={`truncate font-medium text-[#141a18] ${dense ? "text-[11px]" : "text-[13px]"}`}>{label}</p>
+          {!dense && hasCenter ? (
             onTarget ? (
               <p className="mt-0.5 flex items-center gap-1 text-[11.5px] text-[#1d5c4b]">
                 <Check size={12} strokeWidth={2.6} />
@@ -201,14 +242,14 @@ export function FieldStep({
         </div>
         <div className="flex shrink-0 items-center rounded-full bg-white p-0.5 shadow-[0_1px_2px_rgba(20,26,24,0.06)] ring-1 ring-[#e6ebe8]">
           <HoldButton icon={<Minus size={14} strokeWidth={2.2} />} title={`Diminuisci ${label}`} onStep={() => next(-1)} />
-          <span className="min-w-[64px] px-1 text-center font-display text-[15px] font-semibold tabular-nums text-[#141a18]">
+          <span className={`px-0.5 text-center font-display font-semibold tabular-nums text-[#141a18] ${dense ? "min-w-[46px] text-[12px]" : "min-w-[64px] text-[15px]"}`}>
             {formatNum(value, digits)}
             <span className="ml-0.5 text-[11px] font-normal text-slate-500">{unit}</span>
           </span>
           <HoldButton icon={<Plus size={14} strokeWidth={2.2} />} title={`Aumenta ${label}`} onStep={() => next(1)} />
         </div>
       </div>
-      <div className="relative mt-2 h-6">
+      <div className={dense ? "relative mt-0.5 h-5" : "relative mt-2 h-6"}>
         <span className="absolute inset-x-[10px] top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-[#e3e9e6]" />
         <span
           className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full transition-[background-color]"
@@ -233,19 +274,19 @@ export function FieldStep({
           style={{ ["--thumb" as string]: accent }}
         />
       </div>
-      <div className="flex justify-between px-[2px] text-[10.5px] tabular-nums text-slate-400">
+      {dense ? null : <div className="flex justify-between px-[2px] text-[10.5px] tabular-nums text-slate-400">
         <span>
           {formatNum(min, digits)} {unit}
         </span>
         <span>
           {formatNum(max, digits)} {unit}
         </span>
-      </div>
+      </div>}
     </div>
   );
 }
 
-function HoldButton({ icon, title, onStep }: { icon: ReactNode; title: string; onStep: () => void }) {
+function HoldButton({ icon, title, onStep, small = false }: { icon: ReactNode; title: string; onStep: () => void; small?: boolean }) {
   const step = useRef(onStep);
   const delay = useRef<number | null>(null);
   const repeat = useRef<number | null>(null);
@@ -274,7 +315,7 @@ function HoldButton({ icon, title, onStep }: { icon: ReactNode; title: string; o
       onPointerLeave={stop}
       onPointerCancel={stop}
       onContextMenu={(event) => event.preventDefault()}
-      className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[#3d4743] transition hover:bg-[#141a18] hover:text-white active:scale-95"
+      className={`grid shrink-0 place-items-center rounded-full text-[#3d4743] transition hover:bg-[#141a18] hover:text-white active:scale-95 ${small ? "h-6 w-6" : "h-8 w-8"}`}
     >
       {icon}
     </button>

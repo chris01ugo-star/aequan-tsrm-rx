@@ -209,11 +209,11 @@ export function createStudioLook(renderer: THREE.WebGLRenderer): StudioLook {
   const panel = remember(detectorMap());
 
   const medicalWhite = new THREE.MeshPhysicalMaterial({
-    color: 0xf3f5f3,
-    roughness: 0.3,
-    metalness: 0.05,
-    clearcoat: 0.35,
-    clearcoatRoughness: 0.22,
+    color: 0xf3f6fa,
+    roughness: 0.28,
+    metalness: 0.04,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.18,
   });
   const brushed = new THREE.MeshStandardMaterial({
     color: 0xb9c2be,
@@ -237,11 +237,14 @@ export function createStudioLook(renderer: THREE.WebGLRenderer): StudioLook {
     metalness: 0.05,
   });
   const leadGlass = new THREE.MeshPhysicalMaterial({
-    color: 0x9fc2b6,
-    roughness: 0.06,
-    metalness: 0.1,
+    color: 0xc5d5e4,
+    roughness: 0.04,
+    metalness: 0.08,
     transparent: true,
-    opacity: 0.35,
+    opacity: 0.28,
+    transmission: 0.65,
+    thickness: 0.6,
+    ior: 1.45,
     depthWrite: false,
   });
   const fresnelSkin = new THREE.ShaderMaterial({
@@ -327,19 +330,19 @@ export function createStudioLook(renderer: THREE.WebGLRenderer): StudioLook {
     roughness: 0.35,
   });
 
-  const key = new THREE.DirectionalLight(0xfffaf2, 1.35);
+  const key = new THREE.DirectionalLight(0xfffaf2, 1.15);
   key.position.set(-60, 300, -90);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
-  key.shadow.radius = 4;
-  key.shadow.camera.near = 20;
-  key.shadow.camera.far = 520;
-  key.shadow.camera.left = -180;
-  key.shadow.camera.right = 180;
-  key.shadow.camera.top = 180;
-  key.shadow.camera.bottom = -180;
-  key.shadow.bias = -0.0004;
-  key.shadow.normalBias = 0.04;
+  key.shadow.radius = 3;
+  key.shadow.camera.near = 40;
+  key.shadow.camera.far = 480;
+  key.shadow.camera.left = -160;
+  key.shadow.camera.right = 160;
+  key.shadow.camera.top = 160;
+  key.shadow.camera.bottom = -160;
+  key.shadow.bias = -0.00025;
+  key.shadow.normalBias = 0.035;
 
   const materials: THREE.Material[] = [
     medicalWhite,

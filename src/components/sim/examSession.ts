@@ -1,4 +1,4 @@
-import type { QualityGrade, SimMode } from "@/types/rx";
+import type { CaseMetal, ChatPracticeSummary, ClinicalCase, MetalZone, PracticeRecord, QualityGrade, SimMode } from "@/types/rx";
 
 export type StationId = 1 | 2 | 3 | 4;
 
@@ -12,9 +12,17 @@ export type Acceptance = {
   necklace: boolean;
   buttons: boolean;
   watch: boolean;
-  protection: "collimation" | "contact" | null;
+  /** Id rimossi e riposti nel vassoio. I booleani sopra restano allineati. */
+  removedMetals: string[];
+  inspectedZones: MetalZone[];
+  risMatch: "confirmed" | "mismatch" | null;
+  sideChecked: "bilaterale" | "dx" | "sx" | null;
+  consentObtained: boolean;
+  pregnancyStatus: "na" | "excluded" | "possible" | "unknown" | null;
+  protection: "collimation" | "contact" | "apron" | null;
   instruction: "posture" | "none" | null;
   itemAFailed: boolean;
+  chatSummary?: ChatPracticeSummary;
 };
 
 export type QualityReview = {
@@ -29,6 +37,7 @@ export type QualityReview = {
   vascular: boolean;
   pathology: "addensamento" | "nei_limiti" | "pneumotorace" | "versamento" | null;
   quiz: "rule15" | "dff" | "grid" | "test" | null;
+  correctiveAction?: string;
 };
 
 export const INITIAL_ACCEPTANCE: Acceptance = {
@@ -41,6 +50,12 @@ export const INITIAL_ACCEPTANCE: Acceptance = {
   necklace: false,
   buttons: false,
   watch: false,
+  removedMetals: [],
+  inspectedZones: [],
+  risMatch: null,
+  sideChecked: null,
+  consentObtained: false,
+  pregnancyStatus: null,
   protection: null,
   instruction: null,
   itemAFailed: false,
@@ -60,8 +75,68 @@ export const INITIAL_QUALITY: QualityReview = {
   quiz: null,
 };
 
-export function metalStillOn(acceptance: Acceptance): boolean {
-  return !acceptance.necklace || !acceptance.buttons;
+const FALLBACK_METALS: CaseMetal[] = [
+  { id: "necklace", label: "Catenina", zone: "neck", inField: true },
+  { id: "buttons", label: "Bottoni metallici", zone: "clothing", inField: true },
+  { id: "watch", label: "Orologio da polso", zone: "wrists", inField: true },
+];
+
+export function caseMetals(clinical?: ClinicalCase): CaseMetal[] {
+  return clinical?.personalMetals?.length ? clinical.personalMetals : FALLBACK_METALS;
+}
+
+export function removedMetalIds(acceptance: Acceptance): Set<string> {
+  const ids = new Set(acceptance.removedMetals);
+  if (acceptance.necklace) ids.add("necklace");
+  if (acceptance.buttons) ids.add("buttons");
+  if (acceptance.watch) ids.add("watch");
+  return ids;
+}
+
+export function unremovedFieldMetals(acceptance: Acceptance, clinical?: ClinicalCase): CaseMetal[] {
+  const removed = removedMetalIds(acceptance);
+  return caseMetals(clinical).filter((metal) => metal.inField && !removed.has(metal.id));
+}
+
+export function metalStillOn(acceptance: Acceptance, clinical?: ClinicalCase): boolean {
+  return unremovedFieldMetals(acceptance, clinical).length > 0;
+}
+
+export function pregnancyApplicable(clinical: ClinicalCase): boolean {
+  return /^f/i.test(clinical.sex.trim()) && clinical.ageYears >= 12 && clinical.ageYears <= 55;
+}
+
+export function practiceRecord(acceptance: Acceptance): PracticeRecord {
+  return {
+    chat: acceptance.chatSummary,
+    risMatch: acceptance.risMatch,
+    sideChecked: acceptance.sideChecked,
+    consentObtained: acceptance.consentObtained,
+    pregnancyStatus: acceptance.pregnancyStatus,
+    protection: acceptance.protection,
+    inspectedZones: acceptance.inspectedZones,
+    removedMetals: [...removedMetalIds(acceptance)],
+  };
+}
+
+const LEGACY_REMOVED: Record<string, Partial<Acceptance>> = {
+  necklace: { necklace: true },
+  buttons: { buttons: true },
+  watch: { watch: true },
+};
+
+export function withMetalRemoved(acceptance: Acceptance, id: string): Partial<Acceptance> {
+  const removedMetals = [...new Set([...acceptance.removedMetals, id])];
+  return { removedMetals, ...(LEGACY_REMOVED[id] ?? {}) };
+}
+
+export function withMetalRestored(acceptance: Acceptance, id: string): Partial<Acceptance> {
+  return {
+    removedMetals: acceptance.removedMetals.filter((item) => item !== id),
+    necklace: id === "necklace" ? false : acceptance.necklace,
+    buttons: id === "buttons" ? false : acceptance.buttons,
+    watch: id === "watch" ? false : acceptance.watch,
+  };
 }
 
 export function modalityRecognized(acceptance: Acceptance): boolean {
@@ -73,12 +148,39 @@ export function guidedGap(acceptance: Acceptance): string | null {
   if (acceptance.modality !== "RX" || acceptance.district !== "TORACE") return "Correggi metodica e distretto";
   if (!acceptance.identity) return "Conferma l'identità con il paziente";
   if (!acceptance.documents) return "Chiedi la documentazione precedente";
-  if (!acceptance.pregnancy) return "Verifica le controindicazioni";
   if (!acceptance.tolerance) return "Verifica se può collaborare";
-  if (metalStillOn(acceptance)) return "Rimuovi i metalli sul torace";
-  if (!acceptance.protection) return "Scegli la radioprotezione";
+  if (!acceptance.risMatch) return "Verifica la richiesta RIS";
+  if (!acceptance.sideChecked) return "Verifica il lato anatomico";
+  if (!acceptance.consentObtained) return "Registra informativa e consenso";
+  if (!acceptance.pregnancyStatus) return "Registra lo screening gravidanza";
+  if (metalStillOn(acceptance)) return "Rimuovi i metalli nel fascio";
+  if (!acceptance.protection) return "Registra la radioprotezione";
   if (!acceptance.instruction) return "Dai l'istruzione pre-posizionamento";
   return null;
+}
+
+export function examGap(acceptance: Acceptance): string | null {
+  if (!acceptance.modality || !acceptance.district) return "Seleziona metodica e distretto";
+  if (!acceptance.risMatch) return "Verifica la richiesta RIS";
+  if (!acceptance.sideChecked) return "Verifica il lato anatomico";
+  if (!acceptance.consentObtained) return "Registra informativa e consenso";
+  if (!acceptance.pregnancyStatus) return "Registra lo screening gravidanza";
+  if (!acceptance.protection) return "Registra la radioprotezione";
+  return null;
+}
+
+const pacsTools = new Set<string>();
+
+export function notePacsTool(id: string): void {
+  pacsTools.add(id);
+}
+
+export function readPacsTools(): string[] {
+  return [...pacsTools];
+}
+
+export function resetPacsTools(): void {
+  pacsTools.clear();
 }
 
 export const MODE_LABEL: Record<SimMode, string> = {

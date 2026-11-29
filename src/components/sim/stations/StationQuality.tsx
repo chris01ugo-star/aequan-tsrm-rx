@@ -15,10 +15,10 @@ const GRADES: [QualityGrade, string][] = [
 ];
 
 const AXES: { key: "density" | "contrast" | "sharpness" | "artifacts"; label: string }[] = [
-  { key: "density", label: "Densità e livello di grigio" },
-  { key: "contrast", label: "Contrasto" },
-  { key: "sharpness", label: "Nitidezza e distorsione" },
-  { key: "artifacts", label: "Artefatti" },
+  { key: "sharpness", label: "Inclusione anatomica" },
+  { key: "density", label: "Simmetria, rotazione e penetrazione" },
+  { key: "contrast", label: "Inspirazione e contrasto" },
+  { key: "artifacts", label: "Assenza di artefatti" },
 ];
 
 const ANATOMY: { key: "bone" | "visceral" | "landmarks" | "vascular"; label: string }[] = [
@@ -82,7 +82,7 @@ export function StationQuality({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_420px]">
-        <section className="flex h-[520px] min-h-0 flex-col overflow-hidden lg:h-auto">
+        <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <ViewerPanel
             clinical={clinical}
             technique={shot?.technique ?? technique}
@@ -105,8 +105,8 @@ export function StationQuality({
           />
         </section>
 
-        <aside className="flex min-h-0 flex-col gap-4 lg:overflow-y-auto rx-scroll">
-          <StationCard step={1} title="Qualità dell’immagine" subtitle={shot ? `Valuta lo scatto ${shot.index}` : "Seleziona uno scatto"} done={sections[0]}>
+        <aside className="flex min-h-0 flex-col gap-2 lg:overflow-y-auto rx-scroll">
+          <StationCard className="p-3 [&_header]:mb-2" step={1} title="Criteri di qualità diagnostica" subtitle="EUR 16260" done={sections[0]}>
             <div className="space-y-3">
               {AXES.map((axis) => (
                 <div key={axis.key}>
@@ -129,20 +129,26 @@ export function StationQuality({
             </div>
           </StationCard>
 
-          {shots.length > 1 ? (
-            <StationCard step="R" title="Reject analysis" subtitle="Motiva gli scatti che non consegni" done={rejectsReady}>
-              <ul className="space-y-3">
+          <StationCard
+            className="p-3 [&_header]:mb-2"
+            step="R"
+            title="Reject analysis"
+            subtitle={shots.length > 1 ? "Obbligatoria: motiva gli scatti non consegnati" : "Un solo scatto: nota opzionale"}
+            done={shots.length < 2 || rejectsReady}
+          >
+            {shots.length > 1 ? (
+              <ul className="space-y-2">
                 {shots.map((item, index) =>
                   index === selectedIndex ? null : (
                     <li key={item.index}>
-                      <label className="block text-[13px] text-slate-600">
+                      <label className="block text-[12px] text-slate-600">
                         Scatto {item.index}
                         <select
                           value={item.rejectReason ?? ""}
                           onChange={(event) => onReject(index, event.target.value as RejectReason)}
-                          className="mt-1.5 h-10 w-full rounded-full border border-[#e3e8e5] bg-white px-4 text-[13px] text-[#141a18] outline-none focus:border-[#1d5c4b]"
+                          className="mt-1 h-9 w-full rounded-full border border-[#e3e8e5] bg-white px-3 text-[12px] text-[#141a18] outline-none focus:border-[#1d5c4b]"
                         >
-                          <option value="">Motivo del rifiuto</option>
+                          <option value="">Motivo: posizionamento, esposizione, collimazione, artefatto, movimento</option>
                           {REJECT_OPTIONS.map((option) => (
                             <option key={option.id} value={option.id}>
                               {option.label}
@@ -154,10 +160,21 @@ export function StationQuality({
                   ),
                 )}
               </ul>
-            </StationCard>
-          ) : null}
+            ) : (
+              <p className="text-[12px] text-slate-500">Nessuno scarto da motivare. Puoi annotare l’azione correttiva se ripeterai l’esame.</p>
+            )}
+            <label className="mt-2 block text-[12px] text-slate-600">
+              Azione correttiva
+              <textarea
+                value={quality.correctiveAction ?? ""}
+                onChange={(event) => onQuality({ correctiveAction: event.target.value })}
+                rows={2}
+                className="mt-1 w-full resize-none rounded-xl border border-[#e3e8e5] px-3 py-2 text-[12px] text-[#141a18] outline-none focus:border-[#1d5c4b]"
+              />
+            </label>
+          </StationCard>
 
-          <StationCard step={2} title="Anatomia radiologica" subtitle="Strutture verificate e quadro" done={anatomyDone}>
+          <StationCard className="p-3 [&_header]:mb-2" step="F" title="Riconoscimento anatomico" subtitle="Item F" done={anatomyDone}>
             <p className="mb-2 text-[12px] font-medium text-slate-500">Strutture riconosciute</p>
             <div className="flex flex-wrap gap-2">
               {ANATOMY.map((item) => {
@@ -197,7 +214,7 @@ export function StationQuality({
             </div>
           </StationCard>
 
-          <StationCard step={3} title="Radioprotezione" done={quality.quiz !== null}>
+          <StationCard className="p-3 [&_header]:mb-2" step="G" title="Radioprotezione e ALARA" subtitle="Item G" done={quality.quiz !== null}>
             <p className="mb-3 text-[14px] leading-relaxed">
               Sul torace PA dell’adulto, aumentare il kVp del 15% a parità di annerimento permette di:
             </p>
@@ -236,7 +253,7 @@ export function StationQuality({
         </div>
         <button type="button" disabled={!ready || !shot} onClick={onDeliver} className={primaryBtn}>
           <Send size={16} />
-          Archivia su PACS e genera il referto
+          Archivia su PACS e Genera Referto
         </button>
       </ActionBar>
     </div>

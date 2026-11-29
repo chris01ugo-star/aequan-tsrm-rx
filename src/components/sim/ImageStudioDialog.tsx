@@ -21,9 +21,10 @@ import {
 } from "@/lib/imageStore";
 
 const SLOTS: { id: PlateSlot; label: string }[] = [
-  { id: "PA", label: "PA / Primaria" },
-  { id: "AP", label: "AP" },
+  { id: "PA", label: "PA" },
   { id: "LL", label: "LL" },
+  { id: "AP", label: "AP" },
+  { id: "OBLIQUA", label: "Obliqua" },
 ];
 
 const ARTIFACTS: { id: ArtifactPreset; label: string }[] = [
@@ -82,7 +83,7 @@ export function ImageStudioDialog({ onClose }: { onClose: () => void }) {
     setBusy(true);
     try {
       const slots: UploadedRadiographSet["slots"] = { ...(current?.slots ?? {}) };
-      for (const slot of ["PA", "AP", "LL"] as const) {
+      for (const slot of ["PA", "AP", "LL", "OBLIQUA"] as const) {
         const file = files[slot];
         if (file) slots[slot] = await fileToStoredPlate(file);
       }
@@ -141,15 +142,19 @@ export function ImageStudioDialog({ onClose }: { onClose: () => void }) {
                   className="mt-1 h-8 w-full rounded-md border border-[#e6eae8] bg-[#f3f5f4] px-2 text-xs text-[#141a18]"
                 />
               </label>
-              <div className="grid gap-2 sm:grid-cols-3">
-                {SLOTS.map((slot) => (
-                  <DropSlot
-                    key={slot.id}
-                    label={slot.label}
-                    preview={localUrls[slot.id] ?? (files[slot.id] ? null : getPlatePreview(slot.id))}
-                    onFile={(file) => takeFile(slot.id, file)}
-                  />
-                ))}
+              <div className="grid grid-cols-2 gap-2">
+                {SLOTS.map((slot) => {
+                  const preview = localUrls[slot.id] ?? (files[slot.id] ? null : getPlatePreview(slot.id));
+                  return (
+                    <DropSlot
+                      key={slot.id}
+                      label={slot.label}
+                      active={Boolean(preview)}
+                      preview={preview}
+                      onFile={(file) => takeFile(slot.id, file)}
+                    />
+                  );
+                })}
               </div>
               <label className="block text-[11px] text-slate-500">
                 Distretto / preset
@@ -219,7 +224,7 @@ export function ImageStudioDialog({ onClose }: { onClose: () => void }) {
           )}
           <p className="text-[11px] leading-relaxed text-slate-500">
             In modalità 2D la fisica di fascio, kVp, mAs, AEC, scatter, griglia, penombra, rumore e artefatti è
-            reale; per rotazioni 3D continue usa il motore DRR volumetrico o carica viste multiple (PA/AP/LL).
+            reale; per rotazioni 3D continue usa il motore DRR volumetrico o carica viste multiple (PA, LL, AP, obliqua).
           </p>
         </div>
         <footer className="flex justify-end gap-2 border-t border-[#e6eae8] px-4 py-3">
@@ -268,10 +273,12 @@ function Num({ label, value, onChange }: { label: string; value: string; onChang
 function DropSlot({
   label,
   preview,
+  active,
   onFile,
 }: {
   label: string;
   preview: string | null;
+  active: boolean;
   onFile: (file: File | undefined) => void;
 }) {
   return (
@@ -291,10 +298,12 @@ function DropSlot({
       />
       {preview ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={preview} alt="" className="mb-1 h-14 w-full object-contain" />
+        <img src={preview} alt="" className="mb-1 h-24 w-full object-contain" />
       ) : null}
-      <span className="text-[11px] text-[#141a18]">{label}</span>
-      <span className="text-[10px] text-slate-500">PNG, JPG, WebP</span>
+      <span className="text-[11px] font-medium text-[#141a18]">{label}</span>
+      <span className={`text-[10px] ${active ? "font-medium text-[#1d5c4b]" : "text-slate-500"}`}>
+        {active ? "Attiva" : "PNG, JPG, WebP"}
+      </span>
     </label>
   );
 }

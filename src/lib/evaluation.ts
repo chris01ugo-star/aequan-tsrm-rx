@@ -2,6 +2,7 @@ import { formatNum } from "@/lib/number";
 import { defectsOf, rejectLabel } from "@/lib/rejectAnalysis";
 import { computeRoomMetrics, toRoomGeometry } from "@/lib/rxGeometry";
 import { analyzeTechnique, DRL_CHEST_PA, EI_TARGET } from "@/lib/rxPhysics";
+import { composeOsce, type ExamContext } from "@/lib/osceEvaluation";
 import type {
   Analysis,
   ArtifactClaim,
@@ -313,6 +314,7 @@ export function evaluateExam(
   rejected: RejectedExposure[] = [],
   measured?: Dosimetry,
   conduct: ExamConduct = OPEN_CONDUCT,
+  examContext: ExamContext = {},
 ): Evaluation {
   const analysis = analyzeTechnique(technique);
   if (measured) analysis.dosimetry = measured;
@@ -763,7 +765,14 @@ export function evaluateExam(
   const errors = official.sections.flatMap((section) =>
     section.findings.filter((finding) => finding.level === "error"),
   );
-  const summary =
+  const sessionNotes = [
+    conduct.practice?.breathCommandGiven === false ? "Comando vocale di apnea non registrato prima dello scatto." : "",
+    conduct.practice?.projectionMismatch ? "La lastra usata non corrisponde alla proiezione impostata in sala." : "",
+    conduct.practice?.shotCount && conduct.practice.shotCount > 1
+      ? `Scatti in sessione: ${conduct.practice.shotCount}.`
+      : "",
+  ].filter(Boolean);
+  const base =
     official.blocked
       ? `Criticità bloccante. ${official.blocking[0] ?? "Esito non superato."}`
       : errors.length === 0
@@ -772,7 +781,9 @@ export function evaluateExam(
             .slice(0, 3)
             .map((finding) => finding.text.replace(/\.$/, ""))
             .join(" · ")}.`;
+  const summary = sessionNotes.length ? `${base} ${sessionNotes.join(" ")}` : base;
 
+  const osce = composeOsce(technique, analysis, dosimetry, shotCount, cumulativeDap, conduct, examContext);
   return {
     sections: official.sections,
     total: official.total,
@@ -783,6 +794,8 @@ export function evaluateExam(
     blocking: official.blocking,
     summary,
     geometryEvidence: buildGeometryEvidence(technique, analysis, rejected),
+    practice: conduct.practice,
+    ...osce,
   };
 }
 
@@ -927,7 +940,9 @@ function officialItems(
         : { level: "error", text: "Quesito di radioprotezione non corretto (D.Lgs. 101/2020, ottimizzazione)." },
       conduct.routineContactShield
         ? { level: "warn", text: "Schermatura a contatto sul campo, non indicata di routine sul torace secondo il consenso SIRM/AIFM/EFOMP." }
-        : { level: "ok", text: "Collimazione mirata, senza schermatura a contatto di routine." },
+        : conduct.practice?.protection === "apron"
+          ? { level: "ok", text: "Camice piombato sul distretto extra-campo, senza schermatura dentro il fascio." }
+          : { level: "ok", text: "Collimazione mirata, senza schermatura a contatto di routine." },
       { level: "ok", text: "Erogazione solo a porta piombata chiusa. Immagine archiviata verso il PACS." },
     ],
     lines: [

@@ -221,3 +221,42 @@ select.rx-select {
 .rx-plate-in {
   animation: rx-plate-in 280ms ease-out;
 }
+
+@page {
+  size: A4;
+  margin: 12mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .signature-box {
+    display: block !important;
+  }
+
+  .report-sheet,
+  .print-card,
+  .print-card * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .print-card,
+  table,
+  svg,
+  tr {
+    break-inside: avoid;
+  }
+
+  details,
+  details > * {
+    display: block !important;
+  }
+}
