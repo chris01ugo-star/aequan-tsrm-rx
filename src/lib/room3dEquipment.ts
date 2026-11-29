@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { createHeadDisplay, type StudioLook } from "@/lib/room3dMaterials";
 
 const ERECT_Y = 128;
+/** Parete di fondo oltre il lettino (che arriva a z = 152), così nessuna postura la attraversa. */
+const BACK_Z = 172;
 /** Layer visibili solo nelle viste di planning (2) o solo nella vista prospettica (3). */
 export const PLAN_LAYER = 2;
 export const ROOM_ONLY_LAYER = 3;
@@ -155,27 +157,27 @@ export function createEquipment(scene: THREE.Scene, look: StudioLook, track: Tra
   const skirtMat = own(new THREE.MeshStandardMaterial({ color: 0x1d5c4b, roughness: 0.6 }));
   const back = new THREE.Mesh(track(new THREE.PlaneGeometry(420, 248)), wallMat);
   back.rotation.y = Math.PI;
-  back.position.set(0, 124, 52);
+  back.position.set(0, 124, BACK_Z);
   back.receiveShadow = true;
   scene.add(back);
-  scene.add(box(track, [420, 100, 0.6], lowerMat, 0, 50, 51.6));
-  scene.add(box(track, [420, 2, 1.4], look.brushed, 0, 100, 51.2));
-  scene.add(box(track, [420, 9, 1.6], skirtMat, 0, 4.5, 51.1));
+  scene.add(box(track, [420, 100, 0.6], lowerMat, 0, 50, BACK_Z - 0.4));
+  scene.add(box(track, [420, 2, 1.4], look.brushed, 0, 100, BACK_Z - 0.8));
+  scene.add(box(track, [420, 9, 1.6], skirtMat, 0, 4.5, BACK_Z - 0.9));
 
-  const doorFrame = box(track, [100, 214, 3], look.brushed, -122, 107, 50.4);
-  const doorPanel = box(track, [92, 208, 4], own(new THREE.MeshStandardMaterial({ color: 0xe4e9e6, roughness: 0.5 })), -122, 105, 49);
+  const doorFrame = box(track, [100, 214, 3], look.brushed, -122, 107, BACK_Z - 1.6);
+  const doorPanel = box(track, [92, 208, 4], own(new THREE.MeshStandardMaterial({ color: 0xe4e9e6, roughness: 0.5 })), -122, 105, BACK_Z - 3);
   doorPanel.castShadow = true;
-  const doorHandle = box(track, [3, 26, 3], look.anthracite, -84, 104, 46.4);
+  const doorHandle = box(track, [3, 26, 3], look.anthracite, -84, 104, BACK_Z - 5.6);
   const signTexture = radiationSign();
   extraTextures.push(signTexture);
   const sign = new THREE.Mesh(track(new THREE.PlaneGeometry(24, 30)), own(new THREE.MeshBasicMaterial({ map: signTexture })));
   sign.rotation.y = Math.PI;
-  sign.position.set(-122, 152, 46.8);
-  const warnLamp = box(track, [34, 9, 4], look.lamp, -122, 226, 49.6);
+  sign.position.set(-122, 152, BACK_Z - 5.2);
+  const warnLamp = box(track, [34, 9, 4], look.lamp, -122, 226, BACK_Z - 2.4);
   scene.add(doorFrame, doorPanel, doorHandle, sign, warnLamp);
 
   const cabinet = new THREE.Group();
-  cabinet.position.set(118, 0, 30);
+  cabinet.position.set(118, 0, BACK_Z - 22);
   cabinet.add(box(track, [92, 86, 40], look.medicalWhite, 0, 43, 0));
   cabinet.add(box(track, [96, 3, 44], look.carbon, 0, 87.5, -1));
   for (const dx of [-23, 23]) cabinet.add(box(track, [44, 1.2, 0.6], look.brushed, dx, 74, -20.4));
@@ -186,18 +188,18 @@ export function createEquipment(scene: THREE.Scene, look: StudioLook, track: Tra
     if (mesh.isMesh) mesh.castShadow = true;
   });
   scene.add(cabinet);
-  const lowerBand = scene.children.filter((node) => node !== floor && node.position.z > 50 && node.position.z < 53);
+  const lowerBand = scene.children.filter((node) => node !== floor && node.position.z > BACK_Z - 2 && node.position.z < BACK_Z + 1);
   roomOnly(...bands, back, ...lowerBand, doorFrame, doorPanel, doorHandle, sign, warnLamp, cabinet);
 
   const control = new THREE.Group();
   control.position.set(-188, 0, -20);
   scene.add(control);
-  const sideWall = new THREE.Mesh(track(new THREE.PlaneGeometry(220, 230)), wallMat);
+  const sideWall = new THREE.Mesh(track(new THREE.PlaneGeometry(360, 248)), wallMat);
   sideWall.rotation.y = Math.PI / 2;
-  sideWall.position.y = 118;
+  sideWall.position.set(0, 124, 18);
   control.add(sideWall);
-  const sideLower = box(track, [0.6, 90, 220], lowerMat, 0.4, 45, 0);
-  const sideSkirt = box(track, [1.6, 9, 220], skirtMat, 0.9, 4.5, 0);
+  const sideLower = box(track, [0.6, 90, 360], lowerMat, 0.4, 45, 18);
+  const sideSkirt = box(track, [1.6, 9, 360], skirtMat, 0.9, 4.5, 18);
   control.add(sideLower, sideSkirt);
   const frame = box(track, [2.2, 78, 118], look.brushed, 1.2, 132, 0);
   control.add(frame);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Box, Columns2, Ruler } from "lucide-react";
+import { Box, Columns2, DoorOpen, LocateFixed, Minus, Plus, Radiation, RotateCcw, RotateCw, Ruler, ScanLine, User } from "lucide-react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { formatNum } from "@/lib/number";
@@ -152,32 +152,38 @@ function placeOrtho(axial: THREE.OrthographicCamera, side: THREE.OrthographicCam
   side.lookAt(0, s.y, s.z);
 }
 
-type CameraPreset = "home" | "room" | "tube" | "detector";
+type CameraPreset = "patient" | "tube" | "detector" | "room";
+type CameraCommand =
+  | { kind: "preset"; preset: CameraPreset }
+  | { kind: "orbit"; angle: number }
+  | { kind: "zoom"; factor: number }
+  | { kind: "center" };
+type Pose = { position: THREE.Vector3; target: THREE.Vector3 };
 
-function placeCamera(
-  camera: THREE.PerspectiveCamera,
-  controls: OrbitControls,
-  supine: boolean,
-  preset: CameraPreset,
-) {
+/** Pose di camera relative al torace del paziente, così seguono centratura e decubito. */
+function presetPose(preset: CameraPreset, supine: boolean, focus: THREE.Vector3): Pose {
+  const at = (x: number, y: number, z: number) => focus.clone().add(new THREE.Vector3(x, y, z));
   if (preset === "tube") {
-    camera.position.set(supine ? 24 : 36, supine ? 48 : 154, supine ? 86 : -214);
-    controls.target.set(0, supine ? 92 : 128, supine ? 0 : -28);
-  } else if (preset === "detector") {
-    camera.position.set(0, supine ? 206 : 132, supine ? 8 : 34);
-    controls.target.set(0, supine ? 96 : 128, supine ? 0 : -18);
-  } else if (preset === "room") {
-    camera.position.set(supine ? 168 : 190, supine ? 186 : 176, supine ? -156 : -150);
-    controls.target.set(-10, supine ? 104 : 116, supine ? 0 : -10);
-  } else if (supine) {
-    camera.position.set(150, 176, -170);
-    controls.target.set(-6, 100, -4);
-  } else {
-    camera.position.set(172, 160, -146);
-    controls.target.set(0, 116, -34);
+    return supine
+      ? { position: at(34, 150, 74), target: at(0, 6, 0) }
+      : { position: at(44, 28, -205), target: at(0, 0, -10) };
   }
-  controls.update();
+  if (preset === "detector") {
+    return supine
+      ? { position: at(0, 120, 8), target: at(0, 0, 0) }
+      : { position: at(18, 6, 72), target: at(0, 0, 0) };
+  }
+  if (preset === "room") {
+    return supine
+      ? { position: new THREE.Vector3(170, 190, -160), target: new THREE.Vector3(-10, 100, 0) }
+      : { position: new THREE.Vector3(190, 176, -160), target: new THREE.Vector3(-10, 116, -20) };
+  }
+  return supine
+    ? { position: at(84, 64, 54), target: at(0, 4, -4) }
+    : { position: at(78, 22, -82), target: at(0, 0, -6) };
 }
+
+const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 function inside(rect: Rect | null, x: number, y: number) {
   return Boolean(rect && x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h);
@@ -196,7 +202,13 @@ export function Room3DViewport({
   const hostRef = useRef<HTMLDivElement>(null);
   const techniqueRef = useRef(technique);
   const modeRef = useRef<RoomMode>(roomMode ?? "training");
-  const presetRef = useRef<CameraPreset | null>(null);
+  const commandsRef = useRef<CameraCommand[]>([]);
+  const [activePreset, setActivePreset] = useState<CameraPreset | null>("patient");
+  const [touched, setTouched] = useState(false);
+  const send = (command: CameraCommand) => {
+    commandsRef.current.push(command);
+    setActivePreset(command.kind === "preset" ? command.preset : null);
+  };
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [requestedView, setRequestedView] = useState<ViewMode | null>(null);
   const [localMode, setLocalMode] = useState<RoomMode>("training");
@@ -269,20 +281,64 @@ export function Room3DViewport({
 
     const controls = new OrbitControls(main, renderer.domElement);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.09;
-    controls.minDistance = 70;
-    controls.maxDistance = 560;
-    controls.minPolarAngle = 0.18;
-    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.dampingFactor = 0.1;
+    controls.rotateSpeed = 0.65;
+    controls.zoomSpeed = 0.9;
+    controls.panSpeed = 0.8;
+    controls.zoomToCursor = true;
+    controls.minDistance = 40;
+    controls.maxDistance = 520;
+    controls.minPolarAngle = 0.12;
+    controls.maxPolarAngle = Math.PI * 0.5;
     controls.enablePan = !feed;
     controls.enableZoom = !feed;
     controls.enableRotate = !feed;
-    placeCamera(main, controls, techniqueRef.current.decubitus === "SUPINO", "home");
+
+    room.update(techniqueRef.current, modeRef.current);
+    const initial = presetPose("patient", techniqueRef.current.decubitus === "SUPINO", room.patientFocus());
+    main.position.copy(initial.position);
+    controls.target.copy(initial.target);
+    controls.update();
 
     let dirty = true;
+    let tween: { from: Pose; to: Pose; start: number; duration: number } | null = null;
+    const startTween = (to: Pose, duration = 650) => {
+      tween = {
+        from: { position: main.position.clone(), target: controls.target.clone() },
+        to,
+        start: performance.now(),
+        duration,
+      };
+    };
     controls.addEventListener("change", () => {
       dirty = true;
+      const t = controls.target;
+      t.set(THREE.MathUtils.clamp(t.x, -170, 170), THREE.MathUtils.clamp(t.y, 10, 230), THREE.MathUtils.clamp(t.z, -170, 160));
     });
+    controls.addEventListener("start", () => {
+      tween = null;
+      setActivePreset(null);
+      setTouched(true);
+    });
+
+    const raycaster = new THREE.Raycaster();
+    raycaster.layers.mask = main.layers.mask;
+    const focusAt = (event: MouseEvent) => {
+      const rect = framesRef.current?.main;
+      if (feed || !rect || !inside(rect, event.offsetX, event.offsetY)) return;
+      const ndc = new THREE.Vector2(
+        ((event.offsetX - rect.x) / rect.w) * 2 - 1,
+        -((event.offsetY - rect.y) / rect.h) * 2 + 1,
+      );
+      raycaster.setFromCamera(ndc, main);
+      const hit = raycaster.intersectObjects(room.scene.children, true).find((item) => item.object.visible);
+      if (!hit) return;
+      const offset = main.position.clone().sub(controls.target).multiplyScalar(0.75);
+      startTween({ position: hit.point.clone().add(offset), target: hit.point.clone() });
+      setActivePreset(null);
+      setTouched(true);
+    };
+    renderer.domElement.addEventListener("dblclick", focusAt);
     const gate = (event: PointerEvent | WheelEvent) => {
       controls.enabled = !feed && inside(framesRef.current?.main ?? null, event.offsetX, event.offsetY);
     };
@@ -334,16 +390,39 @@ export function Room3DViewport({
           renderer.shadowMap.needsUpdate = true;
           shadowKey = nextShadow;
         }
-        if (lastTechnique && lastTechnique.decubitus !== current.decubitus) presetRef.current = "home";
+        if (lastTechnique && lastTechnique.decubitus !== current.decubitus) {
+          commandsRef.current.push({ kind: "preset", preset: "patient" });
+        }
         lastTechnique = current;
         lastMode = currentMode;
         dirty = true;
       }
 
-      const preset = presetRef.current;
-      if (preset) {
-        placeCamera(main, controls, supine, preset);
-        presetRef.current = null;
+      const command = commandsRef.current.shift();
+      if (command) {
+        const target = tween ? tween.to.target.clone() : controls.target.clone();
+        const position = tween ? tween.to.position.clone() : main.position.clone();
+        if (command.kind === "preset") {
+          startTween(presetPose(command.preset, supine, room.patientFocus()));
+        } else if (command.kind === "orbit") {
+          const offset = position.sub(target).applyAxisAngle(new THREE.Vector3(0, 1, 0), command.angle);
+          startTween({ position: target.clone().add(offset), target }, 420);
+        } else if (command.kind === "zoom") {
+          const offset = position.sub(target);
+          const length = THREE.MathUtils.clamp(offset.length() * command.factor, controls.minDistance, controls.maxDistance);
+          startTween({ position: target.clone().add(offset.setLength(length)), target }, 320);
+        } else {
+          const focus = room.patientFocus();
+          const offset = position.sub(target);
+          startTween({ position: focus.clone().add(offset), target: focus });
+        }
+      }
+      if (tween) {
+        const k = Math.min(1, (performance.now() - tween.start) / tween.duration);
+        const e = easeInOut(k);
+        main.position.lerpVectors(tween.from.position, tween.to.position, e);
+        controls.target.lerpVectors(tween.from.target, tween.to.target, e);
+        if (k >= 1) tween = null;
         dirty = true;
       }
       if (controls.update()) dirty = true;
@@ -374,6 +453,7 @@ export function Room3DViewport({
       observer.disconnect();
       renderer.domElement.removeEventListener("pointerdown", gate, true);
       renderer.domElement.removeEventListener("wheel", gate, true);
+      renderer.domElement.removeEventListener("dblclick", focusAt);
       controls.dispose();
       room.dispose();
       renderer.dispose();
@@ -418,7 +498,30 @@ export function Room3DViewport({
           )}
         </div>
       ) : null}
-      <div ref={hostRef} className="relative min-h-0 flex-1">
+      <div
+        ref={hostRef}
+        tabIndex={feed ? undefined : 0}
+        aria-label="Sala 3D: frecce per ruotare, più e meno per lo zoom, C per centrare sul paziente"
+        onKeyDown={(event) => {
+          if (feed) return;
+          const command: CameraCommand | null =
+            event.key === "ArrowLeft"
+              ? { kind: "orbit", angle: -Math.PI / 12 }
+              : event.key === "ArrowRight"
+                ? { kind: "orbit", angle: Math.PI / 12 }
+                : event.key === "+" || event.key === "=" || event.key === "ArrowUp"
+                  ? { kind: "zoom", factor: 0.82 }
+                  : event.key === "-" || event.key === "ArrowDown"
+                    ? { kind: "zoom", factor: 1.22 }
+                    : event.key.toLowerCase() === "c"
+                      ? { kind: "center" }
+                      : null;
+          if (!command) return;
+          event.preventDefault();
+          send(command);
+        }}
+        className="relative min-h-0 flex-1 outline-none focus-visible:ring-2 focus-visible:ring-[#1d5c4b]/40"
+      >
         {failed ? (
           <p className="flex h-full items-center justify-center px-6 text-center text-sm text-[#5b6661]">
             La sala 3D richiede WebGL, che questo browser non mette a disposizione.
@@ -452,11 +555,27 @@ export function Room3DViewport({
             className="pointer-events-none absolute rounded-[22px] ring-1 ring-black/5"
             style={{ left: frames.main.x, top: frames.main.y, width: frames.main.w, height: frames.main.h }}
           >
-            <div className="pointer-events-auto absolute right-3 bottom-3 flex max-w-[calc(100%-24px)] flex-wrap justify-end gap-1.5">
-              <PresetButton onClick={() => { presetRef.current = "home"; }}>Postazione</PresetButton>
-              <PresetButton onClick={() => { presetRef.current = "room"; }}>Sala</PresetButton>
-              <PresetButton onClick={() => { presetRef.current = "tube"; }}>Lato tubo</PresetButton>
-              <PresetButton onClick={() => { presetRef.current = "detector"; }}>Detettore</PresetButton>
+            {!touched ? (
+              <p className="absolute top-3 left-3 max-w-[calc(100%-80px)] rounded-full bg-white/90 px-3 py-1.5 text-[11.5px] text-[#5b6661] shadow-[0_2px_10px_rgba(20,26,24,0.06)] backdrop-blur">
+                {frames.compact
+                  ? "Un dito ruota · due dita per zoom e spostamento"
+                  : "Trascina per ruotare · rotella per lo zoom · tasto destro sposta · doppio clic centra"}
+              </p>
+            ) : null}
+            <div className={`pointer-events-auto absolute right-3 flex flex-col ${frames.compact ? "top-3" : "top-1/2 -translate-y-1/2"} items-center gap-0.5 rounded-full bg-white/92 p-1 shadow-[0_4px_18px_rgba(20,26,24,0.1)] backdrop-blur`}>
+              <NavButton label="Avvicina" onClick={() => send({ kind: "zoom", factor: 0.72 })}><Plus size={16} /></NavButton>
+              <NavButton label="Allontana" onClick={() => send({ kind: "zoom", factor: 1.38 })}><Minus size={16} /></NavButton>
+              <span className="my-0.5 h-px w-5 bg-[#e3e8e5]" />
+              <NavButton label="Ruota a sinistra" onClick={() => send({ kind: "orbit", angle: -Math.PI / 8 })}><RotateCcw size={15} /></NavButton>
+              <NavButton label="Ruota a destra" onClick={() => send({ kind: "orbit", angle: Math.PI / 8 })}><RotateCw size={15} /></NavButton>
+              <span className="my-0.5 h-px w-5 bg-[#e3e8e5]" />
+              <NavButton label="Centra sul paziente" onClick={() => send({ kind: "center" })}><LocateFixed size={15} /></NavButton>
+            </div>
+            <div className="pointer-events-auto absolute right-3 bottom-3 flex rounded-full bg-white/92 p-1 shadow-[0_4px_18px_rgba(20,26,24,0.1)] backdrop-blur">
+              <PresetButton active={activePreset === "patient"} onClick={() => send({ kind: "preset", preset: "patient" })} icon={<User size={14} />}>Paziente</PresetButton>
+              <PresetButton active={activePreset === "tube"} onClick={() => send({ kind: "preset", preset: "tube" })} icon={<Radiation size={14} />}>Tubo</PresetButton>
+              <PresetButton active={activePreset === "detector"} onClick={() => send({ kind: "preset", preset: "detector" })} icon={<ScanLine size={14} />}>Detettore</PresetButton>
+              <PresetButton active={activePreset === "room"} onClick={() => send({ kind: "preset", preset: "room" })} icon={<DoorOpen size={14} />}>Sala</PresetButton>
             </div>
           </div>
         ) : null}
@@ -558,12 +677,42 @@ function MiniArc({ degrees, tilt }: { degrees: number; tilt: boolean }) {
   );
 }
 
-function PresetButton({ onClick, children }: { onClick: () => void; children: string }) {
+function PresetButton({
+  active,
+  onClick,
+  icon,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  icon: ReactNode;
+  children: string;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="h-8 rounded-full bg-white/90 px-3 text-[12px] font-medium text-[#141a18] shadow-[0_2px_10px_rgba(20,26,24,0.08)] backdrop-blur transition-colors hover:bg-[#141a18] hover:text-white"
+      aria-pressed={active}
+      aria-label={children}
+      title={children}
+      className={`flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium transition-colors sm:px-3 ${
+        active ? "bg-[#141a18] text-white" : "text-[#3d4743] hover:bg-[#eef2f0]"
+      }`}
+    >
+      {icon}
+      <span className="hidden sm:inline">{children}</span>
+    </button>
+  );
+}
+
+function NavButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className="grid h-8 w-8 place-items-center rounded-full text-[#3d4743] transition-colors hover:bg-[#141a18] hover:text-white"
     >
       {children}
     </button>

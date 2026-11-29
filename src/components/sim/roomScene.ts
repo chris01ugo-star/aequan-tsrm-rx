@@ -20,6 +20,8 @@ const SUPINE_DET = new THREE.Vector3(0, 78, 0);
 export function createRoomScene(renderer: THREE.WebGLRenderer): {
   scene: THREE.Scene;
   update: (technique: Technique, mode: RoomMode) => void;
+  /** Centro del torace (T7) in coordinate di sala, aggiornato da `update`. */
+  patientFocus: () => THREE.Vector3;
   dispose: () => void;
 } {
   const look = createStudioLook(renderer);
@@ -216,5 +218,5 @@ export function createRoomScene(renderer: THREE.WebGLRenderer): {
     scene.clear();
   };
 
-  return { scene, update, dispose };
+  return { scene, update, patientFocus: () => phantom.patient.position.clone(), dispose };
 }
