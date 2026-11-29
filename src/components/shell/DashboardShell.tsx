@@ -61,11 +61,11 @@ export function DashboardShell({
   const [popover, setPopover] = useState<"bell" | "help" | null>(null);
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-[#f6f7f9] text-[#1f2b3b]">
-      <header className="relative z-30 flex h-[72px] shrink-0 items-center gap-3 border-b border-[#e7eaef] bg-white px-4 sm:px-8">
+    <div className="flex h-dvh flex-col overflow-hidden bg-[#eef1ef] text-[#141a18]">
+      <header className="relative z-30 flex h-[72px] shrink-0 items-center gap-3 border-b border-[#e6eae8] bg-white px-4 sm:px-8">
         <button
           type="button"
-          className="grid h-10 w-10 place-items-center rounded-lg text-[#2d4f7a] hover:bg-slate-100 lg:hidden"
+          className="grid h-10 w-10 place-items-center rounded-lg text-[#1d5c4b] hover:bg-slate-100 lg:hidden"
           aria-label={menu ? "Chiudi menu" : "Apri menu"}
           onClick={() => setMenu((value) => !value)}
         >
@@ -80,23 +80,23 @@ export function DashboardShell({
             <CircleHelp size={19} />
           </IconButton>
           {onGuide ? (
-            <button type="button" onClick={onGuide} className="h-10 rounded-xl px-3 text-sm font-medium text-slate-500 hover:bg-[#f1f3f6] hover:text-[#2d4f7a]">
+            <button type="button" onClick={onGuide} className="h-10 rounded-xl px-3 text-sm font-medium text-slate-500 hover:bg-[#f1f3f6] hover:text-[#1d5c4b]">
               ? Guida
             </button>
           ) : null}
-          <span className="mx-2 hidden h-8 w-px bg-[#e7eaef] sm:block" />
+          <span className="mx-2 hidden h-8 w-px bg-[#e6eae8] sm:block" />
           <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-full bg-[#edf1f6] text-[13px] font-semibold text-[#2d4f7a]">
-              RC
+            <span className="grid h-10 w-10 place-items-center rounded-full bg-[#e6f1ec] text-[13px] font-semibold text-[#1d5c4b]">
+              DB
             </span>
             <span className="hidden leading-tight md:block">
-              <span className="block text-[14px] font-medium">Dott.ssa R. Conti</span>
+              <span className="block text-[14px] font-medium">Dott. D. Barbagallo</span>
               <span className="block text-[12px] text-slate-500">Università di Milano</span>
             </span>
           </div>
         </div>
         {popover ? (
-          <div className="absolute top-[64px] right-4 z-40 w-72 rounded-xl border border-[#e7eaef] bg-white p-4 text-sm leading-relaxed text-slate-600 shadow-lg sm:right-8">
+          <div className="absolute top-[64px] right-4 z-40 w-72 rounded-xl border border-[#e6eae8] bg-white p-4 text-sm leading-relaxed text-slate-600 shadow-lg sm:right-8">
             {popover === "bell"
               ? "Nessuna nuova notifica."
               : "AEQUAN è un simulatore didattico: non è un dispositivo medico e la valutazione riguarda la tecnica di esecuzione, non la diagnosi."}
@@ -105,7 +105,7 @@ export function DashboardShell({
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <aside className="hidden h-full w-[248px] shrink-0 flex-col overflow-y-auto border-r border-[#e7eaef] bg-white px-3 py-6 lg:flex">
+        <aside className="hidden h-full w-[248px] shrink-0 flex-col overflow-y-auto border-r border-[#e6eae8] bg-white px-3 py-6 lg:flex">
           <NavList active={active} onNavigate={onNavigate} onTeacher={onTeacher} />
         </aside>
         <main className="min-w-0 flex-1 overflow-y-auto">{children}</main>
@@ -115,12 +115,12 @@ export function DashboardShell({
         <button
           type="button"
           aria-label="Chiudi menu"
-          className="fixed inset-0 top-[72px] z-40 bg-[#1f2b3b]/25 lg:hidden"
+          className="fixed inset-0 top-[72px] z-40 bg-[#141a18]/25 lg:hidden"
           onClick={() => setMenu(false)}
         />
       ) : null}
       <aside
-        className={`fixed top-[72px] bottom-0 left-0 z-50 flex w-[260px] flex-col border-r border-[#e7eaef] bg-white px-4 py-6 transition-transform lg:hidden ${
+        className={`fixed top-[72px] bottom-0 left-0 z-50 flex w-[260px] flex-col border-r border-[#e6eae8] bg-white px-4 py-6 transition-transform lg:hidden ${
           menu ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -144,15 +144,15 @@ export function Brand() {
         <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden="true">
           <rect x="9" y="2" width="6" height="6" rx="1" fill="#2f6fb5" />
           <rect x="2" y="9" width="6" height="6" rx="1" fill="#2f6fb5" />
-          <rect x="9" y="9" width="6" height="6" rx="1" fill="#2d4f7a" />
+          <rect x="9" y="9" width="6" height="6" rx="1" fill="#1d5c4b" />
           <rect x="16" y="9" width="6" height="6" rx="1" fill="#2f6fb5" />
           <rect x="9" y="16" width="6" height="6" rx="1" fill="#2f6fb5" />
         </svg>
-        <span className="font-display text-[24px] font-semibold tracking-tight text-[#2d4f7a]">AEQUAN</span>
+        <span className="font-display text-[24px] font-semibold tracking-tight text-[#1d5c4b]">AEQUAN</span>
       </span>
       <span className="hidden h-9 w-px bg-[#dde2e9] sm:block" />
       <span className="hidden leading-tight sm:block">
-        <span className="block text-[14px] font-medium text-[#1f2b3b]">Formazione in Radiologia</span>
+        <span className="block text-[14px] font-medium text-[#141a18]">Formazione in Radiologia</span>
         <span className="block text-[12px] text-slate-500">Corso di laurea TSRM</span>
       </span>
     </div>
@@ -200,7 +200,7 @@ function NavList({
           <button
             type="button"
             onClick={onTeacher}
-            className="flex h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-[14px] text-slate-600 hover:bg-[#f4f6f9] hover:text-[#2d4f7a]"
+            className="flex h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-[14px] text-slate-600 hover:bg-[#f3f5f4] hover:text-[#1d5c4b]"
           >
             <GraduationCap size={17} strokeWidth={1.6} className="text-slate-400" />
             Studio immagini
@@ -225,11 +225,11 @@ function NavItem({
     <button
       type="button"
       onClick={onClick}
-      className={`relative flex h-10 items-center gap-3 rounded-xl px-3 text-left text-[14px] transition ${
-        on ? "bg-[#edf1f6] font-medium text-[#2d4f7a]" : "text-slate-600 hover:bg-[#f4f6f9] hover:text-[#2d4f7a]"
+      className={`relative flex h-11 items-center gap-3 rounded-full px-4 text-left text-[14px] transition ${
+        on ? "bg-[#141a18] font-medium text-white" : "text-slate-600 hover:bg-[#f2f4f3] hover:text-[#141a18]"
       }`}
     >
-      <Icon size={17} strokeWidth={1.6} className={on ? "" : "text-slate-400"} />
+      <Icon size={17} strokeWidth={1.6} className={on ? "text-white" : "text-slate-400"} />
       {item.label}
     </button>
   );

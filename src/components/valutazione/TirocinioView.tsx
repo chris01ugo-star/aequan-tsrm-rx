@@ -160,7 +160,7 @@ export function TirocinioView({
 
       <div className="grid items-start gap-6 lg:grid-cols-[250px_minmax(0,1fr)]">
         <aside className={`${card} p-5`}>
-          <div className="flex items-start gap-3 border-b border-[#e7eaef] pb-4">
+          <div className="flex items-start gap-3 border-b border-[#e6eae8] pb-4">
             <div>
               <p className="text-[15px] font-semibold">Tirocinio in Radiologia</p>
               <p className="text-[13px] text-slate-500">A.A. 2026/2027</p>
@@ -176,22 +176,22 @@ export function TirocinioView({
                     type="button"
                     onClick={() => patch({ step: index })}
                     className={`flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left transition ${
-                      on ? "bg-[#edf1f6]" : "hover:bg-[#f4f6f9]"
+                      on ? "bg-[#e6f1ec]" : "hover:bg-[#f3f5f4]"
                     }`}
                   >
                     <span
                       className={`grid h-8 w-8 shrink-0 place-items-center rounded-full border text-[13px] font-semibold ${
                         on
-                          ? "border-[#2d4f7a] bg-[#2d4f7a] text-white"
+                          ? "border-[#1d5c4b] bg-[#1d5c4b] text-white"
                           : done
-                            ? "border-[#2d4f7a] bg-[#2d4f7a] text-white"
-                            : "border-[#c7d3e2] bg-white text-slate-500"
+                            ? "border-[#1d5c4b] bg-[#1d5c4b] text-white"
+                            : "border-[#cfd8d4] bg-white text-slate-500"
                       }`}
                     >
                       {done ? <Check size={15} strokeWidth={2.5} /> : index + 1}
                     </span>
                     <span className="hidden min-w-0 sm:block">
-                      <span className={`block text-[14px] font-semibold ${on ? "text-[#2d4f7a]" : "text-[#1f2b3b]"}`}>
+                      <span className={`block text-[14px] font-semibold ${on ? "text-[#1d5c4b]" : "text-[#141a18]"}`}>
                         {step.title}
                       </span>
                       <span className="block text-[12px] text-slate-500">{step.detail}</span>
@@ -206,11 +206,11 @@ export function TirocinioView({
         <section className={`${card} min-w-0 p-5 sm:p-7`}>
           {state.step === 0 ? (
             <Section step={0} title="Accesso" subtitle="Il codice di tirocinio è stato verificato.">
-              <div className="rounded-xl border border-[#e7eaef] bg-[#f8fafd] p-5">
+              <div className="rounded-xl border border-[#e6eae8] bg-[#f8fafd] p-5">
                 <dl className="grid gap-4 text-sm sm:grid-cols-3">
                   <Field k="Codice tirocinio" v="RAD-TSRM-2026-014" />
                   <Field k="Sede" v="Radiologia · Polo didattico" />
-                  <Field k="Tutor" v="Dott.ssa R. Conti" />
+                  <Field k="Tutor" v="Dott. D. Barbagallo" />
                 </dl>
               </div>
               <Footer onNext={() => patch({ step: 1 })} />
@@ -230,7 +230,7 @@ export function TirocinioView({
 
           {state.step === 2 ? (
             <Section step={2} title="Valutazione pratica" subtitle="Esegui il caso clinico in simulazione. Il punteggio viene acquisito al termine del debriefing.">
-              <div className="flex flex-col gap-4 rounded-xl border border-[#e7eaef] p-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-4 rounded-xl border border-[#e6eae8] p-5 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <p className="font-display text-[18px] font-semibold">Caso 01 — Torace PA</p>
                   <p className="mt-0.5 text-sm text-slate-500 italic">Sospetta polmonite lobare destra</p>
@@ -238,7 +238,7 @@ export function TirocinioView({
                     {practical ? (
                       <>
                         Ultimo esito:{" "}
-                        <strong className="text-[#2d4f7a]">
+                        <strong className="text-[#1d5c4b]">
                           {formatNum(practical.score, 1)} / {practical.max}
                         </strong>
                       </>
@@ -258,7 +258,7 @@ export function TirocinioView({
 
           {state.step === 3 ? (
             <Section step={3} title="Autovalutazione" subtitle="Indica il livello di autonomia raggiunto per ciascuna competenza (1 = guidato, 5 = autonomo).">
-              <ul className="divide-y divide-[#e7eaef] rounded-xl border border-[#e7eaef]">
+              <ul className="divide-y divide-[#e6eae8] rounded-xl border border-[#e6eae8]">
                 {COMPETENCES.map((label, index) => (
                   <li key={label} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
                     <span className="text-[15px]">{label}</span>
@@ -273,7 +273,7 @@ export function TirocinioView({
                             aria-checked={on}
                             onClick={() => patch({ self: state.self.map((item, i) => (i === index ? value : item)) })}
                             className={`h-9 w-9 rounded-lg border text-sm font-medium ${
-                              on ? "border-[#2d4f7a] bg-[#2d4f7a] text-white" : "border-[#dde2e9] bg-white text-slate-600 hover:border-[#2d4f7a]"
+                              on ? "border-[#1d5c4b] bg-[#1d5c4b] text-white" : "border-[#dde2e9] bg-white text-slate-600 hover:border-[#1d5c4b]"
                             }`}
                           >
                             {value}
@@ -333,7 +333,7 @@ function Theory({
             {answeredCount} di {QUESTIONS.length} risposte date
           </p>
         </div>
-        <h2 className="mt-1 font-display text-[24px] font-semibold text-[#1f2b3b]">Valutazione teorica</h2>
+        <h2 className="mt-1 font-display text-[24px] font-semibold text-[#141a18]">Valutazione teorica</h2>
         <p className="mt-1 text-[15px] text-slate-600">Dieci domande sugli argomenti del tirocinio. Puoi tornare indietro e cambiare risposta fino all’invio finale.</p>
         <div className="mt-4 flex flex-wrap gap-1.5" aria-label="Domande">
           {QUESTIONS.map((item, i) => {
@@ -348,9 +348,9 @@ function Theory({
                 aria-current={on ? "step" : undefined}
                 className={`h-8 w-8 rounded-lg text-[13px] font-medium tabular-nums transition ${
                   on
-                    ? "bg-[#2d4f7a] text-white"
+                    ? "bg-[#1d5c4b] text-white"
                     : done
-                      ? "bg-[#edf1f6] text-[#2d4f7a] hover:bg-[#e2e8f0]"
+                      ? "bg-[#e6f1ec] text-[#1d5c4b] hover:bg-[#e2e8f0]"
                       : "border border-[#e3e7ed] text-slate-500 hover:border-[#c3cddb]"
                 }`}
               >
@@ -362,7 +362,7 @@ function Theory({
       </header>
 
       <div className="mt-6 flex min-w-0 flex-col gap-4">
-        <p id={`prompt-${question.id}`} className="w-full text-[18px] leading-snug font-semibold text-[#1f2b3b]">
+        <p id={`prompt-${question.id}`} className="w-full text-[18px] leading-snug font-semibold text-[#141a18]">
           <span className="mr-2 text-slate-400 tabular-nums">{index + 1}.</span>
           {question.prompt}
         </p>
@@ -374,7 +374,7 @@ function Theory({
               <label
                 key={option}
                 className={`flex w-full cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-[15px] transition ${
-                  selected ? "border-[#bcd2ee] bg-[#edf1f6]" : "border-[#dfe6ef] bg-white hover:bg-[#f8fafd]"
+                  selected ? "border-[#bcd2ee] bg-[#e6f1ec]" : "border-[#dfe6ef] bg-white hover:bg-[#f8fafd]"
                 }`}
               >
                 <input
@@ -382,7 +382,7 @@ function Theory({
                   name={question.id}
                   checked={selected}
                   onChange={() => onAnswer(question.id, optionIndex)}
-                  className="h-[18px] w-[18px] shrink-0 accent-[#2d4f7a]"
+                  className="h-[18px] w-[18px] shrink-0 accent-[#1d5c4b]"
                 />
                 <span className="min-w-0">{option}</span>
               </label>
@@ -443,7 +443,7 @@ function Final({
   return (
     <Section step={4} title="Valutazione finale" subtitle="Riepilogo delle sezioni. L’invio consolida la valutazione su questo dispositivo.">
       <div className="grid gap-5 md:grid-cols-[240px_minmax(0,1fr)]">
-        <div className="rounded-xl border border-[#e7eaef] bg-[#f8fafd] p-5">
+        <div className="rounded-xl border border-[#e6eae8] bg-[#f8fafd] p-5">
           <p className="text-[13px] text-slate-500">Punteggio complessivo</p>
           <p className="mt-1 font-display text-[44px] leading-none font-semibold tabular-nums">
             {total}
@@ -472,7 +472,7 @@ function Final({
                   {row.value} / {row.max}
                 </span>
                 <span className="col-span-2 h-2 overflow-hidden rounded-full bg-[#e6ecf3]">
-                  <span className="block h-full rounded-full bg-[#2d4f7a]" style={{ width: `${(row.value / row.max) * 100}%` }} />
+                  <span className="block h-full rounded-full bg-[#1d5c4b]" style={{ width: `${(row.value / row.max) * 100}%` }} />
                 </span>
               </li>
             ))}
@@ -505,7 +505,7 @@ function Section({ step, title, subtitle, children }: { step: number; title: str
         <p className="text-[13px] text-slate-500">
           Sezione {step + 1} di {STEPS.length}
         </p>
-        <h2 className="mt-1 font-display text-[24px] font-semibold text-[#1f2b3b]">{title}</h2>
+        <h2 className="mt-1 font-display text-[24px] font-semibold text-[#141a18]">{title}</h2>
         <p className="mt-1 max-w-2xl text-[15px] leading-relaxed text-slate-600">{subtitle}</p>
       </header>
       {children}
@@ -543,12 +543,12 @@ function Field({ k, v }: { k: string; v: string }) {
 
 function Hero({ done }: { done: number }) {
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-[#e7eaef] bg-gradient-to-r from-[#fafbfc] via-[#f1f4f8] to-[#e6ecf3]">
+    <section className="relative overflow-hidden rounded-2xl border border-[#e6eae8] bg-gradient-to-r from-[#fafbfc] via-[#f1f4f8] to-[#e6ecf3]">
       <Colonnade />
       <div className="relative flex items-center gap-5 px-6 py-8 sm:px-10 sm:py-10">
         <span className="hidden h-16 w-[2px] bg-[#c9a35c] sm:block" />
         <div className="max-w-xl">
-          <h1 className="font-display text-[30px] leading-tight font-semibold text-[#1f2b3b] sm:text-[36px]">
+          <h1 className="font-display text-[30px] leading-tight font-semibold text-[#141a18] sm:text-[36px]">
             Valutazione del tirocinio
           </h1>
           <p className="mt-2 text-[15px] leading-relaxed text-slate-600">
@@ -556,7 +556,7 @@ function Hero({ done }: { done: number }) {
           </p>
           <div className="mt-4 flex items-center gap-3">
             <div className="h-1.5 w-40 overflow-hidden rounded-full bg-white/80">
-              <div className="h-full rounded-full bg-[#2d4f7a]" style={{ width: `${(done / STEPS.length) * 100}%` }} />
+              <div className="h-full rounded-full bg-[#1d5c4b]" style={{ width: `${(done / STEPS.length) * 100}%` }} />
             </div>
             <span className="text-[13px] text-slate-600">
               {done} di {STEPS.length} sezioni completate
@@ -588,7 +588,7 @@ function Colonnade() {
         const x = 20 + i * 74;
         return (
           <g key={i}>
-            <path d={`M${x + 14} 200 V82 A30 30 0 0 1 ${x + 74} 82 V200`} fill="#9fb4cf" opacity="0.55" />
+            <path d={`M${x + 14} 200 V82 A30 30 0 0 1 ${x + 74} 82 V200`} fill="#9cc3b5" opacity="0.55" />
             <rect x={x} y="40" width="16" height="160" fill="url(#stone)" />
             <rect x={x - 3} y="36" width="22" height="8" fill="#eef3f9" />
           </g>

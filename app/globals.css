@@ -2,34 +2,35 @@
 @source "../src";
 
 @theme inline {
-  --color-obsidian: #eef3f8;
+  --color-obsidian: #eef1ef;
   --color-panel: #ffffff;
   --color-well: #f4f7fb;
   --color-raised: #f8fafc;
   --color-line: #e2e8f0;
   --color-ice: #0f2744;
   --color-muted: #64748b;
-  --color-cyan-clin: #1d4f91;
+  --color-cyan-clin: #1d5c4b;
   --color-amber-rx: #d97706;
   --color-ok: #16a34a;
   --color-risk: #dc2626;
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-serif), Georgia, "Times New Roman", serif;
+  --font-display: var(--font-manrope), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
 }
 
 html {
   color-scheme: light;
-  background-color: #eef3f8;
+  background-color: #eef1ef;
   color: #0f2744;
 }
 
 body {
   margin: 0;
   min-height: 100%;
-  background: #f6f7f9;
-  color: #1f2b3b;
+  background: #eef1ef;
+  color: #141a18;
   font-family: var(--font-sans);
+  letter-spacing: -0.005em;
 }
 
 button,
@@ -53,7 +54,7 @@ textarea {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 2px solid #93c5fd;
+  outline: 2px solid #8fc5b2;
   outline-offset: 2px;
 }
 
@@ -82,7 +83,7 @@ input[type="range"].rx-range::-webkit-slider-thumb {
   height: 14px;
   margin-top: -5px;
   border-radius: 999px;
-  background: #1e3a5f;
+  background: #1d5c4b;
   border: 2px solid #fff;
   box-shadow: 0 1px 2px rgba(15, 39, 68, 0.25);
 }
@@ -98,7 +99,7 @@ input[type="range"].rx-range::-moz-range-thumb {
   width: 14px;
   height: 14px;
   border-radius: 999px;
-  background: #1e3a5f;
+  background: #1d5c4b;
   border: 2px solid #fff;
 }
 

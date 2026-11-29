@@ -1,40 +1,29 @@
 import { Check } from "lucide-react";
-import { Fragment } from "react";
-import { card } from "@/components/ui/buttons";
 
 export function Stepper({ steps, current }: { steps: string[]; current: number }) {
   return (
-    <nav aria-label="Avanzamento" className={`${card} px-4 py-4 sm:px-8`}>
-      <ol className="flex items-center gap-3 overflow-x-auto">
+    <nav aria-label="Avanzamento" className="max-w-full overflow-x-auto rounded-full border border-[#e9edeb] bg-white p-1.5">
+      <ol className="flex min-w-max items-center gap-1">
         {steps.map((label, index) => {
           const done = index < current;
           const on = index === current;
           return (
-            <Fragment key={label}>
-              {index > 0 ? (
-                <li aria-hidden="true" className={`h-px min-w-6 flex-1 ${index <= current ? "bg-[#2d4f7a]" : "bg-[#dde2e9]"}`} />
-              ) : null}
-              <li className="flex shrink-0 items-center gap-3">
-                <span
-                  className={`grid h-8 w-8 place-items-center rounded-full border text-[13px] font-semibold ${
-                    on
-                      ? "border-[#2d4f7a] bg-[#2d4f7a] text-white"
-                      : done
-                        ? "border-[#2d4f7a] bg-white text-[#2d4f7a]"
-                        : "border-[#c7d3e2] bg-white text-slate-500"
-                  }`}
-                >
-                  {done ? <Check size={15} strokeWidth={2.5} /> : index + 1}
-                </span>
-                <span
-                  className={`text-[14px] ${on ? "font-semibold text-[#2d4f7a]" : done ? "text-[#1f2b3b]" : "text-slate-500"} ${
-                    on ? "" : "hidden sm:inline"
-                  }`}
-                >
-                  {label}
-                </span>
-              </li>
-            </Fragment>
+            <li
+              key={label}
+              aria-current={on ? "step" : undefined}
+              className={`flex h-10 items-center gap-2 rounded-full px-4 text-[13px] transition sm:text-[14px] ${
+                on ? "bg-[#141a18] font-medium text-white" : done ? "text-[#141a18]" : "text-slate-500"
+              }`}
+            >
+              <span
+                className={`grid h-5 w-5 place-items-center rounded-full text-[11px] font-semibold ${
+                  on ? "bg-white/15 text-white" : done ? "bg-[#1d5c4b] text-white" : "bg-[#eef1ef] text-slate-500"
+                }`}
+              >
+                {done ? <Check size={12} strokeWidth={3} /> : index + 1}
+              </span>
+              {label}
+            </li>
           );
         })}
       </ol>

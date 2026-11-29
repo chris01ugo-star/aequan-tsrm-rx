@@ -11,7 +11,7 @@ export function DrlDialog({ onClose }: { onClose: () => void }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="drl-title"
-        className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-5 text-[#1f2b3b]"
+        className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-5 text-[#141a18]"
       >
         <div className="flex items-start justify-between gap-3">
           <h2 id="drl-title" className="font-display text-lg font-semibold">
@@ -25,12 +25,12 @@ export function DrlDialog({ onClose }: { onClose: () => void }) {
           Livelli diagnostici di riferimento del torace PA adulto usati dal modello didattico. Non sono
           una misura di un tubo reale.
         </p>
-        <dl className="mt-4 grid grid-cols-3 gap-2 font-mono text-sm tabular-nums">
+        <dl className="mt-4 grid grid-cols-3 gap-2 text-sm tabular-nums">
           <Cell k="DAP" v={`${formatNum(DRL_CHEST_PA.dapDGyCm2, 2)} dGy·cm²`} />
           <Cell k="ESD" v={`${formatNum(DRL_CHEST_PA.esdMgy, 2)} mGy`} />
           <Cell k="EI" v={`${DRL_CHEST_PA.eiMin}–${DRL_CHEST_PA.eiMax}`} />
         </dl>
-        <ul className="mt-4 space-y-2 text-sm text-[#1f2b3b]">
+        <ul className="mt-4 space-y-2 text-sm text-[#141a18]">
           <li>ALARA: la dose minima che risponde ancora al quesito, non la dose più bassa in assoluto.</li>
           <li>Qualità proiettiva: PA, ortostatismo, apnea inspiratoria, DFF 180 cm, griglia 12:1, fuoco fine.</li>
         </ul>
@@ -42,8 +42,8 @@ export function DrlDialog({ onClose }: { onClose: () => void }) {
 function Cell({ k, v }: { k: string; v: string }) {
   return (
     <div className="rounded-xl bg-slate-50 px-2 py-2">
-      <div className="text-[10px] tracking-[0.12em] text-slate-500">{k}</div>
-      <div className="text-[#1f2b3b]">{v}</div>
+      <div className="text-[12px] text-slate-500">{k}</div>
+      <div className="text-[#141a18]">{v}</div>
     </div>
   );
 }

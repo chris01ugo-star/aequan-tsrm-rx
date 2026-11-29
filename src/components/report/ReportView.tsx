@@ -41,12 +41,12 @@ export function ReportView({
   const doseRatio = Math.min(cumulativeDap / DRL_CHEST_PA.dapDGyCm2, 1.4);
 
   return (
-    <div className="min-h-dvh overflow-y-auto bg-[#f6f7f9] text-[#1f2b3b] rx-scroll">
+    <div className="min-h-dvh overflow-y-auto bg-[#eef1ef] text-[#141a18] rx-scroll">
       <div className="mx-auto flex max-w-5xl items-center justify-between px-4 pt-6 pb-4 sm:px-6">
         <button
           type="button"
           onClick={onLibrary}
-          className="rounded-full border border-[#e7eaef] bg-white/90 px-4 py-2 text-xs font-medium backdrop-blur-md"
+          className="h-10 rounded-full border border-[#e9edeb] bg-white px-4 text-[13px] font-medium hover:bg-[#f3f5f4]"
         >
           ← Dashboard
         </button>
@@ -59,12 +59,12 @@ export function ReportView({
         />
       </div>
 
-      <article className="mx-auto mb-10 max-w-5xl rounded-none border border-[#e7eaef] bg-white shadow-[0_14px_40px_-20px_rgba(0,0,0,0.65)]">
-        <header className="border-b-[6px] border-[#2d4f7a] px-4 py-5 sm:px-6">
-          <p className="font-mono text-[10px] tracking-[0.24em] text-[#2d4f7a] uppercase">
+      <article className="mx-auto mb-10 max-w-5xl overflow-hidden rounded-[28px] border border-[#e9edeb] bg-white">
+        <header className="border-b border-[#eef1ef] px-5 py-6 sm:px-8">
+          <p className="text-[13px] text-slate-500">
             TSRM RX · Item A–G
           </p>
-          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight">Referto di tirocinio</h1>
+          <h1 className="mt-1 font-display text-[32px] leading-tight font-semibold tracking-[-0.02em]">Referto di tirocinio</h1>
           <dl className="mt-4 grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
             <Meta k="Caso" v="Caso 01 — Torace PA" />
             <Meta k="Scala" v="/30" />
@@ -73,28 +73,28 @@ export function ReportView({
           </dl>
         </header>
 
-        <section className="border-b border-[#e7eaef] px-4 py-5 sm:px-6">
+        <section className="border-b border-[#eef1ef] px-5 py-6 sm:px-8">
           <p className="font-display text-[44px] leading-none font-semibold tabular-nums sm:text-[48px]">
             {formatNum(evaluation.total, 1)}
             <span className="text-2xl text-slate-500">/30</span>
-            <span className="ml-3 align-middle font-mono text-sm tracking-normal text-[#2d4f7a]">{evaluation.band}</span>
+            <span className="ml-3 align-middle text-sm font-medium text-[#1d5c4b]">{evaluation.band}</span>
           </p>
-          <p className="mt-1 font-mono text-xs tracking-[0.12em] text-slate-500">{evaluation.verdict}</p>
+          <p className="mt-1 text-xs font-medium text-slate-500">{evaluation.verdict}</p>
           <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-4">
             {evaluation.sections.map((section) => (
-              <div key={section.id} className="rounded-xl bg-[#f4f6f9] px-2 py-2">
-                <p className="text-[11px] text-slate-500">{section.title}</p>
-                <p className="font-mono text-sm tabular-nums">
+              <div key={section.id} className="rounded-2xl bg-[#f5f7f6] px-3.5 py-3">
+                <p className="text-[12px] text-slate-500">{section.title}</p>
+                <p className="mt-1 font-display text-[18px] font-semibold tabular-nums">
                   {formatNum(section.score, 1)}/{section.max}
                 </p>
               </div>
             ))}
           </div>
-          <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-[#f4f6f9]">
-            <div className="h-full bg-[#2d4f7a]" style={{ width: `${ratio * 100}%` }} />
+          <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-[#f3f5f4]">
+            <div className="h-full rounded-full bg-[#1d5c4b]" style={{ width: `${ratio * 100}%` }} />
           </div>
           {evaluation.blocking.length > 0 ? (
-            <div className="mt-3 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm">
+            <div className="mt-3 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-900">
               <p className="font-semibold">Criticità bloccanti</p>
               <ul className="mt-1 space-y-1">
                 {evaluation.blocking.map((item) => (
@@ -104,21 +104,21 @@ export function ReportView({
             </div>
           ) : null}
           {drl || wrong ? (
-            <p className="mt-3 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm text-[#1f2b3b]">
+            <p className="mt-3 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-900 text-[#141a18]">
               {drl ? "DAP oltre il DRL del torace PA. " : ""}
               {wrong ? "Proiezione o decubito non coerenti con il PA in ortostatismo." : ""}
             </p>
           ) : null}
-          <p className="mt-3 text-sm leading-relaxed text-[#1f2b3b]">{evaluation.summary}</p>
+          <p className="mt-3 text-sm leading-relaxed text-[#141a18]">{evaluation.summary}</p>
         </section>
 
-        <section className="border-b border-[#e7eaef] px-4 py-4 sm:px-6">
-          <h2 className="font-display text-base font-bold">Delta tecnico</h2>
+        <section className="border-b border-[#eef1ef] px-5 py-6 sm:px-8">
+          <h2 className="font-display text-[17px] font-semibold">Delta tecnico</h2>
           <p className="mt-1 text-xs text-slate-500">Causa geometrica o fisica → evidenza radiografica</p>
           <ul className="mt-3 space-y-2">
             {evaluation.geometryEvidence.map((row) => (
               <li key={row.cause} className="text-sm leading-snug">
-                <span className="text-[#2d4f7a]">{row.cause}</span>
+                <span className="text-[#1d5c4b]">{row.cause}</span>
                 <span className="text-slate-500"> → </span>
                 <span>{row.evidence}</span>
               </li>
@@ -132,15 +132,15 @@ export function ReportView({
             const pass = percent >= 70;
             const expanded = open === section.id;
             return (
-              <div key={section.id} className="border-b border-[#e7eaef]">
+              <div key={section.id} className="border-b border-[#e6eae8]">
                 <button
                   type="button"
                   onClick={() => setOpen(expanded ? null : section.id)}
                   className="flex w-full items-center gap-3 px-4 py-3 text-left sm:px-6"
                 >
-                  <span className="min-w-0 flex-1 font-display text-sm font-bold">{section.title}</span>
-                  <span className="font-mono text-xs tabular-nums text-slate-500">{percent}/100</span>
-                  <span className="font-mono text-xs tabular-nums">
+                  <span className="min-w-0 flex-1 font-display text-sm font-semibold">{section.title}</span>
+                  <span className="text-xs tabular-nums text-slate-500">{percent}/100</span>
+                  <span className="text-xs tabular-nums">
                     {formatNum(section.score, 1)}/{section.max}
                   </span>
                   <span className="text-[11px] text-slate-500">soglia ≥70</span>
@@ -152,15 +152,15 @@ export function ReportView({
                   <ul className="space-y-2 px-4 pb-4 sm:px-6">
                     {section.lines.map((line) => (
                       <li key={line.label}>
-                        <div className="flex justify-between font-mono text-[11px] tabular-nums text-slate-500">
-                          <span className="max-w-[70%] truncate text-[#1f2b3b]">{line.label}</span>
+                        <div className="flex justify-between text-[11px] tabular-nums text-slate-500">
+                          <span className="max-w-[70%] truncate text-[#141a18]">{line.label}</span>
                           <span>
                             {formatNum(line.points, 1)}/{formatNum(line.max, 1)}
                           </span>
                         </div>
-                        <div className="mt-1 h-1.5 bg-[#f4f6f9]">
+                        <div className="mt-1 h-1.5 bg-[#f3f5f4]">
                           <div
-                            className="h-full bg-[#2d4f7a]"
+                            className="h-full bg-[#1d5c4b]"
                             style={{ width: `${Math.min(100, (line.points / line.max) * 100)}%` }}
                           />
                         </div>
@@ -176,27 +176,27 @@ export function ReportView({
           })}
         </section>
 
-        <section className="grid gap-4 border-b border-[#e7eaef] px-4 py-4 sm:px-6 md:grid-cols-3">
+        <section className="grid gap-4 border-b border-[#eef1ef] px-5 py-6 sm:px-8 md:grid-cols-3">
           <div>
-            <p className="text-[11px] tracking-[0.12em] text-slate-500 uppercase">Budget dose DRL</p>
-            <div className="mt-2 h-1.5 bg-[#f4f6f9]">
+            <p className="text-[12px] font-medium text-slate-500">Budget dose DRL</p>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#eef1ef]">
               <div
                 className="h-full"
                 style={{
                   width: `${Math.min(100, doseRatio * 100)}%`,
-                  background: doseRatio > 1 ? "#EF4444" : "#22C55E",
+                  background: doseRatio > 1 ? "#e11d48" : "#1d5c4b",
                 }}
               />
             </div>
           </div>
-          <p className="font-mono text-sm tabular-nums">Scatti {shotCount}</p>
-          <p className="font-mono text-sm tabular-nums">
+          <p className="text-sm tabular-nums">Scatti {shotCount}</p>
+          <p className="text-sm tabular-nums">
             DAP {formatNum(cumulativeDap, 2)} dGy·cm² · {clock}
           </p>
         </section>
 
-        <section className="border-b border-[#e7eaef] px-4 py-4 sm:px-6">
-          <h2 className="font-display text-base font-bold">Confronto con il riferimento</h2>
+        <section className="border-b border-[#eef1ef] px-5 py-6 sm:px-8">
+          <h2 className="font-display text-[17px] font-semibold">Confronto con il riferimento</h2>
           <p className="mt-1 text-xs text-slate-500">Settaggio eseguito rispetto allo standard del torace PA</p>
           <div className="mt-3 grid grid-cols-[1fr_1fr_1.2fr] text-[11px] text-slate-500">
             <span>Parametro</span><span>Eseguito</span><span>Riferimento</span>
@@ -204,20 +204,20 @@ export function ReportView({
           {CHEST_PA_REFERENCE.map((row) => {
             const done = executedValue(row.parameter, shot.technique, shot.dosimetry.di);
             return (
-              <div key={row.parameter} className="grid grid-cols-[1fr_1fr_1.2fr] border-t border-[#e7eaef] py-1 font-mono text-xs">
+              <div key={row.parameter} className="grid grid-cols-[1fr_1fr_1.2fr] border-t border-[#eef1ef] py-2 text-[13px]">
                 <span className="text-slate-500">{row.parameter}</span>
-                <span style={{ color: done.aligned ? "#22C55E" : "#EF4444" }}>{done.text}</span>
+                <span className={done.aligned ? "font-medium text-[#1d5c4b]" : "font-medium text-rose-700"}>{done.text}</span>
                 <span>{row.standard}</span>
               </div>
             );
           })}
         </section>
 
-        <section className="border-b border-[#e7eaef] px-4 py-4 sm:px-6">
-          <h2 className="font-display text-base font-bold">Coaching e debriefing</h2>
+        <section className="border-b border-[#eef1ef] px-5 py-6 sm:px-8">
+          <h2 className="font-display text-[17px] font-semibold">Coaching e debriefing</h2>
           <div className="mt-3 grid gap-4 md:grid-cols-2">
             <div>
-              <h3 className="text-xs font-semibold tracking-[0.12em] text-emerald-600 uppercase">Punti di forza</h3>
+              <h3 className="text-[13px] font-semibold text-[#1d5c4b]">Punti di forza</h3>
               <ul className="mt-2 space-y-1 text-sm">
                 {(strengths.length ? strengths : [{ text: "Nessun punto di forza tecnico marcato su questo scatto." }]).map((item) => (
                   <li key={item.text}>{item.text}</li>
@@ -225,7 +225,7 @@ export function ReportView({
               </ul>
             </div>
             <div>
-              <h3 className="text-xs font-semibold tracking-[0.12em] text-amber-700 uppercase">Azioni correttive</h3>
+              <h3 className="text-[13px] font-semibold text-amber-700">Azioni correttive</h3>
               <ul className="mt-2 space-y-1 text-sm">
                 {(fixes.length ? fixes : [{ text: "Nessuna correzione critica. Confronta comunque il delta tecnico." }]).map((item) => (
                   <li key={item.text}>{item.text}</li>
@@ -235,8 +235,8 @@ export function ReportView({
           </div>
         </section>
 
-        <footer className="flex flex-wrap gap-2 px-4 py-4 sm:px-6">
-          <button type="button" onClick={onLibrary} className={secondaryBtn}>Torna alla Libreria</button>
+        <footer className="flex flex-wrap gap-2 px-5 py-6 sm:px-8">
+          <button type="button" onClick={onLibrary} className={secondaryBtn}>Torna agli scenari</button>
           <button type="button" onClick={onRepeat} className={primaryBtn}>Ripeti caso</button>
         </footer>
       </article>
@@ -254,10 +254,10 @@ function Meta({ k, v }: { k: string; v: string }) {
 }
 
 function FindingRow({ finding }: { finding: Finding }) {
-  const color = finding.level === "ok" ? "#22C55E" : finding.level === "warn" ? "#F39C12" : "#EF4444";
+  const color = finding.level === "ok" ? "#1d5c4b" : finding.level === "warn" ? "#e8a33d" : "#e11d48";
   return (
-    <li className="flex gap-2 text-xs leading-snug text-[#1f2b3b]">
-      <span className="mt-1 h-1.5 w-1.5 shrink-0" style={{ background: color }} />
+    <li className="flex gap-2 text-xs leading-snug text-[#141a18]">
+      <span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ background: color }} />
       {finding.text}
     </li>
   );

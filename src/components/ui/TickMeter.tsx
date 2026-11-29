@@ -15,7 +15,7 @@ export function TickMeter({
         return (
           <span
             key={index}
-            className={`h-1.5 flex-1 ${on ? (amber ? "bg-amber-rx" : "bg-ok") : "bg-line"}`}
+            className={`h-2 flex-1 rounded-full ${on ? (amber ? "bg-[#e8a33d]" : "bg-[#1d5c4b]") : "bg-[#e9edeb]"}`}
           />
         );
       })}

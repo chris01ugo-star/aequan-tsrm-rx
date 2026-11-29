@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Source_Serif_4 } from "next/font/google";
+import { Inter, Manrope } from "next/font/google";
 import "./globals.css";
 
 const inter = Inter({
@@ -8,9 +8,9 @@ const inter = Inter({
   display: "swap",
 });
 
-const serif = Source_Serif_4({
+const manrope = Manrope({
   subsets: ["latin"],
-  variable: "--font-serif",
+  variable: "--font-manrope",
   display: "swap",
 });
 
@@ -22,8 +22,8 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="it" className={`${inter.variable} ${serif.variable} h-full antialiased`}>
-      <body className="min-h-full bg-[#f6f7f9] font-sans text-[#1f2b3b]">{children}</body>
+    <html lang="it" className={`${inter.variable} ${manrope.variable} h-full antialiased`}>
+      <body className="min-h-full bg-[#eef1ef] font-sans text-[#141a18]">{children}</body>
     </html>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { ViewerTool } from "@/components/console/ViewerPanel";
 import { MODE_LABEL, type Acceptance, type QualityReview, type StationId } from "@/components/sim/examSession";
 import { QuickGuideDialog } from "@/components/sim/QuickGuideDialog";
@@ -8,7 +8,8 @@ import { StationAcceptance } from "@/components/sim/stations/StationAcceptance";
 import { StationConsole } from "@/components/sim/stations/StationConsole";
 import { StationQuality } from "@/components/sim/stations/StationQuality";
 import { StationRoom } from "@/components/sim/stations/StationRoom";
-import { ghostBtn } from "@/components/ui/buttons";
+import { CircleHelp, LogOut, Timer, Volume2, VolumeX } from "lucide-react";
+import { secondaryBtn } from "@/components/ui/buttons";
 import { Stepper } from "@/components/ui/Stepper";
 import { warmupDrr } from "@/lib/drrEngine";
 import { isRxAudioEnabled, setRxAudioEnabled, subscribeRxAudio } from "@/lib/rxAudio";
@@ -95,32 +96,55 @@ export function SimulationScreen({
   const view = { gray, zoom, panX, panY, overlay, tool, onGray, onView, onResetView };
 
   const stationBody =
-    station >= 3
-      ? "grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-[10px] overflow-hidden"
-      : "flex min-h-0 flex-1 flex-col overflow-hidden";
+    "flex min-h-0 flex-1 flex-col lg:overflow-hidden";
+  const initials = clinical.pseudoId.replace(/[^A-Z]/g, "").slice(0, 2) || "PT";
 
   return (
-    <div className="flex h-dvh flex-col gap-2 overflow-hidden bg-[#f6f7f9] p-2 text-[#1f2b3b]">
-      <header className="flex shrink-0 items-center gap-2 px-1">
-        <h1 className="min-w-0 truncate font-display text-base font-semibold">Caso 01 · {STEPS[station - 1]}</h1>
-        <span className="rounded-full bg-[#edf1f6] px-2 py-0.5 text-[11px] font-semibold text-[#2d4f7a]">
-          {MODE_LABEL[mode]}
-        </span>
-        <span className="ml-auto font-mono text-sm tabular-nums">
-          {mode === "exam" && seconds === 0 ? "Tempo scaduto" : clock}
-        </span>
-        <button type="button" aria-pressed={audioOn} onClick={() => setRxAudioEnabled(!audioOn)} className={ghostBtn}>
-          {audioOn ? "Audio on" : "Audio off"}
-        </button>
-        <button type="button" onClick={() => setGuide(true)} className={ghostBtn}>
-          ? Guida
-        </button>
-        <button type="button" onClick={onExit} className={ghostBtn}>
-          Esci
-        </button>
+    <div className="flex min-h-dvh flex-col gap-4 bg-[#eef1ef] p-3 text-[#141a18] sm:p-5 lg:h-dvh lg:overflow-hidden">
+      <header className="flex shrink-0 flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0">
+          <p className="text-[13px] text-slate-500">
+            Caso 01 <span className="mx-1 text-slate-300">/</span> {clinical.title}
+            <span className="mx-1 text-slate-300">/</span> Stazione {station} di {STEPS.length}
+          </p>
+          <h1 className="mt-1 font-display text-[28px] leading-none font-semibold tracking-[-0.02em] sm:text-[36px]">{STEPS[station - 1]}</h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="flex items-center gap-3 rounded-full border border-[#e9edeb] bg-white py-1 pr-4 pl-1">
+            <span className="grid h-9 w-9 place-items-center rounded-full bg-[#e6f1ec] text-[12px] font-semibold text-[#1d5c4b]">{initials}</span>
+            <span className="leading-tight">
+              <span className="block text-[13px] font-semibold">{clinical.pseudoId}</span>
+              <span className="block text-[12px] text-slate-500">
+                {clinical.ageYears} anni · {clinical.sex} · {clinical.indication}
+              </span>
+            </span>
+          </span>
+          <span
+            className={`flex h-11 items-center gap-2 rounded-full border px-4 text-[14px] font-semibold tabular-nums ${
+              mode === "exam" && seconds < 60 ? "border-rose-200 bg-rose-50 text-rose-700" : "border-[#e9edeb] bg-white"
+            }`}
+            title={mode === "exam" ? "Tempo residuo" : "Tempo trascorso"}
+          >
+            <Timer size={16} strokeWidth={1.8} className="text-slate-500" />
+            {mode === "exam" && seconds === 0 ? "Tempo scaduto" : clock}
+          </span>
+          <div className="flex h-11 items-center rounded-full border border-[#e9edeb] bg-white px-1">
+            <IconPill label={audioOn ? "Disattiva audio" : "Attiva audio"} pressed={audioOn} onClick={() => setRxAudioEnabled(!audioOn)}>
+              {audioOn ? <Volume2 size={17} /> : <VolumeX size={17} />}
+            </IconPill>
+            <IconPill label="Guida rapida" onClick={() => setGuide(true)}>
+              <CircleHelp size={17} />
+            </IconPill>
+          </div>
+          <button type="button" onClick={onExit} className={secondaryBtn}>
+            <LogOut size={16} />
+            Esci
+          </button>
+        </div>
       </header>
-      <div className="shrink-0">
+      <div className="flex shrink-0 flex-wrap items-center gap-3">
         <Stepper steps={STEPS} current={station - 1} />
+        <span className="rounded-full bg-[#e6f1ec] px-3 py-1.5 text-[12px] font-medium text-[#1d5c4b]">{MODE_LABEL[mode]}</span>
       </div>
       <div className={stationBody}>
       {station === 1 ? (
@@ -190,5 +214,20 @@ export function SimulationScreen({
       </div>
       {guide ? <QuickGuideDialog onClose={() => setGuide(false)} /> : null}
     </div>
+  );
+}
+
+function IconPill({ label, pressed, onClick, children }: { label: string; pressed?: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      aria-pressed={pressed}
+      onClick={onClick}
+      className="grid h-9 w-9 place-items-center rounded-full text-slate-600 transition hover:bg-[#f2f4f3] hover:text-[#141a18]"
+    >
+      {children}
+    </button>
   );
 }

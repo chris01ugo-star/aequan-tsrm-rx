@@ -1,8 +1,9 @@
 "use client";
 
+import { ArrowRight, Check, DoorClosed } from "lucide-react";
 import type { ReactNode } from "react";
 import { Room3DViewport } from "@/components/sim/Room3DViewport";
-import { FieldStep, Pick } from "@/components/sim/stations/controls";
+import { ActionBar, FieldStep, Segmented, StationCard } from "@/components/sim/stations/controls";
 import { primaryBtn } from "@/components/ui/buttons";
 import {
   CENTER_X_MAX_CM,
@@ -51,7 +52,7 @@ export function StationRoom({
     technique.collH <= 43 &&
     technique.markerSide !== "none";
   const sentence = !posture
-    ? "Scegli postura, proiezione e apnea. In PA eretta, porta le spalle in avanti."
+    ? "Scegli postura, proiezione e apnea. In PA eretta porta le spalle in avanti."
     : !geometry
       ? "Centra il raggio sul torace e tieni il tubo allineato al detettore."
       : !collimation
@@ -59,74 +60,92 @@ export function StationRoom({
         : "Sala pronta: esci e chiudi la porta piombata.";
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col gap-2 overflow-hidden">
-      {hint ? (
-        <div className="flex h-8 shrink-0 items-center gap-3 rounded-md border border-[#e7eaef] bg-[#f4f6f9] px-2.5">
-          <p className="min-w-0 flex-1 truncate text-[12px] text-[#1f2b3b]">{sentence}</p>
-          <PhaseDot on={posture} label="Postura" />
-          <PhaseDot on={geometry} label="Geometria" />
-          <PhaseDot on={collimation} label="Collimazione" />
-        </div>
-      ) : null}
-      <div className="grid min-h-0 flex-1 gap-2 overflow-hidden lg:grid-cols-[minmax(0,62%)_minmax(260px,1fr)]">
-        <section className="h-full min-h-0 overflow-hidden rounded-xl border border-[#e7eaef]">
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
+        <section className="relative h-[440px] min-h-0 overflow-hidden rounded-[28px] bg-[#0d1211] lg:h-auto">
           <Room3DViewport technique={technique} roomMode={mode === "guided" ? "training" : "exam"} />
+          {hint ? (
+            <div className="pointer-events-none absolute right-4 bottom-16 left-4 flex justify-center sm:right-auto sm:left-1/2 sm:-translate-x-1/2">
+              <p className="rounded-full bg-white/95 px-4 py-2 text-[13px] text-[#141a18] shadow-lg backdrop-blur">{sentence}</p>
+            </div>
+          ) : null}
         </section>
-        <aside className="flex min-h-0 flex-col overflow-x-hidden overflow-y-auto rounded-xl border border-[#e7eaef] bg-white px-2.5 py-1 rx-scroll">
-          <Group title="Postura e proiezione">
-            <div className="grid grid-cols-2 gap-1">
-              <Pick on={technique.decubitus === "ORTOSTATISMO"} onClick={() => onTechnique({ decubitus: "ORTOSTATISMO" })}>
-                Ortostatismo
-              </Pick>
-              <Pick on={technique.decubitus === "SUPINO"} onClick={() => onTechnique({ decubitus: "SUPINO" })}>
-                Supino
-              </Pick>
+
+        <aside className="flex min-h-0 flex-col gap-4 lg:overflow-y-auto rx-scroll">
+          <StationCard step={1} title="Postura e proiezione" subtitle="Come si presenta il paziente" done={hint ? posture : undefined}>
+            <div className="space-y-3">
+              <Row label="Decubito">
+                <Segmented
+                  label="Decubito"
+                  value={technique.decubitus}
+                  options={[
+                    ["ORTOSTATISMO", "Ortostatismo"],
+                    ["SUPINO", "Supino"],
+                  ]}
+                  onChange={(decubitus) => onTechnique({ decubitus })}
+                />
+              </Row>
+              <Row label="Proiezione">
+                <Segmented
+                  label="Proiezione"
+                  value={technique.projection}
+                  options={(["PA", "AP", "LL"] as Projection[]).map((p) => [p, p === "LL" ? "Laterale" : p] as [Projection, string])}
+                  onChange={(projection) => onTechnique({ projection })}
+                />
+              </Row>
+              <Row label="Respiro">
+                <Segmented
+                  label="Respiro"
+                  value={technique.respiration}
+                  options={
+                    [
+                      ["INSP", "Inspirio"],
+                      ["ESP", "Espirio"],
+                      ["LIBERO", "Libero"],
+                    ] as [Respiration, string][]
+                  }
+                  onChange={(respiration) => onTechnique({ respiration })}
+                />
+              </Row>
+              <button
+                type="button"
+                aria-pressed={technique.shouldersRolledForward}
+                title={hint ? "In PA le scapole escono dai campi polmonari." : undefined}
+                onClick={() => onTechnique({ shouldersRolledForward: !technique.shouldersRolledForward })}
+                className="flex w-full items-center justify-between rounded-2xl bg-[#f5f7f6] px-4 py-3 text-left text-[14px]"
+              >
+                <span>
+                  Antiversione delle spalle
+                  <span className="block text-[12px] text-slate-500">Allontana le scapole dai campi polmonari</span>
+                </span>
+                <span className={`relative h-6 w-11 shrink-0 rounded-full transition ${technique.shouldersRolledForward ? "bg-[#1d5c4b]" : "bg-[#d5dcd8]"}`}>
+                  <span
+                    className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+                      technique.shouldersRolledForward ? "left-[22px]" : "left-0.5"
+                    }`}
+                  />
+                </span>
+              </button>
             </div>
-            <div className="grid grid-cols-3 gap-1">
-              {(["PA", "AP", "LL"] as Projection[]).map((projection) => (
-                <Pick key={projection} on={technique.projection === projection} onClick={() => onTechnique({ projection })}>
-                  {projection}
-                </Pick>
-              ))}
-            </div>
-            <Pick
-              on={technique.shouldersRolledForward}
-              title={hint ? "In PA le scapole escono dai campi polmonari." : undefined}
-              onClick={() => onTechnique({ shouldersRolledForward: !technique.shouldersRolledForward })}
-            >
-              {technique.shouldersRolledForward ? "Antiversione: attiva" : "Antiversione spalle"}
-            </Pick>
-            <div className="grid grid-cols-3 gap-1">
-              {(
-                [
-                  ["INSP", "Inspirio"],
-                  ["ESP", "Espirio"],
-                  ["LIBERO", "Libero"],
-                ] as [Respiration, string][]
-              ).map(([id, label]) => (
-                <Pick key={id} on={technique.respiration === id} onClick={() => onTechnique({ respiration: id })}>
-                  {label}
-                </Pick>
-              ))}
-            </div>
-          </Group>
-          <Group title="Geometria del fascio">
-            <FieldStep
-              label="Rotazione"
-              value={technique.patientRotationDeg}
-              unit="°"
-              digits={0}
-              step={1}
-              min={ROTATION_MIN_DEG}
-              max={ROTATION_MAX_DEG}
-              center={0}
-              onChange={(patientRotationDeg) => onTechnique({ patientRotationDeg })}
-              resetLabel="Rotazione a zero"
-              onReset={() => onTechnique({ patientRotationDeg: 0 })}
-            />
-            <div className="grid grid-cols-2 gap-x-2">
+          </StationCard>
+
+          <StationCard step={2} title="Geometria del fascio" subtitle="Rotazione, centratura, distanza e angoli" done={hint ? geometry : undefined}>
+            <div className="divide-y divide-[#f0f2f1]">
               <FieldStep
-                label="Centr. X"
+                label="Rotazione paziente"
+                value={technique.patientRotationDeg}
+                unit="°"
+                digits={0}
+                step={1}
+                min={ROTATION_MIN_DEG}
+                max={ROTATION_MAX_DEG}
+                center={0}
+                onChange={(patientRotationDeg) => onTechnique({ patientRotationDeg })}
+                resetLabel="Rotazione a zero"
+                onReset={() => onTechnique({ patientRotationDeg: 0 })}
+              />
+              <FieldStep
+                label="Centratura orizzontale"
                 value={technique.centeringOffsetXCm}
                 unit="cm"
                 digits={0}
@@ -135,11 +154,11 @@ export function StationRoom({
                 max={CENTER_X_MAX_CM}
                 center={0}
                 onChange={(centeringOffsetXCm) => onTechnique({ centeringOffsetXCm })}
-                resetLabel="Centra X"
+                resetLabel="Centra in orizzontale"
                 onReset={() => onTechnique({ centeringOffsetXCm: 0 })}
               />
               <FieldStep
-                label="Centr. Y"
+                label="Centratura verticale"
                 value={technique.centeringOffsetYCm}
                 unit="cm"
                 digits={0}
@@ -148,26 +167,24 @@ export function StationRoom({
                 max={CENTER_Y_MAX_CM}
                 center={0}
                 onChange={(centeringOffsetYCm) => onTechnique({ centeringOffsetYCm })}
-                resetLabel="Centra Y"
+                resetLabel="Centra in verticale"
                 onReset={() => onTechnique({ centeringOffsetYCm: 0 })}
               />
-            </div>
-            <FieldStep
-              label="DFF"
-              value={technique.dff}
-              unit="cm"
-              digits={0}
-              step={5}
-              min={SID_MIN_CM}
-              max={SID_MAX_CM}
-              center={180}
-              onChange={(dff) => onTechnique({ dff })}
-              resetLabel="DFF di riferimento torace eretto"
-              onReset={() => onTechnique({ dff: 180 })}
-            />
-            <div className="grid grid-cols-2 gap-x-2">
               <FieldStep
-                label="Ang. CC"
+                label="Distanza fuoco-detettore"
+                value={technique.dff}
+                unit="cm"
+                digits={0}
+                step={5}
+                min={SID_MIN_CM}
+                max={SID_MAX_CM}
+                center={180}
+                onChange={(dff) => onTechnique({ dff })}
+                resetLabel="DFF di riferimento torace eretto"
+                onReset={() => onTechnique({ dff: 180 })}
+              />
+              <FieldStep
+                label="Angolo cranio-caudale"
                 value={technique.tubeAngulationCCDeg}
                 unit="°"
                 digits={0}
@@ -180,7 +197,7 @@ export function StationRoom({
                 onReset={() => onTechnique({ tubeAngulationCCDeg: 0 })}
               />
               <FieldStep
-                label="Ang. ML"
+                label="Angolo medio-laterale"
                 value={technique.tubeAngulationMLDeg}
                 unit="°"
                 digits={0}
@@ -193,9 +210,12 @@ export function StationRoom({
                 onReset={() => onTechnique({ tubeAngulationMLDeg: 0 })}
               />
             </div>
-            <div className="grid grid-cols-2 gap-x-2">
+          </StationCard>
+
+          <StationCard step={3} title="Campo e marker" subtitle="Collimazione sul torace e lato" done={hint ? collimation : undefined}>
+            <div className="divide-y divide-[#f0f2f1]">
               <FieldStep
-                label="Coll. L"
+                label="Larghezza campo"
                 value={technique.collW}
                 unit="cm"
                 digits={0}
@@ -205,7 +225,7 @@ export function StationRoom({
                 onChange={(collW) => onTechnique({ collW })}
               />
               <FieldStep
-                label="Coll. H"
+                label="Altezza campo"
                 value={technique.collH}
                 unit="cm"
                 digits={0}
@@ -215,47 +235,60 @@ export function StationRoom({
                 onChange={(collH) => onTechnique({ collH })}
               />
             </div>
-          </Group>
-          <Group title="Marker">
-            <div className="grid grid-cols-3 gap-1">
-              {(
-                [
-                  ["none", "Nessuno"],
-                  ["DX", "DX"],
-                  ["SX", "SX"],
-                ] as [MarkerSide, string][]
-              ).map(([id, label]) => (
-                <Pick key={id} on={technique.markerSide === id} onClick={() => onTechnique({ markerSide: id })}>
-                  {label}
-                </Pick>
-              ))}
+            <div className="mt-3">
+              <Row label="Marker">
+                <Segmented
+                  label="Marker"
+                  value={technique.markerSide}
+                  options={
+                    [
+                      ["none", "Nessuno"],
+                      ["DX", "DX"],
+                      ["SX", "SX"],
+                    ] as [MarkerSide, string][]
+                  }
+                  onChange={(markerSide) => onTechnique({ markerSide })}
+                />
+              </Row>
             </div>
-          </Group>
+          </StationCard>
         </aside>
       </div>
-      <footer className="flex shrink-0 justify-end py-2.5">
+
+      <ActionBar>
+        <div className="flex flex-wrap items-center gap-2">
+          <Chip on={posture} label="Postura" />
+          <Chip on={geometry} label="Geometria" />
+          <Chip on={collimation} label="Collimazione" />
+        </div>
         <button type="button" onClick={onNext} className={primaryBtn}>
-          Esci in Sala Comandi & Chiudi Porta Piombata →
+          <DoorClosed size={16} />
+          Esci e chiudi la porta piombata
+          <ArrowRight size={16} />
         </button>
-      </footer>
+      </ActionBar>
     </div>
   );
 }
 
-function PhaseDot({ on, label }: { on: boolean; label: string }) {
+function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <span className={`shrink-0 text-[10px] ${on ? "text-[#2d4f7a]" : "text-slate-500"}`}>
-      <span className={`mr-1 inline-block h-1.5 w-1.5 rounded-full ${on ? "bg-[#2d4f7a]" : "bg-[#d3dae4]"}`} />
+    <div>
+      <p className="mb-1.5 text-[12px] font-medium text-slate-500">{label}</p>
+      {children}
+    </div>
+  );
+}
+
+function Chip({ on, label }: { on: boolean; label: string }) {
+  return (
+    <span
+      className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-medium ${
+        on ? "bg-[#e6f1ec] text-[#1d5c4b]" : "bg-[#f2f4f3] text-slate-500"
+      }`}
+    >
+      {on ? <Check size={13} strokeWidth={2.5} /> : <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />}
       {label}
     </span>
-  );
-}
-
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="border-b border-[#e7eaef] py-1 last:border-b-0">
-      <p className="text-[10px] tracking-[0.12em] text-slate-500 uppercase">{title}</p>
-      <div className="mt-0.5 space-y-0.5">{children}</div>
-    </div>
   );
 }

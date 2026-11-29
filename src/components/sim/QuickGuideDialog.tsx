@@ -41,15 +41,15 @@ export function QuickGuideDialog({ onClose }: { onClose: () => void }) {
   const current = TABS.find((item) => item.id === tab) ?? TABS[0];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1f2b3b]/40 p-3">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#141a18]/40 p-3">
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="quick-guide-title"
-        className="w-full max-w-lg rounded-xl border border-[#e7eaef] bg-white"
+        className="w-full max-w-lg rounded-[28px] bg-white shadow-2xl"
       >
-        <header className="flex items-center justify-between gap-3 border-b border-[#e7eaef] px-4 py-3">
-          <h2 id="quick-guide-title" className="font-display text-base font-bold">
+        <header className="flex items-center justify-between gap-3 border-b border-[#e6eae8] px-4 py-3">
+          <h2 id="quick-guide-title" className="font-display text-[17px] font-semibold">
             Guida rapida
           </h2>
           <button type="button" onClick={onClose} className={ghostBtn}>
@@ -64,8 +64,8 @@ export function QuickGuideDialog({ onClose }: { onClose: () => void }) {
               onClick={() => setTab(item.id)}
               className={`rounded-md border px-2 py-1 text-[12px] ${
                 tab === item.id
-                  ? "border-[#2d4f7a] bg-[#edf1f6] font-medium text-[#2d4f7a]"
-                  : "border-[#e7eaef] text-[#334155]"
+                  ? "border-[#1d5c4b] bg-[#e6f1ec] font-medium text-[#1d5c4b]"
+                  : "border-[#e6eae8] text-[#3b4743]"
               }`}
             >
               {index + 1}. {item.label}
@@ -73,8 +73,8 @@ export function QuickGuideDialog({ onClose }: { onClose: () => void }) {
           ))}
         </div>
         <div className="px-4 py-4">
-          <p className="text-[13px] font-medium text-[#1f2b3b]">{current.title}</p>
-          <ol className="mt-2 space-y-1.5 text-[13px] leading-snug text-[#334155]">
+          <p className="text-[13px] font-medium text-[#141a18]">{current.title}</p>
+          <ol className="mt-2 space-y-1.5 text-[13px] leading-snug text-[#3b4743]">
             {current.points.map((point) => (
               <li key={point}>{point}</li>
             ))}

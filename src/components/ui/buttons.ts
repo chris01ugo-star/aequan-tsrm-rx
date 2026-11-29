@@ -1,12 +1,13 @@
 export const primaryBtn =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#2d4f7a] px-5 text-sm font-medium text-white transition hover:bg-[#243f63] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#d6e0ec] disabled:cursor-not-allowed disabled:bg-[#eceff3] disabled:text-slate-400";
+  "inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#1d5c4b] px-5 text-sm font-medium text-white transition hover:bg-[#164a3c] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#cfe3db] disabled:cursor-not-allowed disabled:bg-[#e4e8e6] disabled:text-slate-400";
 
 export const secondaryBtn =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[#d3dae4] bg-white px-5 text-sm font-medium text-[#2d4f7a] transition hover:bg-[#f4f6f9] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#e3e9f1] disabled:cursor-not-allowed disabled:border-[#e7eaef] disabled:text-slate-400";
+  "inline-flex h-11 items-center justify-center gap-2 rounded-full border border-[#dfe5e2] bg-white px-5 text-sm font-medium text-[#141a18] transition hover:bg-[#f3f5f4] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#e3ece8] disabled:cursor-not-allowed disabled:border-[#e6eae8] disabled:text-slate-400";
 
 export const ghostBtn =
-  "inline-flex h-10 items-center justify-center rounded-xl bg-transparent px-3 text-sm font-medium text-slate-500 transition hover:bg-[#f1f3f6] hover:text-[#2d4f7a]";
+  "inline-flex h-10 items-center justify-center gap-2 rounded-full bg-transparent px-3.5 text-sm font-medium text-slate-600 transition hover:bg-[#f1f3f2] hover:text-[#141a18]";
 
-export const exposeBtn = primaryBtn;
+export const exposeBtn =
+  "inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#141a18] px-5 text-sm font-medium text-white transition hover:bg-black focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#cfe3db] disabled:cursor-not-allowed disabled:bg-[#e4e8e6] disabled:text-slate-400";
 
-export const card = "rounded-[20px] border border-[#e7eaef] bg-white shadow-[0_1px_3px_rgba(31,43,59,0.04)]";
+export const card = "rounded-[28px] border border-[#e9edeb] bg-white shadow-[0_1px_2px_rgba(20,26,24,0.03)]";

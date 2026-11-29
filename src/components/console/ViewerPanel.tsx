@@ -164,9 +164,9 @@ export function ViewerPanel({
   };
 
   return (
-    <section className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-[#e7eaef] bg-white">
-      <div className="relative z-20 flex shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1 border-b border-[#e7eaef] bg-white px-3 py-2">
-        <span className="text-[9px] tracking-[0.14em] text-slate-500">W</span>
+    <section className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[28px] bg-[#0d1211] text-white">
+      <div className="relative z-20 flex shrink-0 flex-wrap items-center gap-x-2 gap-y-2 border-b border-white/10 px-4 py-3">
+        <span className="text-[12px] text-white/50">W</span>
         <input
           className="rx-range w-16"
           type="range"
@@ -177,10 +177,10 @@ export function ViewerPanel({
           aria-label="Window width"
           onChange={(event) => onGray({ windowWidth: Number(event.target.value) })}
         />
-        <span className="w-12 font-mono text-[11px] tabular-nums text-cyan-clin">
+        <span className="w-11 text-[12px] font-medium tabular-nums text-white">
           {formatNum(gray.windowWidth, 0)}
         </span>
-        <span className="text-[9px] tracking-[0.14em] text-slate-500">L</span>
+        <span className="text-[12px] text-white/50">L</span>
         <input
           className="rx-range w-16"
           type="range"
@@ -191,7 +191,7 @@ export function ViewerPanel({
           aria-label="Window level"
           onChange={(event) => onGray({ windowLevel: Number(event.target.value) })}
         />
-        <span className="w-12 font-mono text-[11px] tabular-nums text-cyan-clin">
+        <span className="w-11 text-[12px] font-medium tabular-nums text-white">
           {formatNum(gray.windowLevel, 0)}
         </span>
         {WINDOW_PRESETS.map((preset) => (
@@ -199,13 +199,13 @@ export function ViewerPanel({
             key={preset.id}
             type="button"
             onClick={() => onGray({ windowWidth: preset.ww, windowLevel: preset.wl })}
-            className={`h-7 rounded-md border px-1.5 text-[10px] tracking-wide ${
+            className={`h-8 rounded-full px-3 text-[12px] capitalize transition ${
               gray.windowWidth === preset.ww && gray.windowLevel === preset.wl
-                ? "border-[#2d4f7a] bg-[#edf1f6] font-medium text-[#2d4f7a]"
-                : "border-[#e7eaef] text-[#334155] hover:border-[#2d4f7a]"
+                ? "bg-white font-medium text-[#141a18]"
+                : "bg-white/10 text-white/75 hover:bg-white/20"
             }`}
           >
-            {preset.id}
+            {preset.id.toLowerCase()}
           </button>
         ))}
         <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
@@ -213,24 +213,24 @@ export function ViewerPanel({
             W/L
           </ToolButton>
           <ToolButton active={tool === "pan"} onClick={() => onView({ tool: "pan" })}>
-            PAN
+            Sposta
           </ToolButton>
           <ToolButton onClick={() => onView({ zoom: clamp(Number((zoom / 1.15).toFixed(2)), 1, 5) })}>
-            ZOOM −
+            Zoom −
           </ToolButton>
           <ToolButton onClick={() => onView({ zoom: clamp(Number((zoom * 1.15).toFixed(2)), 1, 5) })}>
-            ZOOM +
+            Zoom +
           </ToolButton>
-          <ToolButton onClick={onReset}>RESET</ToolButton>
+          <ToolButton onClick={onReset}>Reset</ToolButton>
           <ToolButton active={gray.invert} onClick={() => onGray({ invert: !gray.invert })}>
-            INVERTI
+            Inverti
           </ToolButton>
           <ToolButton
             active={overlay}
             disabled={!shot}
             onClick={() => onView({ overlay: !overlay })}
           >
-            {overlay ? "NASCONDI OVERLAY" : "OVERLAY ANAT."}
+            {overlay ? "Nascondi overlay" : "Overlay anatomico"}
           </ToolButton>
         </div>
       </div>
@@ -369,10 +369,10 @@ function Filmstrip({
   onSelectShot: (index: number) => void;
 }) {
   return (
-    <div className="relative z-20 flex shrink-0 items-center gap-2 overflow-x-auto border-t border-[#e7eaef] bg-[#f4f6f9] px-3 py-2">
-      <span className="shrink-0 text-[9px] tracking-[0.14em] text-slate-500 uppercase">Scatti</span>
+    <div className="relative z-20 flex shrink-0 items-center gap-2 overflow-x-auto border-t border-white/10 px-4 py-3">
+      <span className="shrink-0 text-[12px] text-white/50">Scatti</span>
       {shots.length === 0 ? (
-        <span className="text-[11px] text-muted">Nessuna esposizione in sessione</span>
+        <span className="text-[12px] text-white/40">Nessuna esposizione in sessione</span>
       ) : (
         shots.map((item, index) => (
           <Thumb
@@ -407,13 +407,13 @@ function Thumb({
     <button
       type="button"
       onClick={onClick}
-      className={`relative h-10 w-12 shrink-0 overflow-hidden border bg-black ${
-        active ? "border-cyan-clin" : "border-line hover:border-[#345884]"
+      className={`relative h-12 w-14 shrink-0 overflow-hidden rounded-xl border-2 bg-black ${
+        active ? "border-white" : "border-transparent hover:border-white/40"
       }`}
       aria-label={`Rivedi scatto ${shot.index}`}
     >
       <canvas ref={ref} className="h-full w-full object-contain" />
-      <span className="absolute right-0 bottom-0 bg-obsidian/80 px-0.5 font-mono text-[9px] tabular-nums text-ice">
+      <span className="absolute right-1 bottom-1 rounded-full bg-black/70 px-1.5 text-[10px] font-medium tabular-nums text-white">
         {shot.index}
       </span>
     </button>
@@ -504,10 +504,8 @@ function ToolButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`h-6 shrink-0 rounded-md border px-1.5 text-[9px] tracking-[0.04em] disabled:text-slate-400 ${
-        active
-          ? "border-[#2d4f7a] bg-[#edf1f6] font-medium text-[#2d4f7a]"
-          : "border-[#e7eaef] bg-white text-[#334155] hover:border-[#2d4f7a]"
+      className={`h-8 shrink-0 rounded-full px-3 text-[12px] transition disabled:opacity-35 ${
+        active ? "bg-white font-medium text-[#141a18]" : "bg-white/10 text-white/75 hover:bg-white/20"
       }`}
     >
       {children}

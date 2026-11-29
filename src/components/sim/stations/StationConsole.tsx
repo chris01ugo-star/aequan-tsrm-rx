@@ -1,9 +1,10 @@
 "use client";
 
+import { ArrowLeft, ArrowRight, DoorClosed, DoorOpen, Video, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ViewerPanel, type ViewerTool } from "@/components/console/ViewerPanel";
 import { Room3DViewport } from "@/components/sim/Room3DViewport";
-import { FieldStep, Guide, Pick } from "@/components/sim/stations/controls";
+import { ActionBar, FieldStep, Guide, Metric, Segmented, StationCard } from "@/components/sim/stations/controls";
 import { exposeBtn, primaryBtn, secondaryBtn } from "@/components/ui/buttons";
 import { formatNum } from "@/lib/number";
 import { playExposureCue } from "@/lib/rxAudio";
@@ -85,7 +86,7 @@ export function StationConsole({
   const atLimit = shots.length >= 3;
   const blocked = !doorClosed || aecBlocksExposure(technique) || atLimit || acquiring || phase !== "idle";
   const reason = !doorClosed
-    ? "Chiudi porta sala per abilitare"
+    ? "Chiudi la porta per erogare"
     : aecBlocksExposure(technique)
       ? "Seleziona almeno una camera AEC"
       : atLimit
@@ -93,25 +94,28 @@ export function StationConsole({
         : phase === "prep"
           ? "Preparazione anodo…"
           : phase === "beam" || acquiring
-            ? "RAGGI X IN CORSO"
+            ? "Raggi X in corso"
             : "Eroga RX";
   const dose = shot?.dosimetry ?? null;
   const drl = shot?.drlDapDGyCm2 ?? DRL_CHEST_PA.dapDGyCm2;
+  const dapRatio = dose ? dose.dapDGyCm2 / drl : 0;
+  const toggleChamber = (key: "left" | "center" | "right") =>
+    onTechnique({ aecChambers: { ...technique.aecChambers, [key]: !technique.aecChambers[key] } });
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col gap-[10px] overflow-hidden">
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
       {mode === "guided" ? (
-        <Guide text="Regola del 15%: +15% di kVp permette di dimezzare circa i mAs. Ogni 5 cm di spessore in più chiedono un aggiustamento di esposizione." />
+        <Guide text="Regola del 15%: +15% di kVp permette di dimezzare circa i mAs. Ogni 5 cm di spessore in più chiedono un aggiustamento dell’esposizione." />
       ) : null}
-      <div className="grid min-h-0 flex-1 gap-[10px] overflow-hidden lg:grid-cols-[minmax(0,1.3fr)_minmax(260px,340px)]">
-        <section className="relative flex h-full min-h-0 flex-col overflow-hidden">
+      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <section className="relative flex h-[520px] min-h-0 flex-col overflow-hidden lg:h-auto">
           {phase !== "idle" ? (
             <div
-              className={`pointer-events-none absolute top-14 left-1/2 z-30 -translate-x-1/2 rounded-md px-3 py-1 font-mono text-[12px] tracking-[0.14em] ${
-                phase === "beam" ? "bg-amber-500 text-[#0B1320]" : "border border-[#e7eaef] bg-[#f4f6f9] text-[#1f2b3b]"
+              className={`pointer-events-none absolute top-16 left-1/2 z-30 -translate-x-1/2 rounded-full px-4 py-1.5 text-[13px] font-semibold shadow-lg ${
+                phase === "beam" ? "bg-[#e8a33d] text-[#141a18]" : "bg-white text-[#141a18]"
               }`}
             >
-              {phase === "prep" ? "Preparazione anodo…" : "RAGGI X IN CORSO"}
+              {phase === "prep" ? "Preparazione anodo…" : "Raggi X in corso"}
             </div>
           ) : null}
           <ViewerPanel
@@ -135,137 +139,181 @@ export function StationConsole({
             onReset={onResetView}
           />
         </section>
-        <aside className="h-full min-h-0 overflow-y-auto rounded-xl border border-[#e7eaef] bg-white pr-1 rx-scroll">
-          <div className={`shrink-0 px-3 py-2 text-[12px] ${doorClosed ? "text-emerald-600" : "text-amber-700"}`}>
-            <p>{doorClosed ? "Porta chiusa · Sala in sicurezza" : "Porta aperta · Erogazione bloccata"}</p>
-            <div className="mt-1 flex flex-wrap gap-1">
+
+        <aside className="flex min-h-0 flex-col gap-4 lg:overflow-y-auto rx-scroll">
+          <section className={`rounded-[24px] p-5 ${doorClosed ? "bg-[#1d5c4b] text-white" : "bg-[#fdf3e3] text-[#7a4a0c]"}`}>
+            <div className="flex items-center gap-3">
+              <span className={`grid h-10 w-10 place-items-center rounded-full ${doorClosed ? "bg-white/15" : "bg-white"}`}>
+                {doorClosed ? <DoorClosed size={18} /> : <DoorOpen size={18} />}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="font-display text-[15px] font-semibold">{doorClosed ? "Sala in sicurezza" : "Porta aperta"}</p>
+                <p className={`text-[12px] ${doorClosed ? "text-white/75" : ""}`}>
+                  {doorClosed ? "Porta piombata chiusa, erogazione abilitata" : "L’erogazione resta bloccata"}
+                </p>
+              </div>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
               {doorClosed ? null : (
-                <button type="button" onClick={() => onDoor(true)} className="rounded-md bg-white px-2 py-1 text-[11px] font-medium text-[#2d4f7a]">
-                  Chiudi porta sala
+                <button type="button" onClick={() => onDoor(true)} className="h-9 rounded-full bg-[#141a18] px-4 text-[13px] font-medium text-white">
+                  Chiudi porta
                 </button>
               )}
               <button
                 type="button"
+                aria-pressed={camera}
                 onClick={() => setCamera((value) => !value)}
-                className="rounded-md border border-[#e7eaef] px-2 py-1 text-[11px] text-[#1f2b3b]"
+                className={`flex h-9 items-center gap-2 rounded-full px-4 text-[13px] font-medium ${
+                  doorClosed ? "bg-white/15 text-white hover:bg-white/25" : "bg-white text-[#141a18]"
+                }`}
               >
-                Telecamera Sala 3D
+                <Video size={15} />
+                {camera ? "Nascondi telecamera" : "Telecamera sala"}
               </button>
             </div>
-          </div>
-          {camera ? (
-            <div className="h-36 shrink-0 border-y border-[#e7eaef]">
-              <Room3DViewport technique={technique} roomMode={mode === "guided" ? "training" : "exam"} />
-            </div>
-          ) : null}
-          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-2 rx-scroll">
-            <p className="text-[11px] tracking-[0.12em] text-slate-500 uppercase">Consolle generatore DR</p>
-            <div className="grid grid-cols-2 gap-1">
-              <Pick on={!aec} onClick={() => onTechnique({ exposureMode: "manual" })}>
-                Manuale (kVp + mAs)
-              </Pick>
-              <Pick on={aec} onClick={() => onTechnique({ exposureMode: "aec" })}>
-                AEC a 3 camere
-              </Pick>
-            </div>
-            {aec ? (
-              <div>
-                <div className="grid grid-cols-3 gap-1">
-                  <Pick on={technique.aecChambers.left} onClick={() => onTechnique({ aecChambers: { ...technique.aecChambers, left: !technique.aecChambers.left } })}>
-                    SX
-                  </Pick>
-                  <Pick on={technique.aecChambers.center} onClick={() => onTechnique({ aecChambers: { ...technique.aecChambers, center: !technique.aecChambers.center } })}>
-                    C
-                  </Pick>
-                  <Pick on={technique.aecChambers.right} onClick={() => onTechnique({ aecChambers: { ...technique.aecChambers, right: !technique.aecChambers.right } })}>
-                    DX
-                  </Pick>
-                </div>
-                <div className="mt-1 grid grid-cols-5 gap-1">
-                  {DENSITY.map((step) => (
-                    <Pick key={step} on={technique.aecDensityStep === step} onClick={() => onTechnique({ aecDensityStep: step })}>
-                      {step > 0 ? `+${step}` : `${step}`}
-                    </Pick>
-                  ))}
-                </div>
-                <p className="mt-1 text-[11px] text-slate-500">mAs · terminazione automatica</p>
+            {camera ? (
+              <div className="mt-4 h-40 overflow-hidden rounded-2xl">
+                <Room3DViewport technique={technique} roomMode={mode === "guided" ? "training" : "exam"} />
               </div>
             ) : null}
-            <FieldStep
-              label="kVp"
-              value={technique.kvp}
-              unit="kVp"
-              digits={0}
-              step={2}
-              min={50}
-              max={140}
-              onChange={(kvp) => onTechnique({ kvp })}
-              hint={mode === "guided" ? "+15% di kVp ≈ metà dei mAs, a parità di annerimento." : undefined}
+          </section>
+
+          <StationCard title="Generatore DR" subtitle={aec ? "Esposimetro automatico a 3 camere" : "Tensione e carico impostati a mano"}>
+            <Segmented
+              label="Modalità di esposizione"
+              value={technique.exposureMode}
+              options={[
+                ["manual", "Manuale"],
+                ["aec", "AEC"],
+              ]}
+              onChange={(exposureMode) => onTechnique({ exposureMode })}
             />
-            {aec ? null : (
+            {aec ? (
+              <div className="mt-4 space-y-3">
+                <div>
+                  <p className="mb-1.5 text-[12px] font-medium text-slate-500">Camere attive</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        ["left", "Sinistra"],
+                        ["center", "Centrale"],
+                        ["right", "Destra"],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={technique.aecChambers[key]}
+                        onClick={() => toggleChamber(key)}
+                        className={`h-10 rounded-full text-[13px] transition ${
+                          technique.aecChambers[key] ? "bg-[#141a18] font-medium text-white" : "bg-[#f2f4f3] text-slate-600 hover:bg-[#e8ece9]"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="mb-1.5 text-[12px] font-medium text-slate-500">Densità</p>
+                  <Segmented
+                    label="Densità AEC"
+                    value={technique.aecDensityStep}
+                    options={DENSITY.map((step) => [step, step > 0 ? `+${step}` : `${step}`] as [AecDensityStep, string])}
+                    onChange={(aecDensityStep) => onTechnique({ aecDensityStep })}
+                  />
+                </div>
+              </div>
+            ) : null}
+            <div className="mt-3 divide-y divide-[#f0f2f1]">
               <FieldStep
-                label="mAs"
-                value={technique.mas}
-                unit="mAs"
-                digits={1}
-                step={0.5}
-                min={0.5}
-                max={40}
-                onChange={(mas) => onTechnique({ mas })}
-                hint={mode === "guided" ? "Oltre 5 cm di spessore serve più esposizione, non solo più kVp." : undefined}
+                label="Tensione"
+                value={technique.kvp}
+                unit="kVp"
+                digits={0}
+                step={2}
+                min={50}
+                max={140}
+                onChange={(kvp) => onTechnique({ kvp })}
+                hint={mode === "guided" ? "+15% di kVp ≈ metà dei mAs, a parità di annerimento." : undefined}
               />
-            )}
-            <div className="grid gap-1">
-              {(
-                [
-                  ["none", "Griglia rimossa"],
-                  ["focused_100", "Focalizzata 100 cm"],
-                  ["focused_180", "Focalizzata 180 cm"],
-                ] as [GridMode, string][]
-              ).map(([id, label]) => (
-                <Pick
-                  key={id}
-                  on={technique.gridMode === id}
-                  title={mode === "guided" && id === "focused_180" ? "Sul torace PA eretto la griglia è focalizzata a 180 cm." : undefined}
-                  onClick={() => onTechnique({ gridMode: id, grid: id !== "none" })}
-                >
-                  {label}
-                </Pick>
-              ))}
+              {aec ? null : (
+                <FieldStep
+                  label="Carico"
+                  value={technique.mas}
+                  unit="mAs"
+                  digits={1}
+                  step={0.5}
+                  min={0.5}
+                  max={40}
+                  onChange={(mas) => onTechnique({ mas })}
+                  hint={mode === "guided" ? "Oltre 5 cm di spessore serve più esposizione, non solo più kVp." : undefined}
+                />
+              )}
             </div>
-            <div className="grid grid-cols-2 gap-1">
-              {(
+          </StationCard>
+
+          <StationCard title="Griglia e macchia focale">
+            <p className="mb-1.5 text-[12px] font-medium text-slate-500">Griglia antidiffusione</p>
+            <Segmented
+              label="Griglia"
+              value={technique.gridMode}
+              options={
+                [
+                  ["none", "Rimossa"],
+                  ["focused_100", "Foc. 100 cm"],
+                  ["focused_180", "Foc. 180 cm"],
+                ] as [GridMode, string][]
+              }
+              onChange={(gridMode) => onTechnique({ gridMode, grid: gridMode !== "none" })}
+            />
+            <p className="mt-4 mb-1.5 text-[12px] font-medium text-slate-500">Macchia focale</p>
+            <Segmented
+              label="Macchia focale"
+              value={technique.focal}
+              options={
                 [
                   ["FINE", "Fine 0,6 mm"],
                   ["GROSSA", "Grossa 1,2 mm"],
                 ] as [FocalSpot, string][]
-              ).map(([id, label]) => (
-                <Pick key={id} on={technique.focal === id} onClick={() => onTechnique({ focal: id })}>
-                  {label}
-                </Pick>
-              ))}
+              }
+              onChange={(focal) => onTechnique({ focal })}
+            />
+          </StationCard>
+
+          <StationCard title="Dosimetria" subtitle={dose ? `Scatto ${shot?.index} · t ${formatNum(dose.exposureTimeMs, 0)} ms` : "Disponibile dopo il primo scatto"}>
+            <div className="grid grid-cols-2 gap-2">
+              <Metric label="Exposure index" value={dose ? formatNum(dose.ei, 0) : "—"} />
+              <Metric
+                label="Deviation index"
+                value={dose ? `${dose.di > 0 ? "+" : ""}${formatNum(dose.di, 1)}` : "—"}
+                tone={dose ? (Math.abs(dose.di) > 3 ? "bad" : Math.abs(dose.di) > 1 ? "warn" : "ok") : undefined}
+              />
+              <Metric
+                label={`DAP · DRL ${formatNum(drl, 2)}`}
+                value={dose ? formatNum(dose.dapDGyCm2, 2) : "—"}
+                unit="dGy·cm²"
+                tone={dose ? (dapRatio > 1 ? "bad" : dapRatio > 0.75 ? "warn" : "ok") : undefined}
+              />
+              <Metric label="ESD" value={dose ? formatNum(dose.esdMgy, 3) : "—"} unit="mGy" />
             </div>
-            <div className="rounded-lg bg-[#f4f6f9] px-2 py-2 font-mono text-[12px] tabular-nums">
-              <p>EI {dose ? formatNum(dose.ei, 0) : "—"} · DI {dose ? `${dose.di > 0 ? "+" : ""}${formatNum(dose.di, 1)}` : "—"}</p>
-              <p className="text-slate-500">{dose ? "post-esposizione" : "— (post-esposizione)"}</p>
-              {dose ? (
-                <p className="mt-1 text-[#1f2b3b]">
-                  mAs {formatNum(shot?.technique.mas ?? technique.mas, 1)} · t {formatNum(dose.exposureTimeMs, 0)} ms
-                  <br />
-                  DAP {formatNum(dose.dapDGyCm2, 2)} / DRL {formatNum(drl, 2)} · ESD {formatNum(dose.esdMgy, 3)} mGy
-                </p>
-              ) : null}
-            </div>
-          </div>
+          </StationCard>
         </aside>
       </div>
-      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 text-[12px] text-slate-500">
-          <span className="font-mono tabular-nums">Scatti {shots.length} / 3</span>
-          <span className="font-mono tabular-nums">DAP {formatNum(cumulativeDap, 2)} dGy·cm²</span>
+
+      <ActionBar>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           <button type="button" onClick={onBack} className={secondaryBtn}>
-            ← Torna in Sala (Riposiziona)
+            <ArrowLeft size={16} />
+            Torna in sala
           </button>
+          <span className="text-[13px] text-slate-500">
+            Scatti <strong className="font-display text-[16px] text-[#141a18] tabular-nums">{shots.length}/3</strong>
+          </span>
+          <span className="text-[13px] text-slate-500">
+            Dose cumulativa{" "}
+            <strong className="font-display text-[16px] text-[#141a18] tabular-nums">{formatNum(cumulativeDap, 2)}</strong> dGy·cm²
+          </span>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
@@ -284,13 +332,15 @@ export function StationConsole({
             }}
             className={exposeBtn}
           >
+            <Zap size={16} />
             {reason}
           </button>
           <button type="button" disabled={shots.length < 1} onClick={onNext} className={primaryBtn}>
-            Controllo Qualità & Anatomia (Stazione 4) →
+            Controllo qualità
+            <ArrowRight size={16} />
           </button>
         </div>
-      </footer>
+      </ActionBar>
     </div>
   );
 }

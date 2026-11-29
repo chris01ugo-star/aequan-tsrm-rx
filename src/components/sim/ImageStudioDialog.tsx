@@ -106,15 +106,15 @@ export function ImageStudioDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#1f2b3b]/40 p-3">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#141a18]/40 p-3">
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="studio-title"
-        className="flex max-h-[calc(100dvh-24px)] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#e7eaef] bg-white"
+        className="flex max-h-[calc(100dvh-24px)] w-full max-w-2xl flex-col overflow-hidden rounded-[28px] bg-white shadow-2xl"
       >
-        <header className="flex items-center justify-between border-b border-[#e7eaef] px-4 py-3">
-          <h2 id="studio-title" className="font-display text-base font-bold">
+        <header className="flex items-center justify-between border-b border-[#e6eae8] px-4 py-3">
+          <h2 id="studio-title" className="font-display text-[17px] font-semibold">
             Studio Casi · Carica RX
           </h2>
           <button type="button" onClick={onClose} className={ghostBtn}>
@@ -122,7 +122,7 @@ export function ImageStudioDialog({ onClose }: { onClose: () => void }) {
           </button>
         </header>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3 rx-scroll">
-          <div className="flex gap-1 rounded-lg border border-[#e7eaef] bg-[#f4f6f9] p-1">
+          <div className="flex gap-1 rounded-lg border border-[#e6eae8] bg-[#f3f5f4] p-1">
             <ModeButton on={mode === "drr"} onClick={() => setMode("drr")}>
               Motore 3D DRR (Volume TC)
             </ModeButton>
@@ -138,7 +138,7 @@ export function ImageStudioDialog({ onClose }: { onClose: () => void }) {
                 <input
                   value={name}
                   onChange={(event) => setName(event.target.value)}
-                  className="mt-1 h-8 w-full rounded-md border border-[#e7eaef] bg-[#f4f6f9] px-2 text-xs text-[#1f2b3b]"
+                  className="mt-1 h-8 w-full rounded-md border border-[#e6eae8] bg-[#f3f5f4] px-2 text-xs text-[#141a18]"
                 />
               </label>
               <div className="grid gap-2 sm:grid-cols-3">
@@ -156,7 +156,7 @@ export function ImageStudioDialog({ onClose }: { onClose: () => void }) {
                 <select
                   value={presetId}
                   onChange={(event) => choosePreset(event.target.value)}
-                  className="mt-1 h-8 w-full rounded-md border border-[#e7eaef] bg-[#f4f6f9] px-2 text-xs text-[#1f2b3b]"
+                  className="mt-1 h-8 w-full rounded-md border border-[#e6eae8] bg-[#f3f5f4] px-2 text-xs text-[#141a18]"
                 >
                   {ANATOMY_PRESETS.map((preset) => (
                     <option key={preset.id} value={preset.id}>
@@ -171,7 +171,7 @@ export function ImageStudioDialog({ onClose }: { onClose: () => void }) {
                 <Num label="SID ref" value={refSid} onChange={setRefSid} />
                 <Num label="Spessore (cm)" value={thickness} onChange={setThickness} />
               </div>
-              <label className="flex items-center gap-2 text-xs text-[#1f2b3b]">
+              <label className="flex items-center gap-2 text-xs text-[#141a18]">
                 <input
                   type="checkbox"
                   checked={invertSource}
@@ -184,7 +184,7 @@ export function ImageStudioDialog({ onClose }: { onClose: () => void }) {
                 <select
                   value={artifact}
                   onChange={(event) => setArtifact(event.target.value as ArtifactPreset)}
-                  className="mt-1 h-8 w-full rounded-md border border-[#e7eaef] bg-[#f4f6f9] px-2 text-xs text-[#1f2b3b]"
+                  className="mt-1 h-8 w-full rounded-md border border-[#e6eae8] bg-[#f3f5f4] px-2 text-xs text-[#141a18]"
                 >
                   {ARTIFACTS.map((item) => (
                     <option key={item.id} value={item.id}>
@@ -195,14 +195,14 @@ export function ImageStudioDialog({ onClose }: { onClose: () => void }) {
               </label>
               {catalog.length > 0 ? (
                 <div>
-                  <p className="text-[11px] tracking-[0.12em] text-slate-500 uppercase">Studi salvati</p>
+                  <p className="text-[12px] font-medium text-slate-500">Studi salvati</p>
                   <ul className="mt-1 space-y-1">
                     {catalog.map((item) => (
                       <li key={item.id}>
                         <button
                           type="button"
                           onClick={() => void loadRadiographSet(item.id).then(onClose)}
-                          className="text-left text-xs text-[#2d4f7a] hover:text-[#1f2b3b]"
+                          className="text-left text-xs text-[#1d5c4b] hover:text-[#141a18]"
                         >
                           {item.name} · {presetById(item.presetId).name}
                         </button>
@@ -222,12 +222,12 @@ export function ImageStudioDialog({ onClose }: { onClose: () => void }) {
             reale; per rotazioni 3D continue usa il motore DRR volumetrico o carica viste multiple (PA/AP/LL).
           </p>
         </div>
-        <footer className="flex justify-end gap-2 border-t border-[#e7eaef] px-4 py-3">
+        <footer className="flex justify-end gap-2 border-t border-[#e6eae8] px-4 py-3">
           <button
             type="button"
             disabled={busy || (mode === "plate" && !hasPrimary)}
             onClick={() => void apply()}
-            className="rounded-md bg-white px-3 py-1.5 text-xs font-semibold text-[#2d4f7a] disabled:opacity-40"
+            className="rounded-md bg-white px-3 py-1.5 text-xs font-semibold text-[#1d5c4b] disabled:opacity-40"
           >
             {busy ? "Salvataggio…" : "Applica studio"}
           </button>
@@ -243,7 +243,7 @@ function ModeButton({ on, onClick, children }: { on: boolean; onClick: () => voi
       type="button"
       onClick={onClick}
       className={`min-w-0 flex-1 rounded-md px-2 py-1.5 text-[11px] leading-snug ${
-        on ? "bg-[#2d4f7a] text-white" : "text-slate-500 hover:text-[#1f2b3b]"
+        on ? "bg-[#1d5c4b] text-white" : "text-slate-500 hover:text-[#141a18]"
       }`}
     >
       {children}
@@ -259,7 +259,7 @@ function Num({ label, value, onChange }: { label: string; value: string; onChang
         value={value}
         inputMode="decimal"
         onChange={(event) => onChange(event.target.value)}
-        className="mt-1 h-8 w-full rounded-md border border-[#e7eaef] bg-[#f4f6f9] px-2 font-mono text-xs text-[#1f2b3b]"
+        className="mt-1 h-8 w-full rounded-md border border-[#e6eae8] bg-[#f3f5f4] px-2 font-mono text-xs text-[#141a18]"
       />
     </label>
   );
@@ -276,7 +276,7 @@ function DropSlot({
 }) {
   return (
     <label
-      className="flex min-h-24 cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-[#e7eaef] bg-[#f4f6f9] px-2 py-2 text-center"
+      className="flex min-h-24 cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-[#e6eae8] bg-[#f3f5f4] px-2 py-2 text-center"
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
         event.preventDefault();
@@ -293,7 +293,7 @@ function DropSlot({
         // eslint-disable-next-line @next/next/no-img-element
         <img src={preview} alt="" className="mb-1 h-14 w-full object-contain" />
       ) : null}
-      <span className="text-[11px] text-[#1f2b3b]">{label}</span>
+      <span className="text-[11px] text-[#141a18]">{label}</span>
       <span className="text-[10px] text-slate-500">PNG, JPG, WebP</span>
     </label>
   );
