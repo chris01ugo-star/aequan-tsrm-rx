@@ -172,8 +172,8 @@ export function StationConsole({
               </button>
             </div>
             {camera ? (
-              <div className="mt-4 h-40 overflow-hidden rounded-2xl">
-                <Room3DViewport technique={technique} roomMode={mode === "guided" ? "training" : "exam"} />
+              <div className="mt-4 h-44 overflow-hidden rounded-2xl">
+                <Room3DViewport technique={technique} roomMode={mode === "guided" ? "training" : "exam"} variant="feed" />
               </div>
             ) : null}
           </section>

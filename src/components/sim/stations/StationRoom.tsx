@@ -62,7 +62,7 @@ export function StationRoom({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
-        <section className="relative h-[440px] min-h-0 overflow-hidden rounded-[28px] bg-[#0d1211] lg:h-auto">
+        <section className="relative h-[min(78svh,620px)] min-h-[420px] overflow-hidden rounded-[28px] border border-[#e1e7e4] bg-[#e9eeeb] lg:h-auto lg:min-h-0">
           <Room3DViewport technique={technique} roomMode={mode === "guided" ? "training" : "exam"} />
           {hint ? (
             <div className="pointer-events-none absolute right-4 bottom-16 left-4 flex justify-center sm:right-auto sm:left-1/2 sm:-translate-x-1/2">

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createEquipment } from "@/lib/room3dEquipment";
+import { createEquipment, PLAN_LAYER } from "@/lib/room3dEquipment";
 import { createStudioLook } from "@/lib/room3dMaterials";
 import { createPhantom, posePhantom } from "@/lib/room3dPhantom";
 import { DEFAULT_HABITUS, toRoomGeometry } from "@/lib/rxGeometry";
@@ -24,16 +24,16 @@ export function createRoomScene(renderer: THREE.WebGLRenderer): {
 } {
   const look = createStudioLook(renderer);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0b1320);
   scene.environment = look.environment.texture;
-  scene.environmentIntensity = 0.55;
+  scene.environmentIntensity = 0.7;
 
   const key = look.key;
-  const rim = new THREE.DirectionalLight(0x6ba3de, 1.15);
+  const sky = new THREE.HemisphereLight(0xffffff, 0xd9ddd8, 0.85);
+  const rim = new THREE.DirectionalLight(0xe6f2ec, 0.5);
   rim.position.set(180, 190, -40);
-  const fill = new THREE.DirectionalLight(0xd8e2f0, 0.38);
+  const fill = new THREE.DirectionalLight(0xfff6ea, 0.35);
   fill.position.set(-90, 70, 160);
-  scene.add(key, rim, fill);
+  scene.add(key, sky, rim, fill);
 
   const geometries: THREE.BufferGeometry[] = [];
   const track = (geometry: THREE.BufferGeometry) => {
@@ -42,6 +42,18 @@ export function createRoomScene(renderer: THREE.WebGLRenderer): {
   };
 
   const room = createEquipment(scene, look, track);
+
+  const planMaterial = new THREE.LineDashedMaterial({ color: 0x1d5c4b, dashSize: 4, gapSize: 3 });
+  const planGeo = track(new THREE.BufferGeometry());
+  planGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6), 3));
+  const planRay = new THREE.Line(planGeo, planMaterial);
+  planRay.frustumCulled = false;
+  planRay.layers.set(PLAN_LAYER);
+  scene.add(planRay);
+  const planDotMaterial = new THREE.MeshBasicMaterial({ color: 0x1d5c4b });
+  const planFocus = new THREE.Mesh(track(new THREE.SphereGeometry(2.6, 16, 12)), planDotMaterial);
+  planFocus.layers.set(PLAN_LAYER);
+  scene.add(planFocus);
   const phantom = createPhantom(look, track);
   scene.add(phantom.patient);
 
@@ -83,8 +95,8 @@ export function createRoomScene(renderer: THREE.WebGLRenderer): {
     }
     const setChamber = (mesh: THREE.Mesh, active: boolean) => {
       const material = mesh.material as THREE.MeshBasicMaterial;
-      material.opacity = active ? 0.5 : 0.12;
-      material.color.setHex(active ? 0xf8fafc : 0x6ba3de);
+      material.opacity = active ? 0.55 : 0.14;
+      material.color.setHex(active ? 0xf8fafc : 0x7fc4ad);
     };
     setChamber(room.chamberRight, technique.aecChambers.right);
     setChamber(room.chamberCenter, technique.aecChambers.center);
@@ -94,7 +106,7 @@ export function createRoomScene(renderer: THREE.WebGLRenderer): {
       Math.abs(state.patientRotationDeg) < 1 &&
       Math.abs(state.centeringOffsetXCm) < 0.6 &&
       Math.abs(state.centeringOffsetYCm) < 0.6;
-    const led = aligned ? 0x6ba3de : 0x22c55e;
+    const led = aligned ? 0x22c55e : 0xe8a33d;
     room.led.color.setHex(led);
     room.led.emissive.setHex(led);
 
@@ -185,12 +197,21 @@ export function createRoomScene(renderer: THREE.WebGLRenderer): {
     writeVertex(rayArray, 0, focal);
     writeVertex(rayArray, 3, detCenter);
     (rayGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+
+    const planArray = (planGeo.attributes.position as THREE.BufferAttribute).array as Float32Array;
+    writeVertex(planArray, 0, focal);
+    writeVertex(planArray, 3, detCenter);
+    (planGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    planRay.computeLineDistances();
+    planFocus.position.copy(focal);
   };
 
   const dispose = () => {
     phantom.releaseExternal();
     geometries.forEach((geometry) => geometry.dispose());
     room.dispose();
+    planMaterial.dispose();
+    planDotMaterial.dispose();
     look.dispose();
     scene.clear();
   };

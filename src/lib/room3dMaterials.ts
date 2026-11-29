@@ -47,9 +47,9 @@ varying vec3 vNormal;
 varying vec3 vView;
 void main() {
   float fres = pow(1.0 - abs(dot(normalize(vNormal), normalize(vView))), 2.15);
-  vec3 core = vec3(0.102, 0.200, 0.322);
-  vec3 edge = vec3(0.408, 0.710, 1.0);
-  gl_FragColor = vec4(mix(core, edge, fres), mix(0.28, 0.92, fres));
+  vec3 core = vec3(0.62, 0.80, 0.74);
+  vec3 edge = vec3(0.11, 0.42, 0.34);
+  gl_FragColor = vec4(mix(core, edge, fres), mix(0.22, 0.85, fres));
 }
 `;
 
@@ -67,10 +67,10 @@ precision highp float;
 varying float vAlong;
 uniform float uHot;
 void main() {
-  vec3 cool = vec3(0.420, 0.639, 0.871);
-  vec3 hot = vec3(0.953, 0.612, 0.071);
-  float body = smoothstep(0.04, 0.28, vAlong) * (1.0 - smoothstep(0.72, 1.0, vAlong));
-  gl_FragColor = vec4(mix(cool, hot, uHot), body * mix(0.2, 0.42, uHot));
+  vec3 cool = vec3(1.0, 0.86, 0.55);
+  vec3 hot = vec3(0.91, 0.64, 0.24);
+  float body = smoothstep(0.02, 0.22, vAlong) * (1.0 - smoothstep(0.82, 1.0, vAlong));
+  gl_FragColor = vec4(mix(cool, hot, uHot), body * mix(0.26, 0.45, uHot));
 }
 `;
 
@@ -106,23 +106,37 @@ function carbonMap(): THREE.CanvasTexture {
   return texture;
 }
 
+/** Vinile ospedaliero: fondo caldo, puntinato leggero, giunti a quadrotte da 60 cm. */
 function floorMap(): THREE.CanvasTexture {
-  return canvasTexture(128, 128, (ctx) => {
-    ctx.fillStyle = "#0F1A2B";
-    ctx.fillRect(0, 0, 128, 128);
-    ctx.strokeStyle = "#16253B";
-    ctx.strokeRect(8, 8, 112, 112);
-    ctx.fillStyle = "#1E324E";
-    ctx.fillRect(58, 58, 12, 12);
+  const texture = canvasTexture(256, 256, (ctx) => {
+    ctx.fillStyle = "#dfe3df";
+    ctx.fillRect(0, 0, 256, 256);
+    let seed = 7;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    for (let i = 0; i < 2600; i += 1) {
+      const tone = 196 + Math.floor(rand() * 44);
+      ctx.fillStyle = `rgba(${tone - 8},${tone},${tone - 6},0.55)`;
+      ctx.fillRect(rand() * 256, rand() * 256, 1.4, 1.4);
+    }
+    ctx.strokeStyle = "rgba(150,162,156,0.45)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(0.75, 0.75, 254.5, 254.5);
   });
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(7, 6);
+  return texture;
 }
 
 /** Griglia di centratura del flat panel: croce, centimetri, bordo campo. */
 export function detectorMap(): THREE.CanvasTexture {
   return canvasTexture(256, 256, (ctx) => {
-    ctx.fillStyle = "#121A28";
+    ctx.fillStyle = "#26302d";
     ctx.fillRect(0, 0, 256, 256);
-    ctx.strokeStyle = "#2A486D";
+    ctx.strokeStyle = "#3a4844";
     ctx.lineWidth = 1;
     for (let i = 16; i < 256; i += 16) {
       ctx.beginPath();
@@ -132,7 +146,7 @@ export function detectorMap(): THREE.CanvasTexture {
       ctx.lineTo(248, i);
       ctx.stroke();
     }
-    ctx.strokeStyle = "#6BA3DE";
+    ctx.strokeStyle = "#7fc4ad";
     ctx.lineWidth = 2;
     ctx.strokeRect(18, 18, 220, 220);
     ctx.beginPath();
@@ -155,11 +169,11 @@ export function createHeadDisplay(): { texture: THREE.CanvasTexture; paint: (sid
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const paint = (sid: number, cc: number, ml: number) => {
-    ctx.fillStyle = "#0B1320";
+    ctx.fillStyle = "#141a18";
     ctx.fillRect(0, 0, 160, 64);
-    ctx.strokeStyle = "#2A486D";
+    ctx.strokeStyle = "#2c3833";
     ctx.strokeRect(1, 1, 158, 62);
-    ctx.fillStyle = "#6BA3DE";
+    ctx.fillStyle = "#7fc4ad";
     ctx.font = "16px ui-monospace, monospace";
     ctx.fillText(`SID  ${sid} cm`, 10, 26);
     ctx.fillStyle = "#F8FAFC";
@@ -195,39 +209,39 @@ export function createStudioLook(renderer: THREE.WebGLRenderer): StudioLook {
   const panel = remember(detectorMap());
 
   const medicalWhite = new THREE.MeshPhysicalMaterial({
-    color: 0xe8eef5,
-    roughness: 0.28,
+    color: 0xf3f5f3,
+    roughness: 0.3,
     metalness: 0.05,
     clearcoat: 0.35,
     clearcoatRoughness: 0.22,
   });
   const brushed = new THREE.MeshStandardMaterial({
-    color: 0x8fa3b8,
-    roughness: 0.34,
-    metalness: 0.82,
+    color: 0xb9c2be,
+    roughness: 0.32,
+    metalness: 0.75,
   });
   const anthracite = new THREE.MeshStandardMaterial({
-    color: 0x1b2636,
-    roughness: 0.42,
-    metalness: 0.35,
+    color: 0x3b4541,
+    roughness: 0.5,
+    metalness: 0.25,
   });
   const carbonMat = new THREE.MeshStandardMaterial({
     map: carbon,
-    color: 0x1b2432,
-    roughness: 0.42,
-    metalness: 0.25,
+    color: 0x56625d,
+    roughness: 0.45,
+    metalness: 0.2,
   });
   const slate = new THREE.MeshStandardMaterial({
-    color: 0x273447,
-    roughness: 0.74,
+    color: 0x4f6a63,
+    roughness: 0.8,
     metalness: 0.05,
   });
   const leadGlass = new THREE.MeshPhysicalMaterial({
-    color: 0x1a3348,
-    roughness: 0.08,
-    metalness: 0.12,
+    color: 0x9fc2b6,
+    roughness: 0.06,
+    metalness: 0.1,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.35,
     depthWrite: false,
   });
   const fresnelSkin = new THREE.ShaderMaterial({
@@ -237,13 +251,13 @@ export function createStudioLook(renderer: THREE.WebGLRenderer): StudioLook {
     depthWrite: false,
   });
   const examSkin = new THREE.MeshStandardMaterial({
-    color: 0xd4c8be,
-    roughness: 0.58,
+    color: 0xe0c3ad,
+    roughness: 0.6,
     metalness: 0.02,
   });
   const gown = new THREE.MeshStandardMaterial({
-    color: 0x2a3e59,
-    roughness: 0.82,
+    color: 0x8fb4c6,
+    roughness: 0.85,
     metalness: 0.03,
   });
   const bone = new THREE.MeshStandardMaterial({
@@ -252,14 +266,14 @@ export function createStudioLook(renderer: THREE.WebGLRenderer): StudioLook {
     metalness: 0.04,
   });
   const lung = new THREE.MeshStandardMaterial({
-    color: 0x6ba3de,
+    color: 0x7fc4ad,
     roughness: 0.55,
     transparent: true,
-    opacity: 0.28,
+    opacity: 0.3,
     depthWrite: false,
   });
   const heart = new THREE.MeshStandardMaterial({
-    color: 0x7a3040,
+    color: 0xc0505a,
     roughness: 0.5,
     transparent: true,
     opacity: 0.55,
@@ -273,10 +287,10 @@ export function createStudioLook(renderer: THREE.WebGLRenderer): StudioLook {
     depthWrite: false,
     side: THREE.DoubleSide,
   });
-  const field = new THREE.LineBasicMaterial({ color: 0xf39c12 });
+  const field = new THREE.LineBasicMaterial({ color: 0xe8a33d });
   const laser = new THREE.LineBasicMaterial({ color: 0xff3b30 });
-  const ray = new THREE.LineBasicMaterial({ color: 0x6ba3de });
-  const mark = new THREE.MeshBasicMaterial({ color: 0xf39c12 });
+  const ray = new THREE.LineBasicMaterial({ color: 0x1d5c4b });
+  const mark = new THREE.MeshBasicMaterial({ color: 0xe8a33d });
   const chamber = new THREE.MeshBasicMaterial({
     color: 0xf8fafc,
     transparent: true,
@@ -284,7 +298,7 @@ export function createStudioLook(renderer: THREE.WebGLRenderer): StudioLook {
     depthWrite: false,
   });
   const chamberIdle = new THREE.MeshBasicMaterial({
-    color: 0x6ba3de,
+    color: 0x1d5c4b,
     transparent: true,
     opacity: 0.08,
     depthWrite: false,
@@ -296,27 +310,28 @@ export function createStudioLook(renderer: THREE.WebGLRenderer): StudioLook {
   });
   const floor = new THREE.MeshStandardMaterial({
     map: resin,
-    color: 0x0f1a2b,
-    roughness: 0.72,
-    metalness: 0.18,
+    color: 0xffffff,
+    roughness: 0.55,
+    metalness: 0.0,
   });
   const screen = new THREE.MeshStandardMaterial({
-    color: 0x6ba3de,
-    emissive: 0x1e324e,
-    emissiveIntensity: 0.8,
+    color: 0x1d2a26,
+    emissive: 0x2f7a63,
+    emissiveIntensity: 0.55,
     roughness: 0.3,
   });
   const lamp = new THREE.MeshStandardMaterial({
-    color: 0xf39c12,
-    emissive: 0xf39c12,
+    color: 0xe8a33d,
+    emissive: 0xe8a33d,
     emissiveIntensity: 1.4,
     roughness: 0.35,
   });
 
-  const key = new THREE.DirectionalLight(0xeef5ff, 1.55);
-  key.position.set(-40, 280, -30);
+  const key = new THREE.DirectionalLight(0xfffaf2, 1.35);
+  key.position.set(-60, 300, -90);
   key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.radius = 4;
   key.shadow.camera.near = 20;
   key.shadow.camera.far = 520;
   key.shadow.camera.left = -180;

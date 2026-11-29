@@ -2,6 +2,54 @@ import * as THREE from "three";
 import { createHeadDisplay, type StudioLook } from "@/lib/room3dMaterials";
 
 const ERECT_Y = 128;
+/** Layer visibili solo nelle viste di planning (2) o solo nella vista prospettica (3). */
+export const PLAN_LAYER = 2;
+export const ROOM_ONLY_LAYER = 3;
+/** Griglia verticale vista solo dalla camera sagittale. */
+export const SIDE_LAYER = 4;
+
+function roomOnly(...objects: THREE.Object3D[]) {
+  objects.forEach((object) => object.traverse((node) => node.layers.set(ROOM_ONLY_LAYER)));
+}
+
+function radiationSign(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 320;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas 2D non disponibile");
+  ctx.fillStyle = "#f7f4ea";
+  ctx.fillRect(0, 0, 256, 320);
+  ctx.fillStyle = "#f2c230";
+  ctx.beginPath();
+  ctx.moveTo(128, 22);
+  ctx.lineTo(236, 206);
+  ctx.lineTo(20, 206);
+  ctx.closePath();
+  ctx.fill();
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = "#141a18";
+  ctx.stroke();
+  ctx.fillStyle = "#141a18";
+  ctx.beginPath();
+  ctx.arc(128, 140, 9, 0, Math.PI * 2);
+  ctx.fill();
+  for (let k = 0; k < 3; k += 1) {
+    const a = -Math.PI / 2 + (k * Math.PI * 2) / 3;
+    ctx.beginPath();
+    ctx.moveTo(128, 140);
+    ctx.arc(128, 140, 44, a - 0.5, a + 0.5);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.font = "bold 30px Inter, Arial, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("ZONA", 128, 254);
+  ctx.fillText("CONTROLLATA", 128, 292);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
 
 export type RoomEquipment = {
   stand: THREE.Group;
@@ -50,36 +98,96 @@ export function createEquipment(scene: THREE.Scene, look: StudioLook, track: Tra
   floor.receiveShadow = true;
   scene.add(floor);
 
-  const grid = new THREE.GridHelper(400, 8, 0x2a486d, 0x1e324e);
-  grid.position.y = 0.08;
+  const grid = new THREE.GridHelper(400, 40, 0x9fb2aa, 0xd2dcd7);
+  grid.position.y = 0.1;
+  grid.layers.set(PLAN_LAYER);
   scene.add(grid);
   const axisGeo = track(new THREE.BufferGeometry());
   axisGeo.setAttribute(
     "position",
-    new THREE.BufferAttribute(new Float32Array([0, 0.12, -160, 0, 0.12, 40]), 3),
+    new THREE.BufferAttribute(new Float32Array([0, 0.14, -170, 0, 0.14, 50]), 3),
   );
-  scene.add(new THREE.Line(axisGeo, new THREE.LineBasicMaterial({ color: 0x2a486d })));
-  extras.push((scene.children[scene.children.length - 1] as THREE.Line).material as THREE.Material);
+  const axisLine = new THREE.Line(axisGeo, own(new THREE.LineBasicMaterial({ color: 0x1d5c4b })));
+  axisLine.layers.set(PLAN_LAYER);
+  scene.add(axisLine);
+  const sideGrid = new THREE.GridHelper(400, 40, 0x9fb2aa, 0xd2dcd7);
+  sideGrid.rotation.z = Math.PI / 2;
+  sideGrid.position.set(-90, 120, 0);
+  sideGrid.layers.set(SIDE_LAYER);
+  scene.add(sideGrid);
 
-  const stripMat = own(new THREE.MeshStandardMaterial({ color: 0x2a486d, roughness: 0.6, metalness: 0.2 }));
-  scene.add(box(track, [400, 0.4, 1.2], stripMat, 0, 0.2, 170));
-  scene.add(box(track, [400, 0.4, 1.2], stripMat, 0, 0.2, -170));
-  scene.add(box(track, [1.2, 0.4, 340], stripMat, 200, 0.2, 0));
-  scene.add(box(track, [1.2, 0.4, 340], stripMat, -200, 0.2, 0));
+  const bandMat = own(new THREE.MeshStandardMaterial({ color: 0x9bb8ad, roughness: 0.6 }));
+  scene.add(box(track, [400, 0.3, 10], bandMat, 0, 0.15, 165));
+  scene.add(box(track, [400, 0.3, 10], bandMat, 0, 0.15, -165));
+  const safeZone = new THREE.Mesh(
+    track(new THREE.RingGeometry(46, 48, 64)),
+    own(new THREE.MeshBasicMaterial({ color: 0x9bb8ad, transparent: true, opacity: 0.7 })),
+  );
+  safeZone.rotation.x = -Math.PI / 2;
+  safeZone.position.set(0, 0.2, -36);
+  scene.add(safeZone);
+  const bands = scene.children.slice(-3);
 
   const ceiling = new THREE.Mesh(
     track(new THREE.PlaneGeometry(420, 360)),
-    own(new THREE.MeshStandardMaterial({ color: 0x101a2a, roughness: 0.9, metalness: 0.05 })),
+    own(new THREE.MeshStandardMaterial({ color: 0xf4f6f4, roughness: 0.92 })),
   );
   ceiling.rotation.x = Math.PI / 2;
   ceiling.position.y = 248;
+  ceiling.layers.set(ROOM_ONLY_LAYER);
   scene.add(ceiling);
+  const panelMat = own(
+    new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfffbf2, emissiveIntensity: 1.1, roughness: 0.4 }),
+  );
+  for (const [px, pz] of [
+    [-90, -100],
+    [-90, 10],
+    [90, -100],
+    [90, 10],
+  ]) {
+    const panel = box(track, [60, 1, 60], panelMat, px, 247.4, pz);
+    panel.layers.set(ROOM_ONLY_LAYER);
+    scene.add(panel);
+  }
 
-  const wallMat = own(new THREE.MeshStandardMaterial({ color: 0x16253b, roughness: 0.86, metalness: 0.04 }));
-  const back = new THREE.Mesh(track(new THREE.PlaneGeometry(280, 230)), wallMat);
-  back.position.set(0, 118, 52);
+  const wallMat = own(new THREE.MeshStandardMaterial({ color: 0xeef1ee, roughness: 0.9 }));
+  const lowerMat = own(new THREE.MeshStandardMaterial({ color: 0xdbe6e1, roughness: 0.85 }));
+  const skirtMat = own(new THREE.MeshStandardMaterial({ color: 0x1d5c4b, roughness: 0.6 }));
+  const back = new THREE.Mesh(track(new THREE.PlaneGeometry(420, 248)), wallMat);
+  back.rotation.y = Math.PI;
+  back.position.set(0, 124, 52);
   back.receiveShadow = true;
   scene.add(back);
+  scene.add(box(track, [420, 100, 0.6], lowerMat, 0, 50, 51.6));
+  scene.add(box(track, [420, 2, 1.4], look.brushed, 0, 100, 51.2));
+  scene.add(box(track, [420, 9, 1.6], skirtMat, 0, 4.5, 51.1));
+
+  const doorFrame = box(track, [100, 214, 3], look.brushed, -122, 107, 50.4);
+  const doorPanel = box(track, [92, 208, 4], own(new THREE.MeshStandardMaterial({ color: 0xe4e9e6, roughness: 0.5 })), -122, 105, 49);
+  doorPanel.castShadow = true;
+  const doorHandle = box(track, [3, 26, 3], look.anthracite, -84, 104, 46.4);
+  const signTexture = radiationSign();
+  extraTextures.push(signTexture);
+  const sign = new THREE.Mesh(track(new THREE.PlaneGeometry(24, 30)), own(new THREE.MeshBasicMaterial({ map: signTexture })));
+  sign.rotation.y = Math.PI;
+  sign.position.set(-122, 152, 46.8);
+  const warnLamp = box(track, [34, 9, 4], look.lamp, -122, 226, 49.6);
+  scene.add(doorFrame, doorPanel, doorHandle, sign, warnLamp);
+
+  const cabinet = new THREE.Group();
+  cabinet.position.set(118, 0, 30);
+  cabinet.add(box(track, [92, 86, 40], look.medicalWhite, 0, 43, 0));
+  cabinet.add(box(track, [96, 3, 44], look.carbon, 0, 87.5, -1));
+  for (const dx of [-23, 23]) cabinet.add(box(track, [44, 1.2, 0.6], look.brushed, dx, 74, -20.4));
+  cabinet.add(box(track, [80, 54, 22], look.medicalWhite, 0, 170, 8));
+  cabinet.add(box(track, [16, 30, 8], own(new THREE.MeshStandardMaterial({ color: 0xc8d9e4, roughness: 0.7 })), -22, 104, 6));
+  cabinet.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (mesh.isMesh) mesh.castShadow = true;
+  });
+  scene.add(cabinet);
+  const lowerBand = scene.children.filter((node) => node !== floor && node.position.z > 50 && node.position.z < 53);
+  roomOnly(...bands, back, ...lowerBand, doorFrame, doorPanel, doorHandle, sign, warnLamp, cabinet);
 
   const control = new THREE.Group();
   control.position.set(-188, 0, -20);
@@ -88,6 +196,9 @@ export function createEquipment(scene: THREE.Scene, look: StudioLook, track: Tra
   sideWall.rotation.y = Math.PI / 2;
   sideWall.position.y = 118;
   control.add(sideWall);
+  const sideLower = box(track, [0.6, 90, 220], lowerMat, 0.4, 45, 0);
+  const sideSkirt = box(track, [1.6, 9, 220], skirtMat, 0.9, 4.5, 0);
+  control.add(sideLower, sideSkirt);
   const frame = box(track, [2.2, 78, 118], look.brushed, 1.2, 132, 0);
   control.add(frame);
   const glass = new THREE.Mesh(track(new THREE.PlaneGeometry(108, 68)), look.leadGlass);
@@ -101,6 +212,7 @@ export function createEquipment(scene: THREE.Scene, look: StudioLook, track: Tra
   const lamp = new THREE.Mesh(track(new THREE.BoxGeometry(3, 8, 28)), look.lamp);
   lamp.position.set(3, 176, 78);
   control.add(lamp);
+  roomOnly(control);
 
   const stand = new THREE.Group();
   scene.add(stand);
@@ -136,7 +248,7 @@ export function createEquipment(scene: THREE.Scene, look: StudioLook, track: Tra
   const chamberMat = () =>
     own(
       new THREE.MeshBasicMaterial({
-        color: 0x6ba3de,
+        color: 0x7fc4ad,
         transparent: true,
         opacity: 0.16,
         depthWrite: false,
@@ -170,6 +282,8 @@ export function createEquipment(scene: THREE.Scene, look: StudioLook, track: Tra
 
   const ceilingRail = box(track, [16, 6, 300], look.brushed, 0, 236, -40);
   const crossRail = box(track, [160, 5, 12], look.brushed, 0, 228, -40);
+  ceilingRail.layers.set(ROOM_ONLY_LAYER);
+  crossRail.layers.set(ROOM_ONLY_LAYER);
   scene.add(ceilingRail, crossRail);
 
   const suspension = new THREE.Group();
@@ -229,9 +343,9 @@ export function createEquipment(scene: THREE.Scene, look: StudioLook, track: Tra
     track(new THREE.PlaneGeometry(7, 5.5)),
     own(
       new THREE.MeshBasicMaterial({
-        color: 0x6ba3de,
+        color: 0xfff1c9,
         transparent: true,
-        opacity: 0.45,
+        opacity: 0.7,
         depthWrite: false,
       }),
     ),
@@ -329,10 +443,12 @@ export function createEquipment(scene: THREE.Scene, look: StudioLook, track: Tra
     dispose: () => {
       extras.forEach((material) => material.dispose());
       extraTextures.forEach((texture) => texture.dispose());
-      grid.geometry.dispose();
-      const gridMaterial = grid.material;
-      if (Array.isArray(gridMaterial)) gridMaterial.forEach((material) => material.dispose());
-      else gridMaterial.dispose();
+      for (const helper of [grid, sideGrid]) {
+        helper.geometry.dispose();
+        const helperMaterial = helper.material;
+        if (Array.isArray(helperMaterial)) helperMaterial.forEach((material) => material.dispose());
+        else helperMaterial.dispose();
+      }
     },
   };
 }
