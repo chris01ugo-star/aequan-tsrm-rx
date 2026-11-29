@@ -130,7 +130,8 @@ export function StationRoom({
           </StationCard>
 
           <StationCard step={2} title="Geometria del fascio" subtitle="Rotazione, centratura, distanza e angoli" done={hint ? geometry : undefined}>
-            <div className="divide-y divide-[#f0f2f1]">
+            <div className="space-y-2">
+              <p className="px-1 text-[11px] font-semibold tracking-[0.08em] text-slate-400 uppercase">Paziente</p>
               <FieldStep
                 label="Rotazione paziente"
                 value={technique.patientRotationDeg}
@@ -170,6 +171,7 @@ export function StationRoom({
                 resetLabel="Centra in verticale"
                 onReset={() => onTechnique({ centeringOffsetYCm: 0 })}
               />
+              <p className="px-1 pt-2 text-[11px] font-semibold tracking-[0.08em] text-slate-400 uppercase">Tubo radiogeno</p>
               <FieldStep
                 label="Distanza fuoco-detettore"
                 value={technique.dff}
@@ -213,7 +215,7 @@ export function StationRoom({
           </StationCard>
 
           <StationCard step={3} title="Campo e marker" subtitle="Collimazione sul torace e lato" done={hint ? collimation : undefined}>
-            <div className="divide-y divide-[#f0f2f1]">
+            <div className="space-y-2">
               <FieldStep
                 label="Larghezza campo"
                 value={technique.collW}

@@ -1,6 +1,6 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { Check, Minus, Plus } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { formatNum } from "@/lib/number";
 
@@ -157,48 +157,95 @@ export function FieldStep({
   onReset?: () => void;
   hint?: string;
 }) {
-  const next = (dir: number) => {
-    const raw = Math.round((value + dir * step) * 10) / 10;
-    onChange(Math.min(max, Math.max(min, raw)));
-  };
+  const clampValue = (raw: number) => Math.min(max, Math.max(min, Math.round(raw * 10) / 10));
+  const next = (dir: number) => onChange(clampValue(value + dir * step));
   const span = Math.max(0.001, max - min);
-  const marker = ((value - min) / span) * 100;
-  const origin = center === undefined ? null : ((center - min) / span) * 100;
+  const pct = (v: number) => Math.min(1, Math.max(0, (v - min) / span));
+  const at = (v: number) => `calc(10px + (100% - 20px) * ${pct(v)})`;
+  const hasCenter = center !== undefined;
+  const onTarget = hasCenter && Math.abs(value - center) < step / 2;
+  const accent = !hasCenter || onTarget ? "#1d5c4b" : "#d48a1f";
+  const from = hasCenter ? Math.min(value, center) : min;
+  const to = hasCenter ? Math.max(value, center) : value;
+  const delta = hasCenter ? value - center : 0;
+  const deltaText = `${delta > 0 ? "+" : delta < 0 ? "−" : ""}${formatNum(Math.abs(delta), digits)} ${unit}`.trim();
+
   return (
-    <div className="py-1.5" title={hint}>
+    <div className="rounded-2xl bg-[#f6f8f7] px-3.5 pt-3 pb-2.5" title={hint}>
       <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-[13px] text-slate-600">{label}</span>
-        <span className="font-display text-[15px] font-semibold tabular-nums text-[#141a18]">
-          {formatNum(value, digits)}
-          <span className="ml-0.5 text-[12px] font-normal text-slate-500">{unit}</span>
-        </span>
-        <HoldButton label="−" title={`Diminuisci ${label}`} onStep={() => next(-1)} />
-        <HoldButton label="+" title={`Aumenta ${label}`} onStep={() => next(1)} />
-        {onReset ? (
-          <button
-            type="button"
-            title={resetLabel ?? "Reset"}
-            aria-label={resetLabel ?? "Reset"}
-            onClick={onReset}
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[13px] text-slate-500 hover:bg-[#f2f4f3] hover:text-[#141a18]"
-          >
-            ↺
-          </button>
-        ) : null}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[13px] font-medium text-[#141a18]">{label}</p>
+          {hasCenter ? (
+            onTarget ? (
+              <p className="mt-0.5 flex items-center gap-1 text-[11.5px] text-[#1d5c4b]">
+                <Check size={12} strokeWidth={2.6} />
+                Sul riferimento
+              </p>
+            ) : onReset ? (
+              <button
+                type="button"
+                onClick={onReset}
+                title={resetLabel}
+                className="mt-0.5 flex items-center gap-1.5 text-[11.5px] whitespace-nowrap text-[#9a5b0b]"
+              >
+                <span className="font-medium tabular-nums">{deltaText}</span>
+                <span className="text-slate-300">·</span>
+                <span className="text-slate-500 underline decoration-slate-300 underline-offset-2 hover:text-[#141a18]">
+                  {center === 0 ? "Azzera" : `Porta a ${formatNum(center, digits)}`}
+                </span>
+              </button>
+            ) : (
+              <p className="mt-0.5 text-[11.5px] font-medium tabular-nums text-[#9a5b0b]">{deltaText}</p>
+            )
+          ) : null}
+        </div>
+        <div className="flex shrink-0 items-center rounded-full bg-white p-0.5 shadow-[0_1px_2px_rgba(20,26,24,0.06)] ring-1 ring-[#e6ebe8]">
+          <HoldButton icon={<Minus size={14} strokeWidth={2.2} />} title={`Diminuisci ${label}`} onStep={() => next(-1)} />
+          <span className="min-w-[64px] px-1 text-center font-display text-[15px] font-semibold tabular-nums text-[#141a18]">
+            {formatNum(value, digits)}
+            <span className="ml-0.5 text-[11px] font-normal text-slate-500">{unit}</span>
+          </span>
+          <HoldButton icon={<Plus size={14} strokeWidth={2.2} />} title={`Aumenta ${label}`} onStep={() => next(1)} />
+        </div>
       </div>
-      <span className="relative mt-2 block h-1.5 rounded-full bg-[#eef1ef]">
-        {origin !== null ? <span className="absolute top-[-3px] h-3 w-px bg-[#b7c2bd]" style={{ left: `${origin}%` }} /> : null}
-        <span className="absolute inset-y-0 left-0 rounded-full bg-[#cfe3db]" style={{ width: `${marker}%` }} />
+      <div className="relative mt-2 h-6">
+        <span className="absolute inset-x-[10px] top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-[#e3e9e6]" />
         <span
-          className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#1d5c4b] shadow"
-          style={{ left: `${marker}%` }}
+          className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full transition-[background-color]"
+          style={{ left: at(from), width: `calc((100% - 20px) * ${pct(to) - pct(from)})`, backgroundColor: accent, opacity: 0.85 }}
         />
-      </span>
+        {hasCenter ? (
+          <span
+            className="absolute top-1/2 h-3.5 w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#9fb2aa]"
+            style={{ left: at(center) }}
+          />
+        ) : null}
+        <input
+          type="range"
+          className="rx-slider"
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          aria-label={label}
+          aria-valuetext={`${formatNum(value, digits)} ${unit}`}
+          onChange={(event) => onChange(clampValue(Number(event.target.value)))}
+          style={{ ["--thumb" as string]: accent }}
+        />
+      </div>
+      <div className="flex justify-between px-[2px] text-[10.5px] tabular-nums text-slate-400">
+        <span>
+          {formatNum(min, digits)} {unit}
+        </span>
+        <span>
+          {formatNum(max, digits)} {unit}
+        </span>
+      </div>
     </div>
   );
 }
 
-function HoldButton({ label, title, onStep }: { label: string; title: string; onStep: () => void }) {
+function HoldButton({ icon, title, onStep }: { icon: ReactNode; title: string; onStep: () => void }) {
   const step = useRef(onStep);
   const delay = useRef<number | null>(null);
   const repeat = useRef<number | null>(null);
@@ -227,9 +274,9 @@ function HoldButton({ label, title, onStep }: { label: string; title: string; on
       onPointerLeave={stop}
       onPointerCancel={stop}
       onContextMenu={(event) => event.preventDefault()}
-      className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#f2f4f3] text-[15px] text-[#141a18] transition hover:bg-[#e3e8e5]"
+      className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[#3d4743] transition hover:bg-[#141a18] hover:text-white active:scale-95"
     >
-      {label}
+      {icon}
     </button>
   );
 }

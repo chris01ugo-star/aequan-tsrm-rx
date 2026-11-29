@@ -225,7 +225,7 @@ export function StationConsole({
                 </div>
               </div>
             ) : null}
-            <div className="mt-3 divide-y divide-[#f0f2f1]">
+            <div className="mt-3 space-y-2">
               <FieldStep
                 label="Tensione"
                 value={technique.kvp}

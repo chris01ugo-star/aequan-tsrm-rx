@@ -186,7 +186,7 @@ function NavList({
     <nav className="flex flex-col gap-6">
       {NAV.map((section) => (
         <div key={section.group}>
-          <p className="mb-1.5 px-3 text-[12px] font-medium text-slate-400">{section.group}</p>
+          <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-[0.08em] text-slate-400 uppercase">{section.group}</p>
           <div className="flex flex-col gap-0.5">
             {section.items.map((item) => (
               <NavItem key={item.id} item={item} on={active === item.id} onClick={() => onNavigate(item.id)} />
@@ -196,13 +196,15 @@ function NavList({
       ))}
       {onTeacher ? (
         <div>
-          <p className="mb-1.5 px-3 text-[12px] font-medium text-slate-400">Area Docente</p>
+          <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-[0.08em] text-slate-400 uppercase">Area docente</p>
           <button
             type="button"
             onClick={onTeacher}
-            className="flex h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-[14px] text-slate-600 hover:bg-[#f3f5f4] hover:text-[#1d5c4b]"
+            className="group flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[14px] text-slate-600 hover:bg-[#f3f6f4] hover:text-[#141a18]"
           >
-            <GraduationCap size={17} strokeWidth={1.6} className="text-slate-400" />
+            <span className="grid h-7 w-7 place-items-center rounded-lg text-slate-400 group-hover:text-[#1d5c4b]">
+              <GraduationCap size={16} strokeWidth={1.7} />
+            </span>
             Studio immagini
           </button>
         </div>
@@ -225,11 +227,21 @@ function NavItem({
     <button
       type="button"
       onClick={onClick}
-      className={`relative flex h-11 items-center gap-3 rounded-full px-4 text-left text-[14px] transition ${
-        on ? "bg-[#141a18] font-medium text-white" : "text-slate-600 hover:bg-[#f2f4f3] hover:text-[#141a18]"
+      aria-current={on ? "page" : undefined}
+      className={`group relative flex h-11 items-center gap-3 rounded-xl px-3 text-left text-[14px] transition-colors ${
+        on ? "bg-[#e6f1ec] font-semibold text-[#1d5c4b]" : "text-slate-600 hover:bg-[#f3f6f4] hover:text-[#141a18]"
       }`}
     >
-      <Icon size={17} strokeWidth={1.6} className={on ? "text-white" : "text-slate-400"} />
+      <span
+        className={`absolute top-2.5 bottom-2.5 -left-3 w-[3px] rounded-r-full bg-[#1d5c4b] transition-opacity ${on ? "opacity-100" : "opacity-0"}`}
+      />
+      <span
+        className={`grid h-7 w-7 place-items-center rounded-lg transition-colors ${
+          on ? "bg-white text-[#1d5c4b] shadow-[0_1px_2px_rgba(29,92,75,0.12)]" : "text-slate-400 group-hover:text-[#1d5c4b]"
+        }`}
+      >
+        <Icon size={16} strokeWidth={on ? 2 : 1.7} />
+      </span>
       {item.label}
     </button>
   );
