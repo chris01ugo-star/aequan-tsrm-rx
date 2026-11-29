@@ -26,6 +26,26 @@ export function subscribeRxAudio(listener: Listener) {
   return () => listeners.delete(listener);
 }
 
+/** Tono breve dell'interfono. Nessun file esterno. */
+export function playVoiceCue() {
+  if (!enabled || typeof window === "undefined") return;
+  const ctx = audioContext();
+  void ctx.resume();
+  const now = ctx.currentTime;
+  const tone = ctx.createOscillator();
+  const gain = ctx.createGain();
+  tone.type = "sine";
+  tone.frequency.setValueAtTime(520, now);
+  tone.frequency.exponentialRampToValueAtTime(660, now + 0.12);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(0.03, now + 0.03);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+  tone.connect(gain);
+  gain.connect(ctx.destination);
+  tone.start(now);
+  tone.stop(now + 0.2);
+}
+
 /** Spin-up del rotore (~300 ms) e beep di erogazione. Nessun file esterno. */
 export function playExposureCue() {
   if (!enabled || typeof window === "undefined") return;

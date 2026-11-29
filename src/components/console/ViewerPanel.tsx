@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent } from "react";
+import { notePacsTool } from "@/components/sim/examSession";
 import { overlayMarkers } from "@/lib/chestRenderer";
 import { getImageStudioSnapshot, sourceLabel, subscribeImageStudio } from "@/lib/imageStore";
 import { clamp, formatNum } from "@/lib/number";
@@ -19,7 +20,7 @@ import type {
   Technique,
 } from "@/types/rx";
 
-type ViewerTool = "wl" | "pan";
+type ViewerTool = "wl" | "pan" | "ruler";
 
 const WINDOW_PRESETS = [
   { id: "STD", ww: 2100, wl: 2280 },
@@ -88,6 +89,10 @@ export function ViewerPanel({
     px: number;
     py: number;
   } | null>(null);
+  const [gridOn, setGridOn] = useState(false);
+  const [compare, setCompare] = useState(false);
+  const [ruler, setRuler] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const compareRef = useRef<HTMLCanvasElement>(null);
 
   const studioRev = useSyncExternalStore(subscribeImageStudio, getImageStudioSnapshot, () => "0");
   void studioRev;
@@ -118,18 +123,44 @@ export function ViewerPanel({
     return () => observer.disconnect();
   }, [shot, gray, frameW, frameH]);
 
+  const prior = shots.length > 1 ? shots[selectedIndex === 0 ? 1 : selectedIndex - 1] : null;
+  useEffect(() => {
+    const canvas = compareRef.current;
+    if (!canvas || !compare || !prior) return;
+    paintLatentToCanvas(canvas, prior.latent, gray);
+  }, [compare, prior, gray]);
+
   const fieldLeft = ((1 - technique.collW / 43) / 2) * 100;
   const fieldTop = ((1 - technique.collH / 43) / 2) * 100;
   const shiftX = (technique.centeringOffsetXCm / 43) * 100;
   const shiftY = (technique.centeringOffsetYCm / 43) * 100;
 
+  function pointOf(event: PointerEvent<HTMLDivElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return {
+      x: (event.clientX - rect.left) / Math.max(1, rect.width),
+      y: (event.clientY - rect.top) / Math.max(1, rect.height),
+    };
+  }
+
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     if (!shot) return;
+    if (event.button === 2) {
+      onView({ tool: "wl" });
+      notePacsTool("wl");
+    }
+    if (tool === "ruler" && event.button === 0) {
+      const point = pointOf(event);
+      setRuler({ x0: point.x, y0: point.y, x1: point.x, y1: point.y });
+      notePacsTool("ruler");
+      event.currentTarget.setPointerCapture(event.pointerId);
+      return;
+    }
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = {
       x: event.clientX,
       y: event.clientY,
-      mode: tool,
+      mode: event.button === 2 ? "wl" : tool,
       ww: gray.windowWidth,
       wl: gray.windowLevel,
       px: panX,
@@ -138,6 +169,11 @@ export function ViewerPanel({
   }
 
   function onPointerMove(event: PointerEvent<HTMLDivElement>) {
+    if (tool === "ruler" && ruler && event.currentTarget.hasPointerCapture(event.pointerId)) {
+      const point = pointOf(event);
+      setRuler((current) => (current ? { ...current, x1: point.x, y1: point.y } : current));
+      return;
+    }
     const state = drag.current;
     if (!state) return;
     const dx = event.clientX - state.x;
@@ -156,9 +192,11 @@ export function ViewerPanel({
     drag.current = null;
   }
 
+  const sideBySide = compare && prior;
+  const frameScale = sideBySide ? 0.56 : 1;
   const frameStyle: CSSProperties = {
-    width: fit.w > 0 ? fit.w : "100%",
-    height: fit.h > 0 ? fit.h : "100%",
+    width: fit.w > 0 ? Math.round(fit.w * frameScale) : "100%",
+    height: fit.h > 0 ? Math.round(fit.h * frameScale) : "100%",
     transform: `translate(${panX}px, ${panY}px) scale(${zoom})`,
     transformOrigin: "center center",
   };
@@ -221,9 +259,37 @@ export function ViewerPanel({
           <ToolButton onClick={() => onView({ zoom: clamp(Number((zoom * 1.15).toFixed(2)), 1, 5) })}>
             Zoom +
           </ToolButton>
-          <ToolButton onClick={onReset}>Reset</ToolButton>
-          <ToolButton active={gray.invert} onClick={() => onGray({ invert: !gray.invert })}>
+          <ToolButton active={tool === "ruler"} onClick={() => onView({ tool: "ruler" })}>
+            Righello
+          </ToolButton>
+          <ToolButton onClick={onReset}>Adatta</ToolButton>
+          <ToolButton
+            active={gray.invert}
+            onClick={() => {
+              notePacsTool("invert");
+              onGray({ invert: !gray.invert });
+            }}
+          >
             Inverti
+          </ToolButton>
+          <ToolButton
+            active={gridOn}
+            onClick={() => {
+              notePacsTool("grid");
+              setGridOn((value) => !value);
+            }}
+          >
+            Griglia
+          </ToolButton>
+          <ToolButton
+            active={compare}
+            disabled={shots.length < 2}
+            onClick={() => {
+              notePacsTool("compare");
+              setCompare((value) => !value);
+            }}
+          >
+            Confronta
           </ToolButton>
           <ToolButton
             active={overlay}
@@ -243,8 +309,9 @@ export function ViewerPanel({
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
+            onContextMenu={(event) => event.preventDefault()}
             onWheel={(event) => {
-              const next = clamp(zoom * (event.deltaY > 0 ? 0.9 : 1.1), 1, 5);
+              const next = clamp(zoom * (event.deltaY > 0 ? 0.9 : 1.1), 1, 4);
               onView({ zoom: Number(next.toFixed(2)) });
             }}
           >
@@ -291,7 +358,41 @@ export function ViewerPanel({
                 })}
               </svg>
             ) : null}
+            {shot && gridOn ? (
+              <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 h-full w-full">
+                <line x1="50" y1="0" x2="50" y2="100" stroke="#F8FAFC" strokeOpacity="0.55" strokeWidth="0.35" />
+                <line x1="0" y1="50" x2="100" y2="50" stroke="#F8FAFC" strokeOpacity="0.55" strokeWidth="0.35" />
+                <line x1="25" y1="0" x2="25" y2="100" stroke="#F8FAFC" strokeOpacity="0.22" strokeWidth="0.2" />
+                <line x1="75" y1="0" x2="75" y2="100" stroke="#F8FAFC" strokeOpacity="0.22" strokeWidth="0.2" />
+                <line x1="0" y1="25" x2="100" y2="25" stroke="#F8FAFC" strokeOpacity="0.22" strokeWidth="0.2" />
+                <line x1="0" y1="75" x2="100" y2="75" stroke="#F8FAFC" strokeOpacity="0.22" strokeWidth="0.2" />
+              </svg>
+            ) : null}
+            {shot && ruler ? (
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full">
+                <line
+                  x1={ruler.x0 * 100}
+                  y1={ruler.y0 * 100}
+                  x2={ruler.x1 * 100}
+                  y2={ruler.y1 * 100}
+                  stroke="#F8FAFC"
+                  strokeWidth="0.7"
+                />
+                <text x={ruler.x1 * 100} y={ruler.y1 * 100} fill="#F8FAFC" fontSize="4" fontFamily="ui-monospace, monospace">
+                  {formatNum(Math.hypot((ruler.x1 - ruler.x0) * 43, (ruler.y1 - ruler.y0) * 43), 1)} cm
+                </text>
+              </svg>
+            ) : null}
           </div>
+          {compare && prior ? (
+            <div className="ml-2 flex h-[86%] w-[42%] shrink-0 flex-col overflow-hidden border border-white/15 bg-[#000000]">
+              <canvas ref={compareRef} className="min-h-0 w-full flex-1 object-contain" />
+              <p className="px-2 py-1 font-mono text-[10px] text-[#F8FAFC]">
+                Prec. {formatNum(prior.technique.kvp, 0)} kVp · {formatNum(prior.technique.mas, 1)} mAs · EI {formatNum(prior.dosimetry.ei, 0)} · DI{" "}
+                {formatNum(prior.dosimetry.di, 1)}
+              </p>
+            </div>
+          ) : null}
         </div>
 
         <div className="pointer-events-none absolute inset-0 z-10">
@@ -337,6 +438,23 @@ function fitFrame(width: number, height: number, frameW: number, frameH: number)
   return { w: Math.max(1, Math.floor(cssW)), h: Math.max(1, Math.floor(cssH)) };
 }
 
+/** JPEG compresso della lastra accettata, lato massimo 640 px, per il referto. */
+export function snapshotLatent(shot: ExposureShot, gray: GrayWindow): string {
+  const source = document.createElement("canvas");
+  paintLatentToCanvas(source, shot.latent, gray);
+  const edge = Math.max(shot.latent.width, shot.latent.height);
+  const scale = Math.min(1, 640 / edge);
+  const out = document.createElement("canvas");
+  out.width = Math.max(1, Math.round(shot.latent.width * scale));
+  out.height = Math.max(1, Math.round(shot.latent.height * scale));
+  const ctx = out.getContext("2d");
+  if (!ctx) return "";
+  ctx.fillStyle = "#000000";
+  ctx.fillRect(0, 0, out.width, out.height);
+  ctx.drawImage(source, 0, 0, out.width, out.height);
+  return out.toDataURL("image/jpeg", 0.72);
+}
+
 function paintDisplay(
   canvas: HTMLCanvasElement,
   buffer: HTMLCanvasElement,
@@ -370,7 +488,12 @@ function Filmstrip({
 }) {
   return (
     <div className="relative z-20 flex shrink-0 items-center gap-2 overflow-x-auto border-t border-white/10 px-4 py-3">
-      <span className="shrink-0 text-[12px] text-white/50">Scatti</span>
+      <span className="shrink-0 text-[12px] text-white/50">
+        Scatti
+        {shots.length > 0
+          ? ` · ${formatNum(shots.reduce((sum, item) => sum + item.dosimetry.dapDGyCm2, 0), 2)} dGy·cm²`
+          : ""}
+      </span>
       {shots.length === 0 ? (
         <span className="text-[12px] text-white/40">Nessuna esposizione in sessione</span>
       ) : (
@@ -415,6 +538,13 @@ function Thumb({
       <canvas ref={ref} className="h-full w-full object-contain" />
       <span className="absolute right-1 bottom-1 rounded-full bg-black/70 px-1.5 text-[10px] font-medium tabular-nums text-white">
         {shot.index}
+      </span>
+      <span
+        className={`absolute top-0.5 left-0.5 rounded-full px-1 text-[8px] font-medium ${
+          shot.rejectReason ? "bg-[#7a4a0c] text-white" : active ? "bg-[#1d5c4b] text-white" : "bg-black/60 text-white/80"
+        }`}
+      >
+        {shot.rejectReason ? "Scartata" : active ? "Accettata" : "Scatto"}
       </span>
     </button>
   );

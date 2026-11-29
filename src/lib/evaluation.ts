@@ -763,7 +763,14 @@ export function evaluateExam(
   const errors = official.sections.flatMap((section) =>
     section.findings.filter((finding) => finding.level === "error"),
   );
-  const summary =
+  const sessionNotes = [
+    conduct.practice?.breathCommandGiven === false ? "Comando vocale di apnea non registrato prima dello scatto." : "",
+    conduct.practice?.projectionMismatch ? "La lastra usata non corrisponde alla proiezione impostata in sala." : "",
+    conduct.practice?.shotCount && conduct.practice.shotCount > 1
+      ? `Scatti in sessione: ${conduct.practice.shotCount}.`
+      : "",
+  ].filter(Boolean);
+  const base =
     official.blocked
       ? `Criticità bloccante. ${official.blocking[0] ?? "Esito non superato."}`
       : errors.length === 0
@@ -772,6 +779,7 @@ export function evaluateExam(
             .slice(0, 3)
             .map((finding) => finding.text.replace(/\.$/, ""))
             .join(" · ")}.`;
+  const summary = sessionNotes.length ? `${base} ${sessionNotes.join(" ")}` : base;
 
   return {
     sections: official.sections,

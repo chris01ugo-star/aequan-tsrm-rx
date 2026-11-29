@@ -7,7 +7,9 @@ import type { Projection } from "@/types/rx";
 
 export type ArtifactPreset = "none" | "metal_foreign_body" | "grid_lines_moire" | "double_exposure";
 
-export type PlateSlot = "PA" | "AP" | "LL";
+export type PlateSlot = "PA" | "AP" | "LL" | "OBLIQUA";
+
+const PLATE_SLOTS: PlateSlot[] = ["PA", "AP", "LL", "OBLIQUA"];
 
 export type PlatePixels = {
   width: number;
@@ -97,12 +99,36 @@ export function sourceLabel(): string {
   return "MOD: DX · SALA RX 01";
 }
 
+export type PlateResolve = {
+  plate: PlatePixels;
+  slot: PlateSlot;
+  /** false se la vista richiesta non è stata caricata e si usa un'altra lastra del set. */
+  matched: boolean;
+};
+
+function wantedSlot(projection: Projection, oblique: boolean): PlateSlot {
+  if (oblique) return "OBLIQUA";
+  if (projection === "AP") return "AP";
+  if (projection === "LL") return "LL";
+  return "PA";
+}
+
+/** Lastra della proiezione richiesta. Se manca, la prima disponibile, con `matched: false`. */
+export function resolvePlate(projection: Projection, oblique = false): PlateResolve | null {
+  if (memory.mode !== "plate") return null;
+  const want = wantedSlot(projection, oblique);
+  const exact = memory.pixels[want];
+  if (exact) return { plate: exact, slot: want, matched: true };
+  for (const slot of PLATE_SLOTS) {
+    const plate = memory.pixels[slot];
+    if (plate) return { plate, slot, matched: false };
+  }
+  return null;
+}
+
 /** Lastra della proiezione richiesta, oppure la primaria se quella vista non c'è. */
 export function plateForProjection(projection: Projection): PlatePixels | null {
-  if (memory.mode !== "plate") return null;
-  if (projection === "AP" && memory.pixels.AP) return memory.pixels.AP;
-  if (projection === "LL" && memory.pixels.LL) return memory.pixels.LL;
-  return memory.pixels.PA ?? null;
+  return resolvePlate(projection)?.plate ?? null;
 }
 
 export function plateEngineReady(projection: Projection): boolean {
@@ -198,7 +224,7 @@ async function adoptSet(set: UploadedRadiographSet, persistActive: boolean): Pro
   revokePreviews();
   const pixels: Memory["pixels"] = {};
   const previews: Memory["previews"] = {};
-  for (const slot of ["PA", "AP", "LL"] as const) {
+  for (const slot of PLATE_SLOTS) {
     const plate = set.slots[slot];
     if (!plate) continue;
     pixels[slot] = await decodePlate(plate);

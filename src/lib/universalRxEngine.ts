@@ -7,7 +7,7 @@
 
 import { presetById, presetDrlDGyCm2, type AnatomyPreset } from "@/data/anatomyPresets";
 import { stampUnremovedMetal } from "@/lib/foreignMetal";
-import { getActiveSet, getEngineMode, plateForProjection, sourceLabel, type PlatePixels } from "@/lib/imageStore";
+import { getActiveSet, getEngineMode, resolvePlate, sourceLabel, type PlatePixels, type PlateSlot } from "@/lib/imageStore";
 import { deviationIndex, EI_TARGET, exposureTimeMs } from "@/lib/rxPhysics";
 import { anodeHeelAmplitude, buckyFactor, gridCutoff, oidCm, toRoomGeometry } from "@/lib/rxGeometry";
 import type { Dosimetry, GridMode, LatentImage, Technique } from "@/types/rx";
@@ -15,12 +15,21 @@ import type { Dosimetry, GridMode, LatentImage, Technique } from "@/types/rx";
 const OUT = 512;
 const FIELD_CM = 43;
 
+export type PlateRenderOptions = {
+  /** Comando vocale di apnea o immobilità ancora dentro la finestra utile. */
+  breathCommandGiven?: boolean;
+  /** 0 = fermo. 1 = blur da respiro non comandato. */
+  motionBlurFactor?: number;
+};
+
 export type PlateExposure = {
   technique: Technique;
   latent: LatentImage;
   dosimetry: Dosimetry;
   sourceLabel: string;
   drlDapDGyCm2: number;
+  projectionMismatch: boolean;
+  projectionUsed: PlateSlot;
 };
 
 type Engine = {
@@ -535,11 +544,13 @@ export function renderPlateExposure(
   technique: Technique,
   seed: number,
   unremovedMetalArtifact = false,
+  options?: PlateRenderOptions,
 ): PlateExposure | null {
   if (getEngineMode() !== "plate") return null;
-  const plate = plateForProjection(technique.projection);
-  if (!plate) return null;
-  return renderWith(technique, seed, plate, unremovedMetalArtifact);
+  const oblique = Math.abs(technique.patientRotationDeg) >= 10;
+  const resolved = resolvePlate(technique.projection, oblique);
+  if (!resolved) return null;
+  return renderWith(technique, seed, resolved.plate, unremovedMetalArtifact, options, resolved);
 }
 
 function renderWith(
@@ -547,6 +558,8 @@ function renderWith(
   seed: number,
   plate: PlatePixels,
   unremovedMetalArtifact = false,
+  options?: PlateRenderOptions,
+  resolved?: { matched: boolean; slot: PlateSlot },
 ): PlateExposure | null {
   const preset = activePreset();
   const set = getActiveSet();
@@ -563,8 +576,10 @@ function renderWith(
   const heel = Math.min(0.18, anodeHeelAmplitude(toRoomGeometry(delivered)));
   const state = toRoomGeometry(delivered);
   const scatterK = Math.min(0.55, (0.22 + delivered.kvp / 320) * (preset.thicknessCm / 22));
-  const scatter =
+  const fieldFraction = Math.min(1, (delivered.collW * delivered.collH) / (FIELD_CM * FIELD_CM));
+  const scatterBase =
     delivered.gridMode === "none" ? scatterK : delivered.gridMode === "focused_100" ? scatterK * 0.42 : scatterK * 0.22;
+  const scatter = scatterBase * (0.4 + 0.6 * fieldFraction);
   let signal: Float32Array<ArrayBufferLike> = new Float32Array(transmission.length);
   for (let i = 0; i < transmission.length; i += 1) {
     const y = (i / OUT) | 0;
@@ -591,6 +606,20 @@ function renderWith(
     const motion = Math.min(7, 1.2 + exposureTimeMs(delivered) / 14);
     const vertical = blurSeparable(signal, motion, true);
     for (let i = 0; i < signal.length; i += 1) signal[i] = signal[i] * 0.35 + vertical[i] * 0.65;
+  }
+  const breathHeld = options?.breathCommandGiven === true;
+  const motionFactor = breathHeld ? 0 : Math.max(0.35, options?.motionBlurFactor ?? 1);
+  if (motionFactor > 0) {
+    const radius = 1.4 + motionFactor * 3.2;
+    const moved = blurSeparable(signal, radius, false);
+    for (let y = 0; y < OUT; y += 1) {
+      const caudal = y / OUT;
+      const hypo = caudal > 0.62 ? 0.9 : 1;
+      for (let x = 0; x < OUT; x += 1) {
+        const i = y * OUT + x;
+        signal[i] = (signal[i] * 0.4 + moved[i] * 0.6) * hypo;
+      }
+    }
   }
   const rng = seed >>> 0 || 1;
   for (let i = 0; i < signal.length; i += 1) {
@@ -628,11 +657,14 @@ function renderWith(
     stampMarker(pixels, shutter, delivered.markerSide, delivered.collW, delivered.collH);
   }
   if (unremovedMetalArtifact) stampUnremovedMetal(pixels, shutter, OUT, OUT);
+  const mismatch = resolved ? !resolved.matched : false;
   return {
     technique: delivered,
     latent: { width: OUT, height: OUT, pixels, shutter },
     dosimetry: dosimetryOf(delivered, preset, cut.factor),
-    sourceLabel: sourceLabel(),
+    sourceLabel: mismatch ? `${sourceLabel()} · proiezione sostituita (${resolved?.slot ?? "PA"})` : sourceLabel(),
     drlDapDGyCm2: presetDrlDGyCm2(preset),
+    projectionMismatch: mismatch,
+    projectionUsed: resolved?.slot ?? "PA",
   };
 }

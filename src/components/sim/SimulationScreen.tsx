@@ -81,7 +81,7 @@ export function SimulationScreen({
   onView: (patch: { zoom?: number; panX?: number; panY?: number; overlay?: boolean; tool?: ViewerTool }) => void;
   onResetView: () => void;
   onReject: (index: number, reason: RejectReason) => void;
-  onExpose: () => void;
+  onExpose: (detail?: { breathHeld?: boolean }) => void;
   onDeliver: () => void;
   onPauseChange: (paused: boolean) => void;
   onExit: () => void;

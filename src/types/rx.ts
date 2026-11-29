@@ -226,6 +226,13 @@ export type ExposureShot = {
   drlDapDGyCm2?: number;
   /** Catenina o bottoni ancora sul paziente al momento dell'esposizione. */
   foreignMetal?: boolean;
+  /** La lastra usata non è quella della proiezione impostata in sala. */
+  projectionMismatch?: boolean;
+  projectionUsed?: string;
+  /** Comando vocale di apnea ancora valido al momento dello scatto. */
+  breathHeld?: boolean;
+  motionBlur?: boolean;
+  gridCutoff?: number;
 };
 
 export type GrayWindow = {
@@ -344,6 +351,15 @@ export type PracticeRecord = {
   protection: "collimation" | "contact" | "apron" | null;
   inspectedZones: MetalZone[];
   removedMetals: string[];
+  /** Comando vocale di apnea o immobilità dato prima di almeno uno scatto. */
+  breathCommandGiven?: boolean;
+  projectionMismatch?: boolean;
+  shotCount?: number;
+  rejectReasons?: string[];
+  correctiveAction?: string;
+  pacsTools?: string[];
+  /** JPEG della lastra accettata, lato massimo circa 640 px. */
+  finalSnapshotDataUrl?: string;
 };
 
 export type SimMode = "guided" | "exam";

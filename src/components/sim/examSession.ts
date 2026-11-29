@@ -37,6 +37,7 @@ export type QualityReview = {
   vascular: boolean;
   pathology: "addensamento" | "nei_limiti" | "pneumotorace" | "versamento" | null;
   quiz: "rule15" | "dff" | "grid" | "test" | null;
+  correctiveAction?: string;
 };
 
 export const INITIAL_ACCEPTANCE: Acceptance = {
@@ -166,6 +167,20 @@ export function examGap(acceptance: Acceptance): string | null {
   if (!acceptance.pregnancyStatus) return "Registra lo screening gravidanza";
   if (!acceptance.protection) return "Registra la radioprotezione";
   return null;
+}
+
+const pacsTools = new Set<string>();
+
+export function notePacsTool(id: string): void {
+  pacsTools.add(id);
+}
+
+export function readPacsTools(): string[] {
+  return [...pacsTools];
+}
+
+export function resetPacsTools(): void {
+  pacsTools.clear();
 }
 
 export const MODE_LABEL: Record<SimMode, string> = {

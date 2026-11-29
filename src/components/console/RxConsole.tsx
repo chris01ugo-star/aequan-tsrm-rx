@@ -9,6 +9,8 @@ import {
   INITIAL_ACCEPTANCE,
   INITIAL_QUALITY,
   practiceRecord,
+  readPacsTools,
+  resetPacsTools,
   unremovedFieldMetals,
   modalityRecognized,
   type Acceptance,
@@ -45,7 +47,7 @@ import {
 import { setUnremovedMetals } from "@/lib/foreignMetal";
 import { renderPlateExposure } from "@/lib/universalRxEngine";
 import type { ArtifactClaim, Evaluation, ExamConduct, ExposureShot, GrayWindow, RejectReason, SimMode, Technique } from "@/types/rx";
-import type { ViewerTool } from "@/components/console/ViewerPanel";
+import { snapshotLatent, type ViewerTool } from "@/components/console/ViewerPanel";
 
 type Screen = "dashboard" | "simulation" | "report";
 
@@ -133,6 +135,7 @@ export function RxConsole() {
     setDoorClosed(false);
     setAcceptance(INITIAL_ACCEPTANCE);
     setQuality(INITIAL_QUALITY);
+    resetPacsTools();
   }
 
   function begin(mode: SimMode) {
@@ -143,9 +146,10 @@ export function RxConsole() {
     setScreen("simulation");
   }
 
-  function expose() {
+  function expose(detail?: { breathHeld?: boolean }) {
     if (acquiring || shots.length >= 3 || !doorClosed || aecBlocksExposure(technique)) return;
     const draft = technique;
+    const breathHeld = Boolean(detail?.breathHeld);
     const remaining = unremovedFieldMetals(acceptance, clinical);
     const metal = remaining.length > 0;
     setAcquiring(true);
@@ -153,7 +157,10 @@ export function RxConsole() {
     timer.current = window.setTimeout(() => {
       try {
         setUnremovedMetals(remaining.map((item) => item.id));
-        const plate = renderPlateExposure(draft, Date.now(), metal);
+        const plate = renderPlateExposure(draft, Date.now(), metal, {
+          breathCommandGiven: breathHeld,
+          motionBlurFactor: breathHeld ? 0 : 1,
+        });
         const snapshot = plate?.technique ?? techniqueForExposure(draft);
         const latent = plate?.latent ?? renderLatent(snapshot, Date.now(), metal);
         const dosimetry = plate?.dosimetry ?? computeDosimetry(snapshot);
@@ -167,6 +174,11 @@ export function RxConsole() {
           sourceLabel: plate?.sourceLabel ?? "MOD: DX · SALA RX 01",
           drlDapDGyCm2: plate?.drlDapDGyCm2,
           foreignMetal: metal,
+          projectionMismatch: plate?.projectionMismatch,
+          projectionUsed: plate?.projectionUsed,
+          breathHeld,
+          motionBlur: !breathHeld,
+          gridCutoff: plate?.dosimetry.gridCutoff,
         };
         setShots((current) => [...current, shot]);
         setSelectedIndex(exposureCount);
@@ -196,6 +208,16 @@ export function RxConsole() {
       quality.artifacts !== "adeguato" || quality.density === "inadeguato" || quality.acceptable === false;
     const claims: ArtifactClaim[] = sawProblem ? present : ["none"];
     const di = Math.abs(shot.dosimetry.di);
+    const practice = {
+      ...practiceRecord(acceptance),
+      breathCommandGiven: shots.some((item) => item.breathHeld),
+      projectionMismatch: shots.some((item) => item.projectionMismatch),
+      shotCount: shots.length,
+      rejectReasons: shots.flatMap((item) => (item.rejectReason ? [item.rejectReason] : [])),
+      correctiveAction: quality.correctiveAction,
+      pacsTools: readPacsTools(),
+      finalSnapshotDataUrl: snapshotLatent(shot, gray),
+    };
     const conduct: ExamConduct = {
       mode: simMode,
       modalityOk: modalityRecognized(acceptance),
@@ -213,7 +235,7 @@ export function RxConsole() {
       qualityCoherent:
         (di > 3 ? quality.density !== "adeguato" : di <= 1 ? quality.density !== "inadeguato" : true) &&
         (shot.foreignMetal ? quality.artifacts !== "adeguato" : true),
-      practice: practiceRecord(acceptance),
+      practice,
     };
     const evaluation = evaluateExam(
       shot.technique,
@@ -243,7 +265,7 @@ export function RxConsole() {
       rejects: shots
         .filter((item) => item !== shot && item.rejectReason)
         .map((item) => ({ shot: item.index, reason: item.rejectReason as string })),
-      practice: practiceRecord(acceptance),
+      practice,
     };
     saveSessions([entry, ...sessions]);
     setProgressCase("");
