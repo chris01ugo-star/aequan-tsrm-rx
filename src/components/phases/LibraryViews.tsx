@@ -1,10 +1,18 @@
 "use client";
 
+import { CASES } from "@/data/cases";
+import { PROFILE_LABEL } from "@/lib/osceEvaluation";
 import { formatNum } from "@/lib/number";
 import { saveSessions, setProgressCase, type SavedSession } from "@/lib/sessionStore";
 import { primaryBtn } from "@/components/ui/buttons";
 
-export function ArchiveView({ sessions }: { sessions: SavedSession[] }) {
+export function ArchiveView({
+  sessions,
+  onOpen,
+}: {
+  sessions: SavedSession[];
+  onOpen?: (session: SavedSession) => void;
+}) {
   return (
     <div className="mx-auto max-w-[1180px] px-4 py-6 sm:px-8 sm:py-8">
       <h2 className="font-display text-[30px] font-semibold text-[#141a18]">Archivio sessioni</h2>
@@ -22,7 +30,14 @@ export function ArchiveView({ sessions }: { sessions: SavedSession[] }) {
               key={session.id}
               className="grid gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm sm:grid-cols-[1.4fr_0.6fr_0.6fr_0.9fr_0.8fr] sm:items-center"
             >
-              <span className="font-semibold text-[#141a18]">{session.caseTitle}</span>
+              <span className="font-semibold text-[#141a18]">
+                {session.caseTitle}
+                {onOpen ? (
+                  <button type="button" onClick={() => onOpen(session)} className="mt-1 block text-[13px] font-medium text-[#1d5c4b]">
+                    Apri referto
+                  </button>
+                ) : null}
+              </span>
               <span className="tabular-nums text-[#1d5c4b]">
                 {formatNum(session.score, 1)} / {session.max}
               </span>
@@ -37,29 +52,13 @@ export function ArchiveView({ sessions }: { sessions: SavedSession[] }) {
   );
 }
 
-const BANK = [
-  {
-    id: "RX-01",
-    title: "Caso 01 — Torace PA",
-    detail: "Sospetta polmonite lobare destra. Scenario eseguibile del pilota.",
-    status: "Attivo",
-    ready: true,
-  },
-  {
-    id: "RX-02",
-    title: "Caso 02 — Ginocchio / Trauma",
-    detail: "Incidenze ortogonali e criteri di collimazione articolare.",
-    status: "In preparazione",
-    ready: false,
-  },
-  {
-    id: "RX-03",
-    title: "Caso 03 — Addome diretto",
-    detail: "Addome in bianco, livelli idroaerei e radioprotezione.",
-    status: "In preparazione",
-    ready: false,
-  },
-];
+const BANK = CASES.map((item) => ({
+  id: item.id,
+  title: item.title,
+  detail: `${item.indication} · ${PROFILE_LABEL[item.contextProfile ?? "ambulatoriale_standard"]}`,
+  status: "Attivo",
+  ready: true,
+}));
 
 export function CaseBankView() {
   return (

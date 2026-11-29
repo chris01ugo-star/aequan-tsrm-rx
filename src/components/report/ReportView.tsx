@@ -1,338 +1,356 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
-import { CHEST_PA_REFERENCE } from "@/data/cases";
+import { PillarRadarChart } from "@/components/report/PillarRadarChart";
 import { primaryBtn, secondaryBtn } from "@/components/ui/buttons";
+import { PROFILE_LABEL } from "@/lib/osceEvaluation";
+import { deterministicDebrief, type TutorDebrief, type TutorRequest } from "@/lib/tutorDebrief";
 import { formatNum } from "@/lib/number";
-import { DRL_CHEST_PA } from "@/lib/rxPhysics";
-import type { Evaluation, ExposureShot, Finding, Technique } from "@/types/rx";
+import type { Evaluation, ExposureShot, PillarStatus } from "@/types/rx";
 
 export function ReportView({
   evaluation,
   shot,
+  technique: techniqueProp = null,
+  dosimetry: doseProp = null,
   shotCount,
   cumulativeDap,
   durationSec,
+  caseTitle,
+  sessionCode,
+  savedAt,
   onLibrary,
   onRepeat,
 }: {
   evaluation: Evaluation;
-  shot: ExposureShot;
+  shot: ExposureShot | null;
+  technique?: ExposureShot["technique"] | null;
+  dosimetry?: ExposureShot["dosimetry"] | null;
   shotCount: number;
   cumulativeDap: number;
   durationSec: number;
+  caseTitle: string;
+  sessionCode: string;
+  savedAt: string;
   onLibrary: () => void;
   onRepeat: () => void;
 }) {
-  const [open, setOpen] = useState<string | null>(evaluation.sections[0]?.id ?? null);
-  const idoneo = !evaluation.blocked && evaluation.total >= 18;
-  const ratio = evaluation.total / evaluation.max;
-  const drl = shot.dosimetry.dapDGyCm2 > DRL_CHEST_PA.dapDGyCm2 || cumulativeDap > DRL_CHEST_PA.dapDGyCm2;
-  const wrong =
-    shot.technique.projection !== "PA" || shot.technique.decubitus === "SUPINO";
-  const strengths = evaluation.sections.flatMap((section) =>
-    section.findings.filter((finding) => finding.level === "ok"),
-  ).slice(0, 3);
-  const fixes = evaluation.sections.flatMap((section) =>
-    section.findings.filter((finding) => finding.level === "error"),
-  ).slice(0, 4);
+  const pillars = evaluation.pillars ?? [];
+  const neverEvents = evaluation.neverEvents ?? [];
+  const grade = evaluation.grade30 ?? evaluation.total;
+  const score100 = evaluation.overallScore100 ?? Math.round((evaluation.total / Math.max(1, evaluation.max)) * 100);
+  const band = evaluation.vademecumBand ?? evaluation.band;
+  const passed = evaluation.passed ?? (!evaluation.blocked && evaluation.total >= 18);
+  const profile = evaluation.contextProfile ?? "ambulatoriale_standard";
+  const practice = evaluation.practice;
+  const snapshot = practice?.finalSnapshotDataUrl;
+  const technique = shot?.technique ?? techniqueProp;
+  const dose = shot?.dosimetry ?? doseProp;
   const clock = `${String(Math.floor(durationSec / 60)).padStart(2, "0")}:${String(durationSec % 60).padStart(2, "0")}`;
-  const doseRatio = Math.min(cumulativeDap / DRL_CHEST_PA.dapDGyCm2, 1.4);
+  const di = dose?.di ?? 0;
+  const tutorInput: TutorRequest = {
+    caseTitle,
+    contextProfile: profile,
+    grade30: grade,
+    overallScore100: score100,
+    passed,
+    vademecumBand: band,
+    pillars,
+    neverEvents,
+    citations: evaluation.citations ?? [],
+    telemetry: {
+      projection: technique?.projection ?? "—",
+      kvp: technique?.kvp ?? 0,
+      mas: technique?.mas ?? 0,
+      sid: technique?.dff ?? 0,
+      di,
+      dap: dose?.dapDGyCm2 ?? cumulativeDap,
+      shots: shotCount,
+      breathHeld: practice?.breathCommandGiven ?? null,
+      foreignMetal: shot ? Boolean(shot.foreignMetal) : null,
+    },
+  };
 
   return (
-    <div className="min-h-dvh overflow-y-auto bg-[#eef1ef] text-[#141a18] rx-scroll">
-      <div className="mx-auto flex max-w-5xl items-center justify-between px-4 pt-6 pb-4 sm:px-6">
-        <button
-          type="button"
-          onClick={onLibrary}
-          className="h-10 rounded-full border border-[#e9edeb] bg-white px-4 text-[13px] font-medium hover:bg-[#f3f5f4]"
-        >
-          ← Dashboard
-        </button>
-        <Image
-          src="/aequan-logo-horizontal.png"
-          alt="Aequan"
-          width={140}
-          height={28}
-          className="h-7 w-auto "
-        />
-      </div>
-
-      <article className="mx-auto mb-10 max-w-5xl overflow-hidden rounded-[28px] border border-[#e9edeb] bg-white">
-        <header className="border-b border-[#eef1ef] px-5 py-6 sm:px-8">
-          <p className="text-[13px] text-slate-500">
-            TSRM RX · Item A–G
-          </p>
-          <h1 className="mt-1 font-display text-[32px] leading-tight font-semibold tracking-[-0.02em]">Referto di tirocinio</h1>
-          <dl className="mt-4 grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
-            <Meta k="Caso" v="Caso 01 — Torace PA" />
-            <Meta k="Scala" v="/30" />
-            <Meta k="Soglia" v="18/30" />
-            <Meta k="Esito" v={evaluation.blocked ? "Non Superato" : idoneo ? "Superato" : "Non Superato"} />
-          </dl>
+    <div className="report-sheet min-h-dvh overflow-y-auto bg-[#eef1ef] text-[#141a18] rx-scroll">
+      <article className="mx-auto max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
+        <header className="print-card rounded-[28px] border border-[#e9edeb] bg-white px-5 py-4 sm:px-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <Image src="/aequan-logo-horizontal.png" alt="Aequan" width={132} height={26} className="h-6 w-auto" />
+              <p className="mt-3 text-[12px] font-medium tracking-wide text-[#1d5c4b]">Referto OSCE · Tirocinio TSRM</p>
+              <h1 className="mt-1 font-display text-[28px] leading-tight font-semibold tracking-[-0.02em]">{caseTitle}</h1>
+              <p className="mt-1 text-[13px] text-slate-500">
+                {savedAt || "Sessione corrente"} · {sessionCode || "senza codice"} · {clock} netti
+              </p>
+              <p className="mt-2 inline-flex rounded-full bg-[#e6f1ec] px-3 py-1 text-[12px] font-medium text-[#1d5c4b]">
+                {PROFILE_LABEL[profile]}
+              </p>
+            </div>
+            <div className="no-print flex flex-wrap gap-2">
+              <button type="button" onClick={() => window.print()} className={secondaryBtn}>
+                Esporta PDF / Stampa Referto
+              </button>
+              <button type="button" onClick={onLibrary} className={primaryBtn}>
+                Nuova Simulazione / Torna ai Casi
+              </button>
+            </div>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-[180px_1fr]">
+            <div>
+              <p className="font-display text-[42px] leading-none font-semibold tabular-nums">
+                {formatNum(grade, 1)}
+                <span className="text-[22px] text-slate-400">/30</span>
+              </p>
+              <p className="mt-1 text-[13px] text-slate-500">{score100}/100 · {band}</p>
+            </div>
+            <div className={`flex items-center rounded-2xl px-4 py-3 text-[15px] font-semibold ${passed ? "bg-[#e6f1ec] text-[#1d5c4b]" : "bg-rose-50 text-rose-800"}`}>
+              {passed ? "IDONEO / SUPERATO" : "NON SUPERATO"}
+              {neverEvents.length > 0 ? " (Criticità Maggiore)" : ""}
+            </div>
+          </div>
         </header>
 
-        <section className="border-b border-[#eef1ef] px-5 py-6 sm:px-8">
-          <p className="font-display text-[44px] leading-none font-semibold tabular-nums sm:text-[48px]">
-            {formatNum(evaluation.total, 1)}
-            <span className="text-2xl text-slate-500">/30</span>
-            <span className="ml-3 align-middle text-sm font-medium text-[#1d5c4b]">{evaluation.band}</span>
-          </p>
-          <p className="mt-1 text-xs font-medium text-slate-500">{evaluation.verdict}</p>
-          <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-4">
-            {evaluation.sections.map((section) => (
-              <div key={section.id} className="rounded-2xl bg-[#f5f7f6] px-3.5 py-3">
-                <p className="text-[12px] text-slate-500">{section.title}</p>
-                <p className="mt-1 font-display text-[18px] font-semibold tabular-nums">
-                  {formatNum(section.score, 1)}/{section.max}
+        {neverEvents.length > 0 ? (
+          <section className="print-card mt-3 rounded-[24px] border border-rose-200 bg-rose-50 px-5 py-4 text-rose-950">
+            <h2 className="font-display text-[18px] font-semibold">Never Event · criticità maggiore</h2>
+            <ul className="mt-2 space-y-2 text-[14px] leading-snug">
+              {neverEvents.map((event) => (
+                <li key={`${event.code}-${event.title}`}>
+                  <span className="font-semibold">{event.title}.</span> {event.description}{" "}
+                  <span className="text-rose-800">{event.reference}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <section className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="print-card rounded-[24px] border border-[#e9edeb] bg-white p-4">
+            <h2 className="font-display text-[17px] font-semibold">Sei pilastri</h2>
+            {pillars.length > 0 ? <PillarRadarChart pillars={pillars} /> : <p className="mt-3 text-sm text-slate-500">Radar non archiviato su questa sessione.</p>}
+            <ul className="mt-2 space-y-2">
+              {pillars.map((pillar) => (
+                <li key={pillar.id}>
+                  <div className="flex items-baseline justify-between gap-2 text-[13px]">
+                    <span className="font-medium">{pillar.shortLabel}</span>
+                    <span className="tabular-nums text-slate-500">{pillar.weight}% · {pillar.score}</span>
+                  </div>
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#eef1ef]">
+                    <div className="h-full rounded-full" style={{ width: `${pillar.score}%`, background: tone(pillar.status) }} />
+                  </div>
+                  <p className="mt-0.5 text-[12px] leading-snug text-slate-600">{pillar.keyFindings[0]}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="print-card rounded-[24px] border border-[#e9edeb] bg-white p-4">
+            <h2 className="font-display text-[17px] font-semibold">Immagine acquisita</h2>
+            <div className="mt-3 overflow-hidden rounded-xl bg-[#000000]">
+              {snapshot ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={snapshot} alt="Radiografia prodotta nella sessione" className="mx-auto max-h-[280px] w-full object-contain" />
+              ) : (
+                <p className="px-4 py-16 text-center text-[13px] text-white/70">Nessuna lastra archiviata su questa sessione.</p>
+              )}
+            </div>
+            <dl className="mt-3 grid grid-cols-2 gap-2 text-[13px] sm:grid-cols-3">
+              <Meta k="Proiezione" v={technique?.projection ?? "—"} />
+              <Meta k="kVp" v={technique ? formatNum(technique.kvp, 0) : "—"} />
+              <Meta k="mAs" v={technique ? formatNum(technique.mas, 1) : "—"} />
+              <Meta k="SID" v={technique ? `${formatNum(technique.dff, 0)} cm` : "—"} />
+              <Meta k="EI / EI_T" v={dose ? `${formatNum(dose.ei, 0)} / ${formatNum(dose.eiTarget, 0)}` : "—"} />
+              <Meta k="DI" v={dose ? `${di > 0 ? "+" : ""}${formatNum(di, 1)}` : "—"} tone={dose ? (Math.abs(di) > 3 ? "bad" : Math.abs(di) > 1 ? "warn" : "ok") : undefined} />
+              <Meta k="DAP" v={dose ? `${formatNum(dose.dapDGyCm2, 2)} dGy·cm²` : `${formatNum(cumulativeDap, 2)}`} />
+              <Meta k="Scatti" v={String(shotCount)} />
+              <Meta k="Apnea" v={practice?.breathCommandGiven ? "Comando dato" : practice?.breathCommandGiven === false ? "Non dato" : "—"} />
+              <Meta k="Metalli" v={shot ? (shot.foreignMetal ? "Residui nel fascio" : "Rimossi") : "—"} />
+            </dl>
+          </div>
+        </section>
+
+        <TutorCard input={tutorInput} />
+
+        <section className="print-card mt-3 rounded-[24px] border border-[#e9edeb] bg-white p-4">
+          <h2 className="font-display text-[17px] font-semibold">Riferimenti normativi e linee guida</h2>
+          {(evaluation.citations ?? []).length === 0 ? (
+            <p className="mt-2 text-sm text-slate-500">Nessuna citazione aggiuntiva oltre al voto Item A–G.</p>
+          ) : (
+            <ul className="mt-3 grid gap-2 md:grid-cols-2">
+              {(evaluation.citations ?? []).map((item) => (
+                <li key={item.id} className="rounded-2xl bg-[#f5f7f6] px-3 py-3">
+                  <p className="text-[13px] font-semibold">{item.sourceTitle}</p>
+                  <p className="mt-0.5 text-[12px] text-[#1d5c4b]">{item.reference}</p>
+                  <p className="mt-1 text-[13px] leading-snug text-slate-700">{item.excerpt}</p>
+                  <p className="mt-1 text-[13px] text-[#141a18]">{item.correctiveAction}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <details open className="print-card mt-3 rounded-[24px] border border-[#e9edeb] bg-white">
+          <summary className="cursor-pointer px-4 py-3 font-display text-[17px] font-semibold">Item A–G, colloquio e reject analysis</summary>
+          <div className="px-4 pb-4">
+            <table className="w-full text-left text-[13px]">
+              <thead className="text-[11px] tracking-wide text-slate-500 uppercase">
+                <tr>
+                  <th className="py-1 font-medium">Voce</th>
+                  <th className="py-1 font-medium">Tuo valore</th>
+                  <th className="py-1 font-medium">Target</th>
+                  <th className="py-1 font-medium">Esito</th>
+                </tr>
+              </thead>
+              <tbody>
+                {evaluation.sections.length === 0 ? (
+                  <tr>
+                    <td className="py-2">Voto archiviato</td>
+                    <td className="tabular-nums">{formatNum(evaluation.total, 1)}/{evaluation.max}</td>
+                    <td>18/30</td>
+                    <td>{evaluation.total >= 18 ? "Superato" : "Non superato"}</td>
+                  </tr>
+                ) : (
+                  evaluation.sections.flatMap((section) =>
+                    section.lines.map((line) => {
+                      const ok = line.max <= 0 || line.points / line.max >= 0.7;
+                      return (
+                        <tr key={`${section.id}-${line.label}`} className="border-t border-[#eef1ef]">
+                          <td className="py-1.5 pr-2">{section.id} · {line.label}</td>
+                          <td className="tabular-nums">{formatNum(line.points, 1)}/{formatNum(line.max, 1)}</td>
+                          <td>Punteggio pieno della voce</td>
+                          <td className={ok ? "text-[#1d5c4b]" : "text-rose-700"}>{ok ? "In linea" : "Sotto soglia"}</td>
+                        </tr>
+                      );
+                    }),
+                  )
+                )}
+              </tbody>
+            </table>
+            <div className="mt-3 grid gap-3 md:grid-cols-2">
+              <div>
+                <h3 className="text-[13px] font-semibold">Colloquio paziente</h3>
+                <p className="mt-1 text-[13px] leading-snug text-slate-600">
+                  {practice?.chat
+                    ? `${practice.chat.turns} scambi · tono ${practice.chat.tone ?? "non valutato"} · chiarezza ${practice.chat.clarityScore ?? "—"} · milestone ${Object.values(practice.chat.milestones).filter(Boolean).length}`
+                    : "Telemetria di chat non presente su questa sessione."}
                 </p>
               </div>
-            ))}
-          </div>
-          <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-[#f3f5f4]">
-            <div className="h-full rounded-full bg-[#1d5c4b]" style={{ width: `${ratio * 100}%` }} />
-          </div>
-          {evaluation.blocking.length > 0 ? (
-            <div className="mt-3 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-900">
-              <p className="font-semibold">Criticità bloccanti</p>
-              <ul className="mt-1 space-y-1">
-                {evaluation.blocking.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
+              <div>
+                <h3 className="text-[13px] font-semibold">Reject analysis</h3>
+                <p className="mt-1 text-[13px] leading-snug text-slate-600">
+                  {shotCount > 1
+                    ? practice?.rejectReasons?.length
+                      ? practice.rejectReasons.join(", ")
+                      : "Più scatti senza motivo archiviato."
+                    : "Un solo scatto: nota di scarto non obbligatoria."}
+                  {practice?.correctiveAction ? ` Azione: ${practice.correctiveAction}` : ""}
+                </p>
+              </div>
             </div>
-          ) : null}
-          {drl || wrong ? (
-            <p className="mt-3 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-900 text-[#141a18]">
-              {drl ? "DAP oltre il DRL del torace PA. " : ""}
-              {wrong ? "Proiezione o decubito non coerenti con il PA in ortostatismo." : ""}
+            <p className="mt-3 text-[12px] text-slate-500">
+              Item A–G archiviato: {formatNum(evaluation.total, 1)}/{evaluation.max}. {evaluation.summary}
             </p>
-          ) : null}
-          <p className="mt-3 text-sm leading-relaxed text-[#141a18]">{evaluation.summary}</p>
-        </section>
-
-        <section className="border-b border-[#eef1ef] px-5 py-6 sm:px-8">
-          <h2 className="font-display text-[17px] font-semibold">Delta tecnico</h2>
-          <p className="mt-1 text-xs text-slate-500">Causa geometrica o fisica → evidenza radiografica</p>
-          <ul className="mt-3 space-y-2">
-            {evaluation.geometryEvidence.map((row) => (
-              <li key={row.cause} className="text-sm leading-snug">
-                <span className="text-[#1d5c4b]">{row.cause}</span>
-                <span className="text-slate-500"> → </span>
-                <span>{row.evidence}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section>
-          {evaluation.sections.map((section) => {
-            const percent = Math.round((section.score / section.max) * 100);
-            const pass = percent >= 70;
-            const expanded = open === section.id;
-            return (
-              <div key={section.id} className="border-b border-[#e6eae8]">
-                <button
-                  type="button"
-                  onClick={() => setOpen(expanded ? null : section.id)}
-                  className="flex w-full items-center gap-3 px-4 py-3 text-left sm:px-6"
-                >
-                  <span className="min-w-0 flex-1 font-display text-sm font-semibold">{section.title}</span>
-                  <span className="text-xs tabular-nums text-slate-500">{percent}/100</span>
-                  <span className="text-xs tabular-nums">
-                    {formatNum(section.score, 1)}/{section.max}
-                  </span>
-                  <span className="text-[11px] text-slate-500">soglia ≥70</span>
-                  <span className={pass ? "text-xs text-emerald-600" : "text-xs text-[#EF4444]"}>
-                    {pass ? "Idoneo" : "Non idoneo"}
-                  </span>
-                </button>
-                {expanded ? (
-                  <ul className="space-y-2 px-4 pb-4 sm:px-6">
-                    {section.lines.map((line) => (
-                      <li key={line.label}>
-                        <div className="flex justify-between text-[11px] tabular-nums text-slate-500">
-                          <span className="max-w-[70%] truncate text-[#141a18]">{line.label}</span>
-                          <span>
-                            {formatNum(line.points, 1)}/{formatNum(line.max, 1)}
-                          </span>
-                        </div>
-                        <div className="mt-1 h-1.5 bg-[#f3f5f4]">
-                          <div
-                            className="h-full bg-[#1d5c4b]"
-                            style={{ width: `${Math.min(100, (line.points / line.max) * 100)}%` }}
-                          />
-                        </div>
-                      </li>
-                    ))}
-                    {section.findings.map((finding) => (
-                      <FindingRow key={finding.text} finding={finding} />
-                    ))}
-                  </ul>
-                ) : null}
-              </div>
-            );
-          })}
-        </section>
-
-        <section className="grid gap-4 border-b border-[#eef1ef] px-5 py-6 sm:px-8 md:grid-cols-3">
-          <div>
-            <p className="text-[12px] font-medium text-slate-500">Budget dose DRL</p>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#eef1ef]">
-              <div
-                className="h-full"
-                style={{
-                  width: `${Math.min(100, doseRatio * 100)}%`,
-                  background: doseRatio > 1 ? "#e11d48" : "#1d5c4b",
-                }}
-              />
-            </div>
           </div>
-          <p className="text-sm tabular-nums">Scatti {shotCount}</p>
-          <p className="text-sm tabular-nums">
-            DAP {formatNum(cumulativeDap, 2)} dGy·cm² · {clock}
-          </p>
-        </section>
+        </details>
 
-        <section className="border-b border-[#eef1ef] px-5 py-6 sm:px-8">
-          <h2 className="font-display text-[17px] font-semibold">Confronto con il riferimento</h2>
-          <p className="mt-1 text-xs text-slate-500">Settaggio eseguito rispetto allo standard del torace PA</p>
-          <div className="mt-3 grid grid-cols-[1fr_1fr_1.2fr] text-[11px] text-slate-500">
-            <span>Parametro</span><span>Eseguito</span><span>Riferimento</span>
-          </div>
-          {CHEST_PA_REFERENCE.map((row) => {
-            const done = executedValue(row.parameter, shot.technique, shot.dosimetry.di);
-            return (
-              <div key={row.parameter} className="grid grid-cols-[1fr_1fr_1.2fr] border-t border-[#eef1ef] py-2 text-[13px]">
-                <span className="text-slate-500">{row.parameter}</span>
-                <span className={done.aligned ? "font-medium text-[#1d5c4b]" : "font-medium text-rose-700"}>{done.text}</span>
-                <span>{row.standard}</span>
-              </div>
-            );
-          })}
-        </section>
-
-        <section className="border-b border-[#eef1ef] px-5 py-6 sm:px-8">
-          <h2 className="font-display text-[17px] font-semibold">Coaching e debriefing</h2>
-          <div className="mt-3 grid gap-4 md:grid-cols-2">
-            <div>
-              <h3 className="text-[13px] font-semibold text-[#1d5c4b]">Punti di forza</h3>
-              <ul className="mt-2 space-y-1 text-sm">
-                {(strengths.length ? strengths : [{ text: "Nessun punto di forza tecnico marcato su questo scatto." }]).map((item) => (
-                  <li key={item.text}>{item.text}</li>
-                ))}
-              </ul>
-            </div>
-            <div>
-              <h3 className="text-[13px] font-semibold text-amber-700">Azioni correttive</h3>
-              <ul className="mt-2 space-y-1 text-sm">
-                {(fixes.length ? fixes : [{ text: "Nessuna correzione critica. Confronta comunque il delta tecnico." }]).map((item) => (
-                  <li key={item.text}>{item.text}</li>
-                ))}
-              </ul>
-            </div>
+        <section className="signature-box mt-3 hidden rounded-[24px] border border-[#141a18] px-4 py-4">
+          <p className="text-[12px] tracking-wide text-slate-500 uppercase">Firme per il libretto di tirocinio</p>
+          <div className="mt-6 grid gap-6 sm:grid-cols-3">
+            <Sign label="Studente TSRM" />
+            <Sign label="Tutor clinico di tirocinio" />
+            <Sign label={`Data e codice verifica · ${sessionCode}`} />
           </div>
         </section>
 
-        <footer className="flex flex-wrap gap-2 px-5 py-6 sm:px-8">
-          <button type="button" onClick={onLibrary} className={secondaryBtn}>Torna agli scenari</button>
-          <button type="button" onClick={onRepeat} className={primaryBtn}>Ripeti caso</button>
-        </footer>
+        <div className="no-print mt-3 flex flex-wrap gap-2">
+          <button type="button" onClick={onRepeat} className={secondaryBtn}>
+            Ripeti caso
+          </button>
+        </div>
       </article>
     </div>
   );
 }
 
-function Meta({ k, v }: { k: string; v: string }) {
+function TutorCard({ input }: { input: TutorRequest }) {
+  const [debrief, setDebrief] = useState<TutorDebrief | null>(null);
+  const requestKey = JSON.stringify(input);
+  useEffect(() => {
+    let active = true;
+    const body = JSON.parse(requestKey) as TutorRequest;
+    const fallback = deterministicDebrief(body);
+    fetch("/api/tutor-debrief", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: requestKey,
+    })
+      .then((response) => (response.ok ? response.json() : fallback))
+      .then((payload: TutorDebrief) => {
+        if (active) setDebrief(payload?.summary ? payload : fallback);
+      })
+      .catch(() => {
+        if (active) setDebrief(fallback);
+      });
+    return () => {
+      active = false;
+    };
+  }, [requestKey]);
+
   return (
-    <div>
+    <section className="print-card mt-3 rounded-[24px] border border-[#e9edeb] bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-display text-[17px] font-semibold">Debriefing del tutor</h2>
+        <span className="rounded-full bg-[#f2f4f3] px-2 py-0.5 text-[11px] text-slate-600">
+          {debrief?.source === "ai" ? "Tutor Clinico AI" : "Analisi Clinica Deterministica"}
+        </span>
+      </div>
+      {debrief ? (
+        <div className="mt-2 space-y-2 text-[14px] leading-relaxed">
+          <p>{debrief.summary}</p>
+          <p className="font-medium">Punti di forza</p>
+          <ul className="list-disc pl-5">
+            {debrief.strengths.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+          <p className="font-medium">Al prossimo turno</p>
+          <ul className="list-disc pl-5">
+            {debrief.priorityImprovements.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+          <p className="text-[#1d5c4b]">{debrief.clinicalTakeaway}</p>
+        </div>
+      ) : (
+        <p className="mt-3 h-16 animate-pulse rounded-xl bg-[#f3f5f4]" />
+      )}
+    </section>
+  );
+}
+
+function Meta({ k, v, tone }: { k: string; v: string; tone?: "ok" | "warn" | "bad" }) {
+  const color = tone === "bad" ? "text-rose-700" : tone === "warn" ? "text-amber-700" : tone === "ok" ? "text-[#1d5c4b]" : "text-[#141a18]";
+  return (
+    <div className="rounded-xl bg-[#f5f7f6] px-2.5 py-2">
       <dt className="text-[11px] text-slate-500">{k}</dt>
-      <dd className="font-medium">{v}</dd>
+      <dd className={`font-medium tabular-nums ${color}`}>{v}</dd>
     </div>
   );
 }
 
-function FindingRow({ finding }: { finding: Finding }) {
-  const color = finding.level === "ok" ? "#1d5c4b" : finding.level === "warn" ? "#e8a33d" : "#e11d48";
+function Sign({ label }: { label: string }) {
   return (
-    <li className="flex gap-2 text-xs leading-snug text-[#141a18]">
-      <span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ background: color }} />
-      {finding.text}
-    </li>
+    <div>
+      <div className="h-10 border-b border-[#141a18]" />
+      <p className="mt-1 text-[12px]">{label}</p>
+    </div>
   );
 }
 
-function executedValue(
-  parameter: string,
-  technique: Technique,
-  di: number,
-): { text: string; aligned: boolean } {
-  const breath =
-    technique.respiration === "INSP"
-      ? "Apnea inspiratoria"
-      : technique.respiration === "ESP"
-        ? "Apnea espiratoria"
-        : "Respiro libero";
-  switch (parameter) {
-    case "Proiezione":
-      return { text: technique.projection, aligned: technique.projection === "PA" };
-    case "Decubito":
-      return {
-        text: technique.decubitus === "ORTOSTATISMO" ? "Ortostatismo" : "Supino",
-        aligned: technique.decubitus === "ORTOSTATISMO",
-      };
-    case "Respiro":
-      return { text: breath, aligned: technique.respiration === "INSP" };
-    case "kVp":
-      return { text: formatNum(technique.kvp, 0), aligned: technique.kvp >= 110 && technique.kvp <= 125 };
-    case "DFF":
-      return { text: `${formatNum(technique.dff, 0)} cm`, aligned: technique.dff >= 170 };
-    case "Macchia focale":
-      return {
-        text: technique.focal === "FINE" ? "Fine 0,6 mm" : "Grossa 1,2 mm",
-        aligned: technique.focal === "FINE",
-      };
-    case "Griglia": {
-      const text =
-        technique.gridMode === "focused_180"
-          ? "Focalizzata 180 cm"
-          : technique.gridMode === "focused_100"
-            ? "Focalizzata 100 cm"
-            : "Rimossa";
-      return { text, aligned: technique.gridMode === "focused_180" && technique.dff >= 160 };
-    }
-    case "Rotazione":
-      return {
-        text: `${technique.patientRotationDeg > 0 ? "+" : ""}${formatNum(technique.patientRotationDeg, 0)}°`,
-        aligned: Math.abs(technique.patientRotationDeg) <= 3,
-      };
-    case "Spalle":
-      return {
-        text: technique.shouldersRolledForward ? "Ruotate avanti" : "Neutre",
-        aligned: technique.shouldersRolledForward,
-      };
-    case "Marker":
-      return { text: technique.markerSide === "none" ? "Assente" : technique.markerSide, aligned: technique.markerSide === "DX" };
-    case "DI":
-      return {
-        text: `${di > 0 ? "+" : ""}${formatNum(di, 1)}`,
-        aligned: di >= -1 && di <= 1,
-      };
-    case "AEC": {
-      if (technique.exposureMode !== "aec") {
-        return { text: `Manuale ${formatNum(technique.mas, 1)} mAs`, aligned: di >= -1 && di <= 1 };
-      }
-      const laterals = technique.aecChambers.left && technique.aecChambers.right && !technique.aecChambers.center;
-      return {
-        text: laterals ? "Camere DX+SX" : "Selezione non standard",
-        aligned: laterals && di >= -1 && di <= 1,
-      };
-    }
-    default:
-      return {
-        text: `${formatNum(technique.collW, 0)}×${formatNum(technique.collH, 0)} cm`,
-        aligned: technique.collW >= 32 && technique.collW <= 40 && technique.collH >= 36 && technique.collH <= 42,
-      };
-  }
+function tone(status: PillarStatus): string {
+  if (status === "ottimo") return "#1d5c4b";
+  if (status === "adeguato") return "#c9852a";
+  return "#9b3a2f";
 }

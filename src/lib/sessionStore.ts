@@ -1,6 +1,6 @@
 import { formatClock } from "@/lib/number";
 import { clampTechnique } from "@/lib/rxGeometry";
-import type { PracticeRecord, Technique } from "@/types/rx";
+import type { Evaluation, PracticeRecord, Technique } from "@/types/rx";
 
 export type SavedSession = {
   id: string;
@@ -16,6 +16,9 @@ export type SavedSession = {
   practice?: PracticeRecord;
   /** Tecnica allegata da sessioni precedenti. In lettura viene completata con i default. */
   technique?: Technique;
+  durationSec?: number;
+  /** Valutazione completa. Le sessioni vecchie non ce l'hanno. */
+  evaluation?: Evaluation;
 };
 
 const KEY = "aequan.tsrm.sessions.v1";
@@ -60,6 +63,8 @@ export function readSessions(raw: string): SavedSession[] {
         savedAt: typeof record.savedAt === "string" ? record.savedAt : "",
         rejects: Array.isArray(record.rejects) ? record.rejects : undefined,
         practice: record.practice,
+        durationSec: typeof record.durationSec === "number" ? record.durationSec : undefined,
+        evaluation: record.evaluation && typeof record.evaluation === "object" ? record.evaluation : undefined,
       };
       if (record.technique) session.technique = clampTechnique(record.technique);
       return [session];

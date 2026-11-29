@@ -23,6 +23,7 @@ import { SimulationScreen } from "@/components/sim/SimulationScreen";
 import { TirocinioView } from "@/components/valutazione/TirocinioView";
 import { CASES, DEFAULT_TECHNIQUE, getCase } from "@/data/cases";
 import { evaluateExam, presentArtifacts } from "@/lib/evaluation";
+import { evaluationFromArchive } from "@/lib/osceEvaluation";
 import { hydrateImageStore } from "@/lib/imageStore";
 import { formatClock } from "@/lib/number";
 import { clampTechnique } from "@/lib/rxGeometry";
@@ -53,14 +54,20 @@ type Screen = "dashboard" | "simulation" | "report";
 
 type Report = {
   evaluation: Evaluation;
-  shot: ExposureShot;
+  shot: ExposureShot | null;
   shotCount: number;
   cumulativeDap: number;
   durationSec: number;
+  caseTitle: string;
+  sessionCode: string;
+  savedAt: string;
+  caseId: string;
+  technique: Technique | null;
 };
 
 export function RxConsole() {
-  const clinical = getCase(CASES[0].id);
+  const [caseId, setCaseId] = useState(CASES[0].id);
+  const clinical = getCase(caseId);
   const [screen, setScreen] = useState<Screen>("dashboard");
   const [dash, setDash] = useState<DashView>("dashboard");
   const [guideOpen, setGuideOpen] = useState(false);
@@ -138,11 +145,12 @@ export function RxConsole() {
     resetPacsTools();
   }
 
-  function begin(mode: SimMode) {
+  function begin(mode: SimMode, id = caseId) {
+    setCaseId(id);
     resetExam();
     setSimMode(mode);
     setStation(1);
-    setProgressCase(clinical.id);
+    setProgressCase(id);
     setScreen("simulation");
   }
 
@@ -229,7 +237,7 @@ export function RxConsole() {
       instructionGiven: acceptance.instruction === "posture",
       routineContactShield: acceptance.protection === "contact",
       acceptable: quality.acceptable,
-      pathologyOk: quality.pathology === "addensamento",
+      pathologyOk: quality.pathology === (clinical.expectedPathology ?? "addensamento"),
       anatomyChecks: [quality.bone, quality.visceral, quality.landmarks, quality.vascular].filter(Boolean).length,
       quizOk: quality.quiz === "rule15",
       qualityCoherent:
@@ -245,23 +253,43 @@ export function RxConsole() {
       rejected,
       shot.source === "plate" ? shot.dosimetry : undefined,
       conduct,
+      {
+        durationSec: elapsed,
+        doorClosed,
+        profile: clinical.contextProfile ?? "ambulatoriale_standard",
+        pregnancyScreeningRequired: clinical.pregnancyScreeningRequired === true,
+      },
     );
+    const savedAt = formatClock(new Date());
+    const sessionCode = crypto.randomUUID();
     const next: Report = {
       evaluation,
       shot,
       shotCount: shots.length,
       cumulativeDap,
       durationSec: elapsed,
+      caseTitle: `${clinical.id} — ${clinical.title}`,
+      sessionCode,
+      savedAt,
+      caseId: clinical.id,
+      technique: shot.technique,
+    };
+    const stored: Evaluation = {
+      ...evaluation,
+      practice: evaluation.practice ? { ...evaluation.practice, finalSnapshotDataUrl: undefined } : undefined,
     };
     const entry: SavedSession = {
-      id: crypto.randomUUID(),
+      id: sessionCode,
       caseId: clinical.id,
-      caseTitle: "Caso 01 — RX Torace PA",
+      caseTitle: `${clinical.id} — ${clinical.title}`,
       score: evaluation.total,
       max: evaluation.max,
       shots: shots.length,
       cumulativeDap,
-      savedAt: formatClock(new Date()),
+      savedAt,
+      durationSec: elapsed,
+      evaluation: stored,
+      technique: shot.technique,
       rejects: shots
         .filter((item) => item !== shot && item.rejectReason)
         .map((item) => ({ shot: item.index, reason: item.rejectReason as string })),
@@ -365,20 +393,20 @@ export function RxConsole() {
         <ReportView
           evaluation={report.evaluation}
           shot={report.shot}
+          technique={report.technique}
+          dosimetry={report.shot?.dosimetry ?? null}
           shotCount={report.shotCount}
           cumulativeDap={report.cumulativeDap}
           durationSec={report.durationSec}
+          caseTitle={report.caseTitle}
+          sessionCode={report.sessionCode}
+          savedAt={report.savedAt}
           onLibrary={() => {
             resetExam();
             setDash("library");
             setScreen("dashboard");
           }}
-          onRepeat={() => {
-            resetExam();
-            setSimMode("guided");
-            setProgressCase(clinical.id);
-            setScreen("simulation");
-          }}
+          onRepeat={() => begin("guided", report.caseId)}
         />
         {overlays}
       </>
@@ -400,11 +428,32 @@ export function RxConsole() {
         <CaseLibrary
           clinical={clinical}
           completed={completed}
+          completedIds={sessions.map((item) => item.caseId)}
           inProgress={progress === clinical.id}
           onStart={begin}
         />
       ) : null}
-      {dash === "archive" ? <ArchiveView sessions={sessions} /> : null}
+      {dash === "archive" ? (
+        <ArchiveView
+          sessions={sessions}
+          onOpen={(session) => {
+            const evaluation = evaluationFromArchive(session);
+            setReport({
+              evaluation,
+              shot: null,
+              shotCount: session.shots,
+              cumulativeDap: session.cumulativeDap,
+              durationSec: session.durationSec ?? 0,
+              caseTitle: session.caseTitle,
+              sessionCode: session.id || "archivio",
+              savedAt: session.savedAt,
+              caseId: session.caseId || CASES[0].id,
+              technique: session.technique ?? null,
+            });
+            setScreen("report");
+          }}
+        />
+      ) : null}
       {dash === "report" ? <ReportHub sessions={sessions} onOpenPractical={() => begin("guided")} /> : null}
       {dash === "bank" ? <CaseBankView /> : null}
       {dash === "settings" ? <SettingsView /> : null}

@@ -2,6 +2,7 @@ import { formatNum } from "@/lib/number";
 import { defectsOf, rejectLabel } from "@/lib/rejectAnalysis";
 import { computeRoomMetrics, toRoomGeometry } from "@/lib/rxGeometry";
 import { analyzeTechnique, DRL_CHEST_PA, EI_TARGET } from "@/lib/rxPhysics";
+import { composeOsce, type ExamContext } from "@/lib/osceEvaluation";
 import type {
   Analysis,
   ArtifactClaim,
@@ -313,6 +314,7 @@ export function evaluateExam(
   rejected: RejectedExposure[] = [],
   measured?: Dosimetry,
   conduct: ExamConduct = OPEN_CONDUCT,
+  examContext: ExamContext = {},
 ): Evaluation {
   const analysis = analyzeTechnique(technique);
   if (measured) analysis.dosimetry = measured;
@@ -781,6 +783,7 @@ export function evaluateExam(
             .join(" · ")}.`;
   const summary = sessionNotes.length ? `${base} ${sessionNotes.join(" ")}` : base;
 
+  const osce = composeOsce(technique, analysis, dosimetry, shotCount, cumulativeDap, conduct, examContext);
   return {
     sections: official.sections,
     total: official.total,
@@ -792,6 +795,7 @@ export function evaluateExam(
     summary,
     geometryEvidence: buildGeometryEvidence(technique, analysis, rejected),
     practice: conduct.practice,
+    ...osce,
   };
 }
 

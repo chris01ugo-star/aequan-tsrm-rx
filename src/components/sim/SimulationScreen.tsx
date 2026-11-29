@@ -137,7 +137,7 @@ export function SimulationScreen({
       <header className="flex shrink-0 flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <p className="text-[13px] text-slate-500">
-            Caso 01 <span className="mx-1 text-slate-300">/</span> {clinical.title}
+            {clinical.id} <span className="mx-1 text-slate-300">/</span> {clinical.title}
             <span className="mx-1 text-slate-300">/</span> Stazione {station} di {STEPS.length}
           </p>
           <h1 className="mt-1 font-display text-[28px] leading-none font-semibold tracking-[-0.02em] sm:text-[36px]">{STEPS[station - 1]}</h1>

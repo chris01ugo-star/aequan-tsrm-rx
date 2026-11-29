@@ -270,11 +270,54 @@ export type ClinicalCase = {
   history: string;
   question: string;
   personalMetals?: CaseMetal[];
+  /** Profilo con cui si pesano i sei pilastri. Default: ambulatoriale standard. */
+  contextProfile?: ContextProfileId;
+  /** Se vero, omettere lo screening gravidanza è un Never Event. */
+  pregnancyScreeningRequired?: boolean;
+  /** Quadro che Item F considera corretto. Default: addensamento. */
+  expectedPathology?: "addensamento" | "nei_limiti" | "pneumotorace" | "versamento";
   /**
    * Gancio per sostituire il torace procedurale con un raster reale.
    * `procedural` disegna l'anatomia; `raster` è il punto di innesto PNG/DICOM.
    */
   image: { kind: "procedural"; region: "CHEST" };
+};
+
+export type ContextProfileId =
+  | "ambulatoriale_standard"
+  | "urgenza_trauma"
+  | "alta_sensibilita"
+  | "paziente_fragile";
+
+export type PillarId = "legal" | "quality" | "dose" | "critical" | "communication" | "time";
+
+export type PillarStatus = "ottimo" | "adeguato" | "critico";
+
+export type PillarScore = {
+  id: PillarId;
+  label: string;
+  shortLabel: string;
+  score: number;
+  weight: number;
+  status: PillarStatus;
+  keyFindings: string[];
+};
+
+export type NeverEvent = {
+  code: string;
+  title: string;
+  description: string;
+  reference: string;
+};
+
+export type KnowledgeCitation = {
+  id: string;
+  code: string;
+  pillar: PillarId;
+  sourceTitle: string;
+  reference: string;
+  excerpt: string;
+  correctiveAction: string;
 };
 
 export type ArtifactClaim =
@@ -332,6 +375,16 @@ export type Evaluation = {
   geometryEvidence: GeometryEvidence[];
   /** Dati di accettazione per lo Sprint 4. Non entra nel punteggio Item A–G. */
   practice?: PracticeRecord;
+  /** Livello superiore a sei pilastri. Assente sulle valutazioni già salvate. */
+  pillars?: PillarScore[];
+  overallScore100?: number;
+  grade30?: number;
+  vademecumBand?: string;
+  passed?: boolean;
+  contextProfile?: ContextProfileId;
+  neverEvents?: NeverEvent[];
+  triggeredCodes?: string[];
+  citations?: KnowledgeCitation[];
 };
 
 export type ChatPracticeSummary = {
