@@ -234,6 +234,17 @@ export type GrayWindow = {
   invert: boolean;
 };
 
+export type MetalZone = "neck" | "chest" | "clothing" | "pockets" | "wrists";
+
+/** Oggetto personale radiopaco descritto dal caso, non dallo studente. */
+export type CaseMetal = {
+  id: string;
+  label: string;
+  zone: MetalZone;
+  /** Resta nel fascio del torace se non viene rimosso. */
+  inField: boolean;
+};
+
 export type ClinicalCase = {
   id: string;
   selectLabel: string;
@@ -251,6 +262,7 @@ export type ClinicalCase = {
   sessionId: string;
   history: string;
   question: string;
+  personalMetals?: CaseMetal[];
   /**
    * Gancio per sostituire il torace procedurale con un raster reale.
    * `procedural` disegna l'anatomia; `raster` è il punto di innesto PNG/DICOM.
@@ -311,6 +323,27 @@ export type Evaluation = {
   blocking: string[];
   summary: string;
   geometryEvidence: GeometryEvidence[];
+  /** Dati di accettazione per lo Sprint 4. Non entra nel punteggio Item A–G. */
+  practice?: PracticeRecord;
+};
+
+export type ChatPracticeSummary = {
+  turns: number;
+  milestones: Record<string, boolean>;
+  tone: "empatico" | "neutro" | "frettoloso" | null;
+  clarityScore: number | null;
+  notes: string[];
+};
+
+export type PracticeRecord = {
+  chat?: ChatPracticeSummary;
+  risMatch: "confirmed" | "mismatch" | null;
+  sideChecked: "bilaterale" | "dx" | "sx" | null;
+  consentObtained: boolean;
+  pregnancyStatus: "na" | "excluded" | "possible" | "unknown" | null;
+  protection: "collimation" | "contact" | "apron" | null;
+  inspectedZones: MetalZone[];
+  removedMetals: string[];
 };
 
 export type SimMode = "guided" | "exam";
@@ -332,4 +365,6 @@ export type ExamConduct = {
   anatomyChecks: number;
   quizOk: boolean;
   qualityCoherent: boolean;
+  /** Registro di accettazione. La rubrica A–G non lo legge. */
+  practice?: PracticeRecord;
 };

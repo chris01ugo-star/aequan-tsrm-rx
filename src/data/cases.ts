@@ -68,6 +68,11 @@ export const CASES: ClinicalCase[] = [
       "Fumatore. Da cinque giorni febbre, tosse produttiva con espettorato giallastro e dolore toracico basale destro. Dispnea da sforzo lieve. Non trauma recente.",
     question:
       "Sospetta polmonite lobare destra. Confermare o escludere un addensamento parenchimale, descriverne sede ed estensione e segnalare eventuali complicanze grossolane visibili su un radiogramma.",
+    personalMetals: [
+      { id: "necklace", label: "Catenina", zone: "neck", inField: true },
+      { id: "buttons", label: "Bottoni metallici", zone: "clothing", inField: true },
+      { id: "watch", label: "Orologio da polso", zone: "wrists", inField: true },
+    ],
     image: { kind: "procedural", region: "CHEST" },
   },
 ];

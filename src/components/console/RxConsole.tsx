@@ -8,7 +8,8 @@ import { DashboardShell, type DashView } from "@/components/shell/DashboardShell
 import {
   INITIAL_ACCEPTANCE,
   INITIAL_QUALITY,
-  metalStillOn,
+  practiceRecord,
+  unremovedFieldMetals,
   modalityRecognized,
   type Acceptance,
   type QualityReview,
@@ -41,6 +42,7 @@ import {
   subscribeSessions,
   type SavedSession,
 } from "@/lib/sessionStore";
+import { setUnremovedMetals } from "@/lib/foreignMetal";
 import { renderPlateExposure } from "@/lib/universalRxEngine";
 import type { ArtifactClaim, Evaluation, ExamConduct, ExposureShot, GrayWindow, RejectReason, SimMode, Technique } from "@/types/rx";
 import type { ViewerTool } from "@/components/console/ViewerPanel";
@@ -81,6 +83,7 @@ export function RxConsole() {
   const [tool, setTool] = useState<ViewerTool>("wl");
   const [report, setReport] = useState<Report | null>(null);
   const timer = useRef<number | null>(null);
+  const pausedRef = useRef(false);
   const sessionRaw = useSyncExternalStore(subscribeSessions, getSessionSnapshot, () => "[]");
   const progress = useSyncExternalStore(subscribeProgress, getProgressSnapshot, () => "");
   const sessions = useMemo(() => readSessions(sessionRaw), [sessionRaw]);
@@ -92,8 +95,14 @@ export function RxConsole() {
   }, []);
 
   useEffect(() => {
-    if (screen !== "simulation") return;
-    const id = window.setInterval(() => setElapsed((value) => value + 1), 1000);
+    if (screen !== "simulation") {
+      pausedRef.current = false;
+      return;
+    }
+    const id = window.setInterval(() => {
+      if (pausedRef.current) return;
+      setElapsed((value) => value + 1);
+    }, 1000);
     return () => window.clearInterval(id);
   }, [screen]);
 
@@ -137,11 +146,13 @@ export function RxConsole() {
   function expose() {
     if (acquiring || shots.length >= 3 || !doorClosed || aecBlocksExposure(technique)) return;
     const draft = technique;
-    const metal = metalStillOn(acceptance);
+    const remaining = unremovedFieldMetals(acceptance, clinical);
+    const metal = remaining.length > 0;
     setAcquiring(true);
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
       try {
+        setUnremovedMetals(remaining.map((item) => item.id));
         const plate = renderPlateExposure(draft, Date.now(), metal);
         const snapshot = plate?.technique ?? techniqueForExposure(draft);
         const latent = plate?.latent ?? renderLatent(snapshot, Date.now(), metal);
@@ -202,6 +213,7 @@ export function RxConsole() {
       qualityCoherent:
         (di > 3 ? quality.density !== "adeguato" : di <= 1 ? quality.density !== "inadeguato" : true) &&
         (shot.foreignMetal ? quality.artifacts !== "adeguato" : true),
+      practice: practiceRecord(acceptance),
     };
     const evaluation = evaluateExam(
       shot.technique,
@@ -231,6 +243,7 @@ export function RxConsole() {
       rejects: shots
         .filter((item) => item !== shot && item.rejectReason)
         .map((item) => ({ shot: item.index, reason: item.rejectReason as string })),
+      practice: practiceRecord(acceptance),
     };
     saveSessions([entry, ...sessions]);
     setProgressCase("");
@@ -309,6 +322,9 @@ export function RxConsole() {
           }
           onExpose={expose}
           onDeliver={deliver}
+          onPauseChange={(paused) => {
+            pausedRef.current = paused;
+          }}
           onExit={() => {
             resetExam();
             setDash("library");

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Box, Columns2, DoorOpen, LocateFixed, Minus, Plus, Radiation, RotateCcw, RotateCw, Ruler, ScanLine, User } from "lucide-react";
+import { Box, Columns2, DoorOpen, LocateFixed, Maximize2, Minimize2, Minus, Plus, Radiation, RotateCcw, RotateCw, Ruler, ScanLine, User } from "lucide-react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { formatNum } from "@/lib/number";
@@ -193,10 +193,14 @@ export function Room3DViewport({
   technique,
   roomMode,
   variant = "full",
+  fullscreen = false,
+  onToggleFullscreen,
 }: {
   technique: Technique;
   roomMode?: RoomMode;
   variant?: "full" | "feed";
+  fullscreen?: boolean;
+  onToggleFullscreen?: () => void;
 }) {
   const feed = variant === "feed";
   const hostRef = useRef<HTMLDivElement>(null);
@@ -237,13 +241,19 @@ export function Room3DViewport({
     const host = hostRef.current;
     if (!host) return;
 
-    const observer = new ResizeObserver(() => {
+    const measure = () => {
       const w = Math.round(host.clientWidth);
       const h = Math.round(host.clientHeight);
       if (w < 2 || h < 2) return;
       setSize((prev) => (prev && prev.w === w && prev.h === h ? prev : { w, h }));
-    });
+    };
+    const observer = new ResizeObserver(() => measure());
     observer.observe(host);
+    const onFullscreen = () => {
+      measure();
+      requestAnimationFrame(measure);
+    };
+    document.addEventListener("fullscreenchange", onFullscreen);
 
     let renderer: THREE.WebGLRenderer;
     let room: ReturnType<typeof createRoomScene>;
@@ -251,6 +261,7 @@ export function Room3DViewport({
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
       room = createRoomScene(renderer);
     } catch {
+      document.removeEventListener("fullscreenchange", onFullscreen);
       observer.disconnect();
       queueMicrotask(() => setFailed(true));
       return;
@@ -450,6 +461,7 @@ export function Room3DViewport({
 
     return () => {
       renderer.setAnimationLoop(null);
+      document.removeEventListener("fullscreenchange", onFullscreen);
       observer.disconnect();
       renderer.domElement.removeEventListener("pointerdown", gate, true);
       renderer.domElement.removeEventListener("wheel", gate, true);
@@ -471,7 +483,7 @@ export function Room3DViewport({
 
   const view = frames?.view ?? (requestedView ?? "split");
   return (
-    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#e9eeeb]">
+    <div className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-[#e9eeeb]">
       {!feed ? (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-2.5 pt-2.5">
           <div className="flex rounded-full bg-white p-1 shadow-[0_1px_2px_rgba(20,26,24,0.05)]">
@@ -485,17 +497,32 @@ export function Room3DViewport({
               Planning
             </ViewButton>
           </div>
-          {roomMode ? (
-            <span className="hidden items-center gap-2 rounded-full bg-white px-3 py-1.5 text-[12px] font-medium text-[#141a18] shadow-[0_1px_2px_rgba(20,26,24,0.05)] sm:inline-flex">
-              <span className={`h-2 w-2 rounded-full ${roomMode === "training" ? "bg-[#1d5c4b]" : "bg-[#e8a33d]"}`} />
-              {roomMode === "training" ? "Fantoccio didattico · anatomia visibile" : "Paziente in sala · reperi di superficie"}
-            </span>
-          ) : (
-            <div className="flex rounded-full bg-white p-1">
-              <ViewButton active={mode === "training"} onClick={() => setLocalMode("training")}>Training</ViewButton>
-              <ViewButton active={mode === "exam"} onClick={() => setLocalMode("exam")}>Esame</ViewButton>
-            </div>
-          )}
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            {roomMode ? (
+              <span className="hidden items-center gap-2 rounded-full bg-white px-3 py-1.5 text-[12px] font-medium text-[#141a18] shadow-[0_1px_2px_rgba(20,26,24,0.05)] sm:inline-flex">
+                <span className={`h-2 w-2 rounded-full ${roomMode === "training" ? "bg-[#1d5c4b]" : "bg-[#e8a33d]"}`} />
+                {roomMode === "training" ? "Fantoccio didattico · anatomia visibile" : "Paziente in sala · reperi di superficie"}
+              </span>
+            ) : (
+              <div className="flex rounded-full bg-white p-1">
+                <ViewButton active={mode === "training"} onClick={() => setLocalMode("training")}>Training</ViewButton>
+                <ViewButton active={mode === "exam"} onClick={() => setLocalMode("exam")}>Esame</ViewButton>
+              </div>
+            )}
+            {onToggleFullscreen ? (
+              <button
+                type="button"
+                onClick={onToggleFullscreen}
+                aria-pressed={fullscreen}
+                aria-label={fullscreen ? "Esci da schermo intero" : "Schermo intero"}
+                title={fullscreen ? "Esci da schermo intero (Esc)" : "Schermo intero"}
+                className="flex h-8 items-center gap-1.5 rounded-full bg-white px-3 text-[12px] font-medium text-[#141a18] shadow-[0_1px_2px_rgba(20,26,24,0.05)]"
+              >
+                {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+                Schermo intero
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : null}
       <div

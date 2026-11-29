@@ -783,6 +783,7 @@ export function evaluateExam(
     blocking: official.blocking,
     summary,
     geometryEvidence: buildGeometryEvidence(technique, analysis, rejected),
+    practice: conduct.practice,
   };
 }
 
@@ -927,7 +928,9 @@ function officialItems(
         : { level: "error", text: "Quesito di radioprotezione non corretto (D.Lgs. 101/2020, ottimizzazione)." },
       conduct.routineContactShield
         ? { level: "warn", text: "Schermatura a contatto sul campo, non indicata di routine sul torace secondo il consenso SIRM/AIFM/EFOMP." }
-        : { level: "ok", text: "Collimazione mirata, senza schermatura a contatto di routine." },
+        : conduct.practice?.protection === "apron"
+          ? { level: "ok", text: "Camice piombato sul distretto extra-campo, senza schermatura dentro il fascio." }
+          : { level: "ok", text: "Collimazione mirata, senza schermatura a contatto di routine." },
       { level: "ok", text: "Erogazione solo a porta piombata chiusa. Immagine archiviata verso il PACS." },
     ],
     lines: [

@@ -1,4 +1,5 @@
 import { formatClock } from "@/lib/number";
+import type { PracticeRecord } from "@/types/rx";
 
 export type SavedSession = {
   id: string;
@@ -10,6 +11,8 @@ export type SavedSession = {
   cumulativeDap: number;
   savedAt: string;
   rejects?: { shot: number; reason: string }[];
+  /** Accettazione e chat. Assente sulle sessioni già salvate. */
+  practice?: PracticeRecord;
 };
 
 const KEY = "aequan.tsrm.sessions.v1";
