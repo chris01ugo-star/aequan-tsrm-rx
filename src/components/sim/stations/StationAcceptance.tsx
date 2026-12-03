@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowRight, FileText, MessageCircle, Mic, Send, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowRight, Crosshair, FileText, MessageCircle, Mic, Send, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { AcceptanceRoom3D } from "@/components/sim/AcceptanceRoom3D";
 import { primaryBtn } from "@/components/ui/buttons";
 import { ActionBar, Pick } from "@/components/sim/stations/controls";
@@ -89,11 +89,13 @@ export function StationAcceptance({
     acceptance.instruction !== null,
   ];
   const done = checks.filter(Boolean).length;
+  const stageRef = useRef<HTMLDivElement>(null);
   const [risOpen, setRisOpen] = useState(false);
   const [risSeen, setRisSeen] = useState(false);
-  const [chatOpen, setChatOpen] = useState(mode === "guided");
+  const [chatOpen, setChatOpen] = useState(false);
   const [unread, setUnread] = useState(0);
-  const [dock, setDock] = useState<DockTab | null>("exam");
+  const [dock, setDock] = useState<DockTab | null>(null);
+  const [focusTick, setFocusTick] = useState(0);
   const [coach, setCoach] = useState<Coach>(mode === "exam" ? "advanced" : "base");
   const [speaking, setSpeaking] = useState(false);
   const level: Coach = mode === "exam" ? "advanced" : coach;
@@ -116,24 +118,50 @@ export function StationAcceptance({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
-      <div className="relative min-h-0 flex-1 overflow-hidden rounded-[24px] border border-[#e1e7e4] bg-[#e7eeea]">
+      <div ref={stageRef} className="relative min-h-0 flex-1 overflow-hidden rounded-[24px] border border-[#e1e7e4] bg-[#e9eeeb]">
         <AcceptanceRoom3D
           clinical={clinical}
+          mode={mode}
           speaking={speaking}
           protection={acceptance.protection}
           removedIds={removed}
           metals={metals}
+          focusTick={focusTick}
         />
 
-        <button
-          type="button"
-          onClick={openRis}
-          className="absolute top-3 left-3 z-20 flex h-10 items-center gap-2 rounded-full border border-[#e3e8e5] bg-white/95 px-3 text-[13px] font-medium shadow-sm"
-        >
-          <FileText size={15} />
-          Richiesta RIS
-          {risSeen ? null : <span className="h-2 w-2 rounded-full bg-[#c9852a]" aria-label="Non ancora consultata" />}
-        </button>
+        <div className="pointer-events-none absolute inset-x-3 top-3 z-30 flex items-start justify-between gap-3">
+          <div className="pointer-events-auto flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={openRis}
+              className="flex h-10 items-center gap-2 rounded-full border border-[#e3e8e5] bg-white/95 px-3 text-[13px] font-medium shadow-sm"
+            >
+              <FileText size={15} />
+              Richiesta RIS
+              {risSeen ? null : <span className="h-2 w-2 rounded-full bg-[#c9852a]" aria-label="Non ancora consultata" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setFocusTick((tick) => tick + 1)}
+              className="flex h-10 items-center gap-2 rounded-full border border-[#e3e8e5] bg-white/95 px-3 text-[13px] font-medium shadow-sm"
+            >
+              <Crosshair size={15} />
+              Centra vista
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setChatOpen((open) => !open);
+              setUnread(0);
+            }}
+            className="pointer-events-auto flex h-10 items-center gap-2 rounded-full border border-[#e3e8e5] bg-white/95 px-3 text-[13px] font-medium shadow-sm"
+          >
+            <MessageCircle size={15} />
+            Chat paziente
+            {unread > 0 ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#1d5c4b] px-1 text-[11px] text-white">{unread}</span> : null}
+          </button>
+        </div>
 
         {risOpen ? (
           <section className="absolute top-14 left-3 z-30 flex max-h-[min(68%,420px)] w-[min(420px,calc(100%-1.5rem))] flex-col overflow-hidden rounded-[20px] border border-[#e3e8e5] bg-white shadow-[0_16px_40px_rgba(20,26,24,0.12)]">
@@ -172,27 +200,16 @@ export function StationAcceptance({
           </section>
         ) : null}
 
-        <button
-          type="button"
-          onClick={() => {
-            setChatOpen((open) => !open);
-            setUnread(0);
-          }}
-          className="absolute top-3 right-3 z-20 flex h-10 items-center gap-2 rounded-full border border-[#e3e8e5] bg-white/95 px-3 text-[13px] font-medium shadow-sm"
-        >
-          <MessageCircle size={15} />
-          Parla col paziente
-          {unread > 0 ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#1d5c4b] px-1 text-[11px] text-white">{unread}</span> : null}
-        </button>
-
         <PatientChat
           open={chatOpen}
+          stageRef={stageRef}
           level={level}
           fertile={fertile}
           clinical={clinical}
           mode={mode}
           acceptance={acceptance}
           onChange={onChange}
+          onClose={() => setChatOpen(false)}
           onCoach={setCoach}
           onSpeaking={setSpeaking}
           onPatientReply={() => {
@@ -268,6 +285,17 @@ function ActionDock({
   metals: ReturnType<typeof caseMetals>;
   onChange: (patch: Partial<Acceptance>) => void;
 }) {
+  const examDone = Boolean(
+    acceptance.modality && acceptance.district && acceptance.risMatch && acceptance.sideChecked && acceptance.consentObtained && acceptance.pregnancyStatus,
+  );
+  const shieldDone = acceptance.protection !== null;
+  const prepDone = acceptance.instruction !== null && !metalStillOn(acceptance, clinical);
+  const doneOf: Record<DockTab, boolean> = { exam: examDone, shield: shieldDone, prep: prepDone };
+  const titleOf: Record<DockTab, string> = {
+    exam: "Metodica e distretto",
+    shield: "Protezioni anti-RX",
+    prep: "Istruzioni pre-posizionamento",
+  };
   const [shield, setShield] = useState<Acceptance["protection"]>(acceptance.protection);
   const tabs: [DockTab, string][] = [
     ["exam", "Metodica"],
@@ -275,23 +303,22 @@ function ActionDock({
     ["prep", "Istruzioni"],
   ];
   const choose = (next: DockTab) => onTab(tab === next ? null : next);
+  const dot = (done: boolean) => (done ? (mode === "exam" ? "bg-[#8aa39a]" : "bg-[#1d5c4b]") : "bg-[#d7dedb]");
   return (
-    <div className="absolute bottom-3 left-3 z-20 w-[min(460px,calc(100%-5.5rem))]">
-      <div className="mb-1 flex gap-1">
-        {tabs.map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={tab === id}
-            onClick={() => choose(id)}
-            className={`h-8 rounded-full px-3 text-[12px] font-medium ${tab === id ? "bg-[#141a18] text-white" : "bg-white/95 text-[#3b4743] shadow-sm"}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+    <div className="pointer-events-none absolute bottom-3 left-3 z-20 flex w-[min(440px,calc(100%-1.5rem))] flex-col items-start">
       {tab ? (
-        <div className="max-h-[210px] overflow-y-auto rounded-[18px] border border-[#e3e8e5] bg-white/96 p-3 shadow-lg rx-scroll">
+        <div className="pointer-events-auto mb-2 max-h-[240px] w-full overflow-y-auto rounded-[18px] border border-[#e3e8e5] bg-white/96 p-3 shadow-lg rx-scroll">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="text-[13px] font-semibold">{titleOf[tab]}</p>
+            <button
+              type="button"
+              onClick={() => onTab(null)}
+              className="flex h-8 items-center gap-1 rounded-full px-2 text-[12px] font-medium text-slate-500 hover:bg-[#f2f4f3]"
+            >
+              <X size={14} />
+              Riduci
+            </button>
+          </div>
           {tab === "exam" ? (
             <div className="space-y-2">
               <div className="flex flex-wrap gap-1.5">
@@ -416,29 +443,66 @@ function ActionDock({
           ) : null}
         </div>
       ) : null}
+      <div className="pointer-events-auto inline-flex items-center gap-0.5 rounded-full border border-[#e3e8e5] bg-white/95 p-1 shadow-sm">
+        {tabs.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={tab === id}
+            onClick={() => choose(id)}
+            className={`flex h-8 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium ${tab === id ? "bg-[#141a18] text-white" : "text-[#3b4743]"}`}
+          >
+            <span className={`h-1.5 w-1.5 rounded-full ${tab === id && !doneOf[id] ? "bg-white/70" : dot(doneOf[id])}`} />
+            {label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
 
+type ChatBox = { x: number; y: number; w: number; h: number };
+
+function chatSize(stage: HTMLElement) {
+  return {
+    w: Math.min(340, Math.max(240, stage.clientWidth - 16)),
+    h: Math.min(440, Math.max(220, stage.clientHeight - 16)),
+  };
+}
+
+function clampChat(stage: HTMLElement, box: ChatBox): ChatBox {
+  const maxX = Math.max(8, stage.clientWidth - box.w - 8);
+  const maxY = Math.max(8, stage.clientHeight - box.h - 8);
+  return {
+    ...box,
+    x: Math.min(maxX, Math.max(8, box.x)),
+    y: Math.min(maxY, Math.max(8, box.y)),
+  };
+}
+
 function PatientChat({
   open,
+  stageRef,
   level,
   fertile,
   clinical,
   mode,
   acceptance,
   onChange,
+  onClose,
   onCoach,
   onSpeaking,
   onPatientReply,
 }: {
   open: boolean;
+  stageRef: RefObject<HTMLDivElement | null>;
   level: Coach;
   fertile: boolean;
   clinical: ClinicalCase;
   mode: SimMode;
   acceptance: Acceptance;
   onChange: (patch: Partial<Acceptance>) => void;
+  onClose: () => void;
   onCoach: (level: Coach) => void;
   onSpeaking: (speaking: boolean) => void;
   onPatientReply: () => void;
@@ -462,6 +526,31 @@ function PatientChat({
   const notesRef = useRef<string[]>([]);
   const stopMic = useRef<(() => void) | null>(null);
   const voice = dictationSupported();
+  const [box, setBox] = useState<ChatBox | null>(null);
+  const [grabbing, setGrabbing] = useState(false);
+  const drag = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const stage = stageRef.current;
+    if (!stage) return;
+    const size = chatSize(stage);
+    setBox((current) =>
+      clampChat(stage, current ? { ...current, ...size } : { x: stage.clientWidth - size.w - 12, y: 56, ...size }),
+    );
+  }, [open, stageRef]);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const fit = () => {
+      const size = chatSize(stage);
+      setBox((current) => (current ? clampChat(stage, { ...current, ...size }) : current));
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [stageRef]);
 
   useEffect(() => {
     const node = threadRef.current;
@@ -578,35 +667,67 @@ function PatientChat({
 
   return (
     <aside
-      className={`absolute top-14 right-3 bottom-3 z-20 flex w-[min(360px,calc(100%-1.5rem))] flex-col rounded-[20px] border border-[#e3e8e5] bg-white/96 shadow-lg transition duration-200 ${
-        open ? "translate-x-0 opacity-100" : "pointer-events-none translate-x-[110%] opacity-0"
-      }`}
+      role="dialog"
+      aria-label="Chat paziente"
       aria-hidden={!open}
+      className={`absolute z-20 flex flex-col overflow-hidden rounded-[20px] border border-[#e3e8e5] bg-white/96 shadow-lg ${open && box ? "" : "hidden"}`}
+      style={box ? { left: box.x, top: box.y, width: box.w, height: box.h } : undefined}
     >
-      <div className="flex items-center justify-between gap-2 border-b border-[#eef1ef] px-3 py-2">
-        <p className="text-[13px] font-semibold">Colloquio</p>
-        {mode === "guided" ? (
-          <div className="flex rounded-full bg-[#f2f4f3] p-0.5 text-[11px]">
-            {(
-              [
-                ["base", "Base"],
-                ["intermediate", "Intermedio"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={level === id}
-                onClick={() => onCoach(id)}
-                className={`h-6 rounded-full px-2 ${level === id ? "bg-white font-medium text-[#1d5c4b]" : "text-slate-500"}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <span className="text-[11px] text-slate-400">Esame</span>
-        )}
+      <div
+        className={`flex items-center justify-between gap-2 border-b border-[#eef1ef] px-3 py-2 select-none ${grabbing ? "cursor-grabbing" : "cursor-grab"}`}
+        onPointerDown={(event) => {
+          if ((event.target as HTMLElement).closest("button") || !box) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          drag.current = { px: event.clientX, py: event.clientY, x: box.x, y: box.y };
+          setGrabbing(true);
+        }}
+        onPointerMove={(event) => {
+          const stage = stageRef.current;
+          if (!drag.current || !stage) return;
+          const origin = drag.current;
+          setBox((current) =>
+            current
+              ? clampChat(stage, {
+                  ...current,
+                  x: origin.x + event.clientX - origin.px,
+                  y: origin.y + event.clientY - origin.py,
+                })
+              : current,
+          );
+        }}
+        onPointerUp={() => {
+          drag.current = null;
+          setGrabbing(false);
+        }}
+      >
+        <p className="text-[13px] font-semibold">Chat paziente</p>
+        <div className="flex items-center gap-1">
+          {mode === "guided" ? (
+            <div className="flex rounded-full bg-[#f2f4f3] p-0.5 text-[11px]">
+              {(
+                [
+                  ["base", "Base"],
+                  ["intermediate", "Intermedio"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={level === id}
+                  onClick={() => onCoach(id)}
+                  className={`h-6 rounded-full px-2 ${level === id ? "bg-white font-medium text-[#1d5c4b]" : "text-slate-500"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span className="text-[11px] text-slate-400">Esame</span>
+          )}
+          <button type="button" aria-label="Chiudi chat" onClick={onClose} className="grid h-8 w-8 place-items-center rounded-full hover:bg-[#f2f4f3]">
+            <X size={15} />
+          </button>
+        </div>
       </div>
       {level === "base" ? (
         <div className="flex flex-wrap gap-1 border-b border-[#eef1ef] px-3 py-2">

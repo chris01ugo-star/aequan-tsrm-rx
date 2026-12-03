@@ -384,9 +384,42 @@ export function patientRigKey(): string {
   return `${_profile.sex}|${_profile.district}|${_profile.station}`;
 }
 
+export type ReceptionMotion = {
+  arm: number;
+  leg: number;
+  head: number;
+  chest: number;
+};
+
+function boneRole(bone: THREE.Bone): BoneRole | undefined {
+  return RANK.get(normalizeBoneName(bone.name))?.role;
+}
+
+/** Delta locale sopra la posa già applicata. Non tocca il bind: la sala non lo chiama. */
+function nudgeBones(bones: BoundBone[], motion: ReceptionMotion) {
+  const tilt = (role: BoneRole, x: number, y = 0) => {
+    const entry = bones.find((item) => boneRole(item.bone) === role);
+    if (!entry) return;
+    swingEuler.set(x, y, 0);
+    swingQuat.setFromEuler(swingEuler);
+    entry.bone.quaternion.multiply(swingQuat);
+  };
+  tilt("upperArmL", motion.arm);
+  tilt("upperArmR", -motion.arm);
+  tilt("foreArmL", motion.arm * 0.45);
+  tilt("foreArmR", -motion.arm * 0.45);
+  tilt("thighL", -motion.leg);
+  tilt("thighR", motion.leg);
+  tilt("shinL", Math.max(0, motion.leg) * 0.55);
+  tilt("shinR", Math.max(0, -motion.leg) * 0.55);
+  tilt("head", motion.chest * 0.25, motion.head);
+  tilt("chest", motion.chest, motion.head * 0.4);
+}
+
 export type PatientAvatar = {
   sync: (profile: PatientRigProfile) => void;
   pose: (state: RoomGeometryState, profile: PatientRigProfile) => void;
+  nudge: (motion: ReceptionMotion) => void;
   kind: () => PatientRigKind;
   dispose: () => void;
 };
@@ -455,6 +488,10 @@ export function createPatientAvatar(host: THREE.Group, procedural: THREE.Object3
     pose(state, profile) {
       if (!instance || bones.length === 0) return;
       applyPose(instance, bones, poseOf(state, profile), state.respiration);
+    },
+    nudge(motion) {
+      if (!instance || bones.length === 0) return;
+      nudgeBones(bones, motion);
     },
     kind: () => kind,
     dispose() {

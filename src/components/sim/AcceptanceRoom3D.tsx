@@ -3,10 +3,11 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { createEquipment, ROOM_ONLY_LAYER } from "@/lib/room3dEquipment";
 import { createStudioLook } from "@/lib/room3dMaterials";
-import { createPhantom } from "@/lib/room3dPhantom";
+import { createPhantom, posePhantom } from "@/lib/room3dPhantom";
 import { getPatientRigProfile } from "@/lib/room3dPatientGlb";
-import type { CaseMetal, ClinicalCase, MetalZone, RoomGeometryState } from "@/types/rx";
+import type { CaseMetal, ClinicalCase, MetalZone, RoomGeometryState, SimMode } from "@/types/rx";
 import type { Acceptance } from "@/components/sim/examSession";
 
 const STANDING: RoomGeometryState = {
@@ -17,11 +18,11 @@ const STANDING: RoomGeometryState = {
   respiration: "respiro_libero",
   centeringOffsetXCm: 0,
   centeringOffsetYCm: 0,
-  sidCm: 180,
+  sidCm: 110,
   tubeAngulationCCDeg: 0,
   tubeAngulationMLDeg: 0,
-  collimationWidthCm: 35,
-  collimationHeightCm: 40,
+  collimationWidthCm: 43,
+  collimationHeightCm: 43,
   focalSpot: "broad",
   gridMode: "none",
   markerSide: "none",
@@ -36,28 +37,42 @@ const ZONE_AT: Record<MetalZone, [number, number, number]> = {
   ankles: [8, -100, 6],
 };
 
-function easeOut(t: number) {
-  return 1 - (1 - t) ** 3;
+const WALK_FROM = new THREE.Vector3(-108, 128, 148);
+const WALK_TO = new THREE.Vector3(-72, 128, -28);
+const TRAVEL_YAW = Math.atan2(WALK_TO.x - WALK_FROM.x, WALK_TO.z - WALK_FROM.z);
+const WALK_MS = 1800;
+
+function easeInOut(t: number) {
+  return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+}
+
+function wrapAngle(delta: number) {
+  return Math.atan2(Math.sin(delta), Math.cos(delta));
 }
 
 export function AcceptanceRoom3D({
   clinical,
+  mode,
   speaking,
   protection,
   removedIds,
   metals,
+  focusTick,
 }: {
   clinical: ClinicalCase;
+  mode: SimMode;
   speaking: boolean;
   protection: Acceptance["protection"];
   removedIds: string[];
   metals: CaseMetal[];
+  focusTick: number;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const speakingRef = useRef(speaking);
   const protectionRef = useRef(protection);
   const removedRef = useRef(removedIds);
   const metalsRef = useRef(metals);
+  const focusRef = useRef(focusTick);
 
   useEffect(() => {
     speakingRef.current = speaking;
@@ -71,6 +86,9 @@ export function AcceptanceRoom3D({
   useEffect(() => {
     metalsRef.current = metals;
   }, [metals]);
+  useEffect(() => {
+    focusRef.current = focusTick;
+  }, [focusTick]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -81,22 +99,27 @@ export function AcceptanceRoom3D({
     } catch {
       return;
     }
-    renderer.setClearColor(0xe7eeea, 1);
+    renderer.setClearColor(0xe9eeeb, 1);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.08;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.domElement.className = "absolute inset-0 h-full w-full";
+    renderer.domElement.style.touchAction = "none";
     host.prepend(renderer.domElement);
 
     const look = createStudioLook(renderer);
     const scene = new THREE.Scene();
     scene.environment = look.environment.texture;
-    scene.environmentIntensity = 0.8;
-    scene.add(look.key);
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xd5ddd8, 0.7));
+    scene.environmentIntensity = 0.85;
+    const sky = new THREE.HemisphereLight(0xffffff, 0xd9ddd8, 0.85);
+    const rim = new THREE.DirectionalLight(0xe6f2ec, 0.5);
+    rim.position.set(180, 190, -40);
+    const fill = new THREE.DirectionalLight(0xfff6ea, 0.35);
+    fill.position.set(-90, 70, 160);
+    scene.add(look.key, sky, rim, fill);
 
     const geometries: THREE.BufferGeometry[] = [];
     const extras: THREE.Material[] = [];
@@ -104,44 +127,38 @@ export function AcceptanceRoom3D({
       geometries.push(geometry);
       return geometry;
     };
-    const box = (size: [number, number, number], material: THREE.Material, x: number, y: number, z: number) => {
-      const mesh = new THREE.Mesh(track(new THREE.BoxGeometry(...size)), material);
-      mesh.position.set(x, y, z);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      scene.add(mesh);
-      return mesh;
-    };
+    const room = createEquipment(scene, look, track);
+    room.table.visible = true;
+    room.stand.visible = true;
+    room.beam.visible = false;
+    room.field.visible = false;
+    room.laser.visible = false;
+    room.laserGlow.visible = false;
+    room.centralRay.visible = false;
+    room.aecGroup.visible = false;
+    const parked = new THREE.Vector3(0, 128, -110);
+    const detector = new THREE.Vector3(0, 128, 0);
+    room.tube.position.copy(parked);
+    room.tube.lookAt(detector);
+    room.column.position.set(parked.x, (parked.y + 236) / 2, parked.z);
+    room.column.scale.y = Math.max(8, 236 - parked.y);
+    room.paintDisplay(110, 0, 0);
 
-    const floor = box([520, 2, 520], look.floor, 0, 0, 0);
-    floor.receiveShadow = true;
-    box([240, 160, 4], look.medicalWhite, 0, 80, -150);
-    box([90, 8, 46], look.anthracite, -78, 72, 70);
-    box([70, 46, 3], look.slate, -78, 98, 48);
-
+    const training = mode !== "exam";
+    const skin = training ? look.fresnelSkin : look.examSkin;
     const rig = createPhantom(look, track);
-    rig.skinMeshes.forEach((mesh) => {
-      mesh.material = look.examSkin;
+    scene.add(rig.patient);
+    rig.patient.position.copy(WALK_FROM);
+    rig.patient.rotation.order = "YXZ";
+    rig.patient.rotation.y = TRAVEL_YAW;
+
+    const markerMat = new THREE.MeshStandardMaterial({
+      color: 0xc9852a,
+      roughness: 0.45,
+      metalness: 0.2,
+      emissive: 0x8a5a12,
+      emissiveIntensity: 0.25,
     });
-    rig.torso.visible = true;
-    rig.gown.visible = false;
-    rig.skeleton.visible = false;
-    rig.t7.visible = false;
-    rig.scapMark.visible = false;
-    rig.surfaceMarks.visible = false;
-    rig.armL.position.set(-18, 14, 1);
-    rig.armR.position.set(18, 14, 1);
-    rig.armL.rotation.set(0.15, 0, 0.35);
-    rig.armR.rotation.set(0.15, 0, -0.35);
-    rig.patientBody.position.set(0, 0, 0);
-    rig.patientBody.rotation.set(0, 0, 0);
-    rig.patient.position.set(0, 128, 0);
-
-    const walk = new THREE.Group();
-    walk.add(rig.patient);
-    scene.add(walk);
-
-    const markerMat = new THREE.MeshStandardMaterial({ color: 0xc9852a, roughness: 0.45, metalness: 0.2, emissive: 0x8a5a12, emissiveIntensity: 0.25 });
     extras.push(markerMat);
     const markerRoot = new THREE.Group();
     rig.patientBody.add(markerRoot);
@@ -158,24 +175,75 @@ export function AcceptanceRoom3D({
     contact.visible = false;
     rig.patientBody.add(apron, collar, contact);
 
-    const interview = { ...getPatientRigProfile(), station: "stativo" as const, district: "torace" as const };
-    rig.avatar.sync(getPatientRigProfile());
+    const base = {
+      armL: new THREE.Euler(),
+      armR: new THREE.Euler(),
+      legL: new THREE.Euler(),
+      legR: new THREE.Euler(),
+      shankL: new THREE.Euler(),
+      shankR: new THREE.Euler(),
+      armLp: new THREE.Vector3(),
+      armRp: new THREE.Vector3(),
+    };
     let posed: string | null = null;
+    const capturePose = () => {
+      posePhantom(rig, STANDING, training, skin);
+      rig.patientBody.position.set(0, 0, 0);
+      rig.patientBody.rotation.set(0, 0, 0);
+      base.armL.copy(rig.armL.rotation);
+      base.armR.copy(rig.armR.rotation);
+      base.legL.copy(rig.legL.rotation);
+      base.legR.copy(rig.legR.rotation);
+      base.shankL.copy(rig.shankL.rotation);
+      base.shankR.copy(rig.shankR.rotation);
+      base.armLp.copy(rig.armL.position);
+      base.armRp.copy(rig.armR.position);
+      posed = rig.rigKind();
+      renderer.domElement.dataset.patientRig = posed;
+    };
+    capturePose();
 
-    const camera = new THREE.PerspectiveCamera(32, 1, 2, 2000);
-    camera.position.set(78, 146, 228);
+    const camera = new THREE.PerspectiveCamera(42, 1, 2, 2500);
+    camera.layers.enable(1);
+    camera.layers.enable(ROOM_ONLY_LAYER);
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 118, 10);
     controls.enableDamping = true;
-    controls.minDistance = 150;
-    controls.maxDistance = 340;
-    controls.minPolarAngle = 1.05;
-    controls.maxPolarAngle = 1.5;
-    controls.minAzimuthAngle = -0.55;
-    controls.maxAzimuthAngle = 0.55;
-    controls.enablePan = false;
+    controls.dampingFactor = 0.08;
+    controls.rotateSpeed = 0.75;
+    controls.zoomSpeed = 0.95;
+    controls.panSpeed = 0.55;
+    controls.zoomToCursor = true;
+    controls.minDistance = 36;
+    controls.maxDistance = 480;
+    controls.minPolarAngle = 0.15;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.enablePan = true;
+
+    const frameOf = (point: THREE.Vector3) => ({
+      position: new THREE.Vector3(point.x + 96, point.y + 34, point.z - 210),
+      target: new THREE.Vector3(point.x, point.y + 8, point.z),
+    });
+    const home = frameOf(WALK_TO);
+    camera.position.copy(home.position);
+    controls.target.copy(home.target);
+
+    let appliedFocus = focusRef.current;
+    let tween: { fromP: THREE.Vector3; fromT: THREE.Vector3; toP: THREE.Vector3; toT: THREE.Vector3; start: number } | null = null;
+    controls.addEventListener("start", () => {
+      tween = null;
+    });
+    controls.addEventListener("change", () => {
+      const target = controls.target;
+      target.x = THREE.MathUtils.clamp(target.x, -170, 150);
+      target.y = THREE.MathUtils.clamp(target.y, 16, 210);
+      target.z = THREE.MathUtils.clamp(target.z, -150, 155);
+    });
 
     const started = performance.now();
+    let last = started;
+    let accessoryKey = "";
+    let ackUntil = 0;
+
     const resize = () => {
       const width = host.clientWidth;
       const height = host.clientHeight;
@@ -188,17 +256,18 @@ export function AcceptanceRoom3D({
     observer.observe(host);
     resize();
 
-    const paintAccessories = () => {
+    const paintAccessories = (pulse: number) => {
       const worn = protectionRef.current;
       apron.visible = worn === "apron";
       collar.visible = worn === "apron";
       contact.visible = worn === "contact";
+      const pop = 1 + pulse * 0.14;
+      apron.scale.setScalar(worn === "apron" ? pop : 1);
+      collar.scale.setScalar(worn === "apron" ? pop : 1);
+      contact.scale.setScalar(worn === "contact" ? pop : 1);
       const removed = new Set(removedRef.current);
       const present = metalsRef.current.filter((metal) => !removed.has(metal.id));
-      while (markerRoot.children.length > present.length) {
-        const last = markerRoot.children[markerRoot.children.length - 1];
-        markerRoot.remove(last);
-      }
+      while (markerRoot.children.length > present.length) markerRoot.remove(markerRoot.children[markerRoot.children.length - 1]);
       present.forEach((metal, index) => {
         let mesh = markerRoot.children[index] as THREE.Mesh | undefined;
         if (!mesh) {
@@ -207,33 +276,91 @@ export function AcceptanceRoom3D({
         }
         const spot = ZONE_AT[metal.zone];
         const side = index % 2 === 0 ? 1 : -1;
-        mesh.position.set(spot[0] + side * (index * 1.4), spot[1], spot[2]);
+        mesh.position.set(spot[0] + side * index * 1.4, spot[1], spot[2]);
+        mesh.scale.setScalar(1);
         mesh.visible = true;
       });
     };
 
     renderer.setAnimationLoop(() => {
       const now = performance.now();
-      const walkT = Math.min(1, (now - started) / 1800);
-      walk.position.z = THREE.MathUtils.lerp(-170, 0, easeOut(walkT));
-      if (walkT >= 1) {
-        const idle = (now - started - 1800) / 1000;
-        walk.position.y = Math.sin(idle * 1.5) * 1.1;
-        walk.rotation.z = Math.sin(idle * 1.05) * 0.012;
-        const nod = speakingRef.current ? Math.sin(idle * 7) * 0.045 : Math.sin(idle * 0.8) * 0.01;
-        rig.patient.rotation.x = nod;
-      }
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const walkT = Math.min(1, (now - started) / WALK_MS);
+      const arrived = walkT >= 1;
+      const idle = Math.max(0, now - started - WALK_MS) / 1000;
+      const stride = walkT * Math.PI * 5.2;
+      rig.patient.position.lerpVectors(WALK_FROM, WALK_TO, easeInOut(walkT));
+      const step = arrived ? Math.abs(Math.sin(idle * 1.45)) * 0.55 : Math.abs(Math.sin(stride)) * 1.6;
+      rig.patient.position.y = 128 + step;
+
       const kind = rig.rigKind();
-      if (kind === "glb" && posed !== kind) {
-        posed = kind;
-        rig.avatar.pose(STANDING, interview);
-        renderer.domElement.dataset.patientRig = "glb";
-      } else if (posed === null) {
-        posed = kind;
-        renderer.domElement.dataset.patientRig = kind;
+      if (posed !== kind) capturePose();
+
+      const swing = arrived ? Math.sin(idle * 1.15) * 0.05 : Math.sin(stride) * 0.55;
+      const leg = arrived ? Math.sin(idle * 0.85) * 0.03 : Math.sin(stride) * 0.42;
+      rig.armL.position.copy(base.armLp);
+      rig.armR.position.copy(base.armRp);
+      rig.armL.rotation.copy(base.armL);
+      rig.armR.rotation.copy(base.armR);
+      rig.legL.rotation.copy(base.legL);
+      rig.legR.rotation.copy(base.legR);
+      rig.shankL.rotation.copy(base.shankL);
+      rig.shankR.rotation.copy(base.shankR);
+      rig.armL.rotation.x += swing;
+      rig.armR.rotation.x -= swing;
+      rig.legL.rotation.x -= leg;
+      rig.legR.rotation.x += leg;
+      rig.shankL.rotation.x += Math.max(0, -leg) * 0.7;
+      rig.shankR.rotation.x += Math.max(0, leg) * 0.7;
+
+      const breath = Math.sin((arrived ? idle : walkT) * 1.6) * 0.016;
+      if (rig.torso.visible) rig.torso.scale.set(1, 1 + breath, 0.7);
+      if (rig.gown.visible) rig.gown.scale.set(1, 1 + breath, 0.74);
+
+      let head = 0;
+      let yaw = TRAVEL_YAW;
+      if (arrived) {
+        const dx = camera.position.x - rig.patient.position.x;
+        const dz = camera.position.z - rig.patient.position.z;
+        const desired = Math.atan2(dx, dz);
+        const turn = THREE.MathUtils.clamp(wrapAngle(desired - Math.PI), -0.45, 0.45);
+        head = speakingRef.current ? turn : turn * 0.18;
+        yaw = Math.PI + (speakingRef.current ? turn * 0.35 : Math.sin(idle * 0.45) * 0.03);
       }
-      paintAccessories();
+      rig.patient.rotation.y = THREE.MathUtils.damp(rig.patient.rotation.y, yaw, 5, dt);
+      rig.avatar.pose(STANDING, getPatientRigProfile());
+      rig.avatar.nudge({ arm: swing, leg, head, chest: breath * 4 + (speakingRef.current ? 0.04 : 0) });
+
+      const signature = `${protectionRef.current}|${removedRef.current.join(",")}`;
+      if (accessoryKey && accessoryKey !== signature) ackUntil = now + 720;
+      accessoryKey = signature;
+      const ack = now < ackUntil ? Math.sin(((720 - (ackUntil - now)) / 720) * Math.PI) : 0;
+      const nod = speakingRef.current && arrived ? Math.sin(idle * 6.4) * 0.045 : Math.sin(idle * 1.05) * 0.012;
+      rig.patient.rotation.x = nod + ack * 0.16;
+      rig.patient.rotation.z = Math.sin(idle * 0.8) * (arrived ? 0.014 : 0.028) + swing * 0.02;
+      paintAccessories(ack);
+
+      if (focusRef.current !== appliedFocus) {
+        appliedFocus = focusRef.current;
+        const next = frameOf(arrived ? rig.patient.position : WALK_TO);
+        tween = {
+          fromP: camera.position.clone(),
+          fromT: controls.target.clone(),
+          toP: next.position,
+          toT: next.target,
+          start: now,
+        };
+      }
+      if (tween) {
+        const t = Math.min(1, (now - tween.start) / 680);
+        const e = easeInOut(t);
+        camera.position.lerpVectors(tween.fromP, tween.toP, e);
+        controls.target.lerpVectors(tween.fromT, tween.toT, e);
+        if (t >= 1) tween = null;
+      }
       controls.update();
+      if (camera.position.y < 14) camera.position.y = 14;
       renderer.render(scene, camera);
     });
 
@@ -244,18 +371,19 @@ export function AcceptanceRoom3D({
       rig.releaseExternal();
       geometries.forEach((geometry) => geometry.dispose());
       extras.forEach((material) => material.dispose());
+      room.dispose();
       look.dispose();
       scene.clear();
       renderer.dispose();
       renderer.forceContextLoss();
       renderer.domElement.remove();
     };
-  }, [clinical.id]);
+  }, [clinical.id, mode]);
 
   return (
     <div ref={hostRef} className="absolute inset-0" data-acceptance-room={clinical.id}>
       {speaking ? (
-        <p className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 rounded-full bg-white/95 px-3 py-1 text-[12px] font-medium text-[#1d5c4b] shadow">
+        <p className="pointer-events-none absolute top-16 left-1/2 z-10 -translate-x-1/2 rounded-full bg-white/95 px-3 py-1 text-[12px] font-medium text-[#1d5c4b] shadow">
           Il paziente sta rispondendo
         </p>
       ) : null}
