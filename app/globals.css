@@ -106,6 +106,7 @@ input[type="range"].rx-range::-moz-range-thumb {
 input[type="range"].rx-slider {
   -webkit-appearance: none;
   appearance: none;
+  /* Riempie solo il binario `relative` che lo contiene. Senza quel padre il thumb sale in cima alla pagina. */
   position: absolute;
   inset: 0;
   width: 100%;
@@ -113,7 +114,7 @@ input[type="range"].rx-slider {
   margin: 0;
   background: transparent;
   cursor: grab;
-  touch-action: pan-y;
+  touch-action: none;
 }
 
 input[type="range"].rx-slider:active {

@@ -425,23 +425,32 @@ function Stepper({
   onChange: (value: number) => void;
 }) {
   const next = (dir: number) => onChange(Math.min(max, Math.max(min, Math.round((value + dir * step) * 10) / 10)));
+  const span = Math.max(0.001, max - min);
+  const pct = Math.min(1, Math.max(0, (value - min) / span));
   return (
     <div className="flex items-center gap-1 rounded-md bg-white/10 px-1 py-0.5">
-      <button type="button" aria-label={`Diminuisci ${label}`} onClick={() => next(-1)} className="h-6 w-6 rounded text-[14px] text-white">
+      <button type="button" aria-label={`Diminuisci ${label}`} onClick={() => next(-1)} className="h-6 w-6 shrink-0 rounded text-[14px] text-white">
         −
       </button>
-      <input
-        type="range"
-        className="rx-slider min-w-0 flex-1"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        aria-label={label}
-        aria-valuetext={`${formatNum(value, digits)} ${label}`}
-        onChange={(event) => onChange(Math.min(max, Math.max(min, Number(event.target.value))))}
-      />
-      <button type="button" aria-label={`Aumenta ${label}`} onClick={() => next(1)} className="h-6 w-6 rounded text-[14px] text-white">
+      <div className="relative h-6 min-w-0 flex-1">
+        <span className="pointer-events-none absolute inset-x-1.5 top-1/2 h-1 -translate-y-1/2 rounded-full bg-white/25" />
+        <span
+          className="pointer-events-none absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-[#9fdfc4]"
+          style={{ left: 6, width: `calc((100% - 12px) * ${pct})` }}
+        />
+        <input
+          type="range"
+          className="rx-slider"
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          aria-label={label}
+          aria-valuetext={`${formatNum(value, digits)} ${label}`}
+          onChange={(event) => onChange(Math.min(max, Math.max(min, Number(event.target.value))))}
+        />
+      </div>
+      <button type="button" aria-label={`Aumenta ${label}`} onClick={() => next(1)} className="h-6 w-6 shrink-0 rounded text-[14px] text-white">
         +
       </button>
     </div>

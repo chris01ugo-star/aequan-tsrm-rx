@@ -14,6 +14,7 @@ import {
 } from "@/lib/rxPhysics";
 import type {
   Analysis,
+  BodyDistrict,
   ClinicalCase,
   ExposureShot,
   GrayWindow,
@@ -325,6 +326,7 @@ export function ViewerPanel({
                 shiftY={shiftY}
                 rotation={technique.patientRotationDeg}
                 lateral={technique.projection === "LL"}
+                district={clinical.district}
               />
             )}
             {shot && overlay ? (
@@ -650,6 +652,7 @@ function CenteringField({
   shiftY,
   rotation,
   lateral,
+  district,
 }: {
   left: number;
   top: number;
@@ -657,12 +660,18 @@ function CenteringField({
   shiftY: number;
   rotation: number;
   lateral: boolean;
+  district?: BodyDistrict;
 }) {
   const clip = `inset(${top}% ${left}% ${top}% ${left}%)`;
   const guideShift = { transform: `translate(${shiftX}%, ${shiftY}%) rotate(${rotation * 0.35}deg)` };
+  const chest = !district || district === "torace";
   return (
     <div className="absolute inset-0 bg-black">
-      <ChestGuide lateral={lateral} className="opacity-20" style={guideShift} />
+      {chest ? (
+        <ChestGuide lateral={lateral} className="opacity-20" style={guideShift} />
+      ) : (
+        <DistrictGuide district={district} className="opacity-20" style={guideShift} />
+      )}
       <div
         className="absolute border border-[#F39C12] bg-[rgba(243,156,18,0.08)]"
         style={{ left: `${left}%`, top: `${top}%`, right: `${left}%`, bottom: `${top}%` }}
@@ -670,7 +679,11 @@ function CenteringField({
         <div className="absolute top-1/2 right-0 left-0 h-px bg-[rgba(107,163,222,0.85)]" />
         <div className="absolute top-0 bottom-0 left-1/2 w-px bg-[rgba(107,163,222,0.85)]" />
       </div>
-      <ChestGuide lateral={lateral} className="opacity-80" style={{ clipPath: clip, ...guideShift }} />
+      {chest ? (
+        <ChestGuide lateral={lateral} className="opacity-80" style={{ clipPath: clip, ...guideShift }} />
+      ) : (
+        <DistrictGuide district={district} className="opacity-80" style={{ clipPath: clip, ...guideShift }} />
+      )}
       <div className="pointer-events-none absolute inset-x-0 top-8 flex justify-center px-6">
         <div className="max-w-md border border-line bg-obsidian/95 px-3 py-1.5 text-center">
           <p className="font-display text-[12px] leading-snug text-ice">
@@ -682,6 +695,94 @@ function CenteringField({
         </div>
       </div>
     </div>
+  );
+}
+
+const DISTRICT_LABEL: Record<Exclude<BodyDistrict, "torace">, string> = {
+  addome: "ADDOME",
+  rachide: "RACHIDE",
+  spalla: "SPALLA",
+  polso: "POLSO",
+  femore: "FEMORE",
+  piede: "PIEDE",
+  caviglia: "CAVIGLIA",
+};
+
+function DistrictGuide({
+  district,
+  className,
+  style,
+}: {
+  district: Exclude<BodyDistrict, "torace">;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  const stroke = { fill: "none", stroke: "#6BA3DE", strokeWidth: 0.7 };
+  return (
+    <svg
+      viewBox="0 0 100 116"
+      className={`pointer-events-none absolute inset-0 h-full w-full ${className ?? ""}`}
+      style={style}
+      aria-hidden="true"
+    >
+      <g {...stroke}>
+        {district === "addome" ? (
+          <>
+            <path d="M24 22 C24 14 76 14 76 22 L82 96 C82 106 18 106 18 96 Z" />
+            <path d="M22 34 Q50 46 78 34" />
+            <path d="M50 30 V98" />
+            <path d="M20 86 Q50 74 80 86" />
+          </>
+        ) : null}
+        {district === "rachide" ? (
+          <>
+            {Array.from({ length: 8 }, (_, index) => (
+              <rect key={index} x="40" y={14 + index * 12} width="20" height="8" rx="1.5" />
+            ))}
+            <path d="M50 12 V112" />
+          </>
+        ) : null}
+        {district === "spalla" ? (
+          <>
+            <path d="M16 28 Q40 18 78 26" />
+            <circle cx="46" cy="58" r="16" />
+            <path d="M58 48 Q74 58 70 78 L58 72" />
+            <path d="M46 74 L42 104" />
+          </>
+        ) : null}
+        {district === "polso" ? (
+          <>
+            <path d="M34 8 L40 62" />
+            <path d="M66 8 L58 62" />
+            <ellipse cx="50" cy="74" rx="16" ry="10" />
+            <path d="M40 84 L36 108 M50 84 L50 110 M60 84 L66 106" />
+          </>
+        ) : null}
+        {district === "femore" ? (
+          <>
+            <circle cx="38" cy="22" r="10" />
+            <path d="M46 28 Q58 36 54 48 L48 96 Q44 108 36 108 Q30 100 40 92 L44 48 Q34 34 32 28" />
+          </>
+        ) : null}
+        {district === "piede" ? (
+          <>
+            <path d="M18 70 Q22 48 48 44 Q78 42 86 58 Q90 78 70 86 Q40 96 22 84 Z" />
+            <path d="M30 62 L70 58 M34 72 L74 66" />
+          </>
+        ) : null}
+        {district === "caviglia" ? (
+          <>
+            <path d="M36 8 L40 58" />
+            <path d="M64 8 L58 58" />
+            <path d="M32 58 Q50 52 68 58 L64 78 Q50 88 36 78 Z" />
+            <path d="M42 78 L38 108 M58 78 L64 108" />
+          </>
+        ) : null}
+      </g>
+      <text x="50" y="10" textAnchor="middle" fill="#6BA3DE" fontSize="5" fontFamily="ui-sans-serif, sans-serif">
+        {DISTRICT_LABEL[district]}
+      </text>
+    </svg>
   );
 }
 
