@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { ViewerTool } from "@/components/console/ViewerPanel";
 import { expectedDistrict, MODE_LABEL, type Acceptance, type QualityReview, type StationId } from "@/components/sim/examSession";
 import { QuickGuideDialog } from "@/components/sim/QuickGuideDialog";
@@ -13,6 +13,7 @@ import { CircleHelp, LogOut, Pause, Play, Timer, Volume2, VolumeX } from "lucide
 import { ghostBtn, primaryBtn, secondaryBtn } from "@/components/ui/buttons";
 import { Stepper } from "@/components/ui/Stepper";
 import { warmupDrr } from "@/lib/drrEngine";
+import { publishPatientRig } from "@/lib/room3dPatientGlb";
 import { isRxAudioEnabled, setRxAudioEnabled, subscribeRxAudio } from "@/lib/rxAudio";
 import type { Analysis, ClinicalCase, ExposureShot, GrayWindow, RejectReason, SimMode, Technique } from "@/types/rx";
 
@@ -91,6 +92,10 @@ export function SimulationScreen({
     const id = window.setTimeout(() => warmupDrr(), 60);
     return () => window.clearTimeout(id);
   }, []);
+
+  useLayoutEffect(() => {
+    publishPatientRig(clinical);
+  }, [clinical]);
 
   const [guide, setGuide] = useState(false);
   const [paused, setPaused] = useState(false);

@@ -22,6 +22,7 @@ export function createRoomScene(renderer: THREE.WebGLRenderer): {
   update: (technique: Technique, mode: RoomMode, options?: { landmarks?: boolean; fieldLight?: boolean }) => void;
   /** Centro del torace (T7) in coordinate di sala, aggiornato da `update`. */
   patientFocus: () => THREE.Vector3;
+  rigKind: () => "glb" | "procedural";
   dispose: () => void;
 } {
   const look = createStudioLook(renderer);
@@ -149,6 +150,7 @@ export function createRoomScene(renderer: THREE.WebGLRenderer): {
       phantom.patient.position.set(state.centeringOffsetXCm, detCenter.y - state.centeringOffsetYCm, -gap);
     }
     posePhantom(phantom, state, landmarks, skin);
+    scene.userData.patientRig = phantom.rigKind();
 
     const openX = 0.9 + (state.collimationWidthCm / 43) * 3.1;
     const openY = 0.9 + (state.collimationHeightCm / 43) * 2.6;
@@ -222,5 +224,5 @@ export function createRoomScene(renderer: THREE.WebGLRenderer): {
     scene.clear();
   };
 
-  return { scene, update, patientFocus: () => phantom.patient.position.clone(), dispose };
+  return { scene, update, patientFocus: () => phantom.patient.position.clone(), rigKind: () => phantom.rigKind(), dispose };
 }
