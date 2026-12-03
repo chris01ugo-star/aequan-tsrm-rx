@@ -15,9 +15,13 @@ const manrope = Manrope({
 });
 
 export const metadata: Metadata = {
+  applicationName: "AEQUAN",
   title: "AEQUAN · Imaging & Clinical Simulation",
   description:
     "Piattaforma universitaria di simulazione clinica per la formazione in radiologia. Solo uso didattico, non è un dispositivo medico.",
+  icons: {
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

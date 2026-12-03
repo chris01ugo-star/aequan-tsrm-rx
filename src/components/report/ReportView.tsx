@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
+import { AequanLogo } from "@/components/brand/AequanLogo";
 import { PillarRadarChart } from "@/components/report/PillarRadarChart";
 import { primaryBtn, secondaryBtn } from "@/components/ui/buttons";
 import { PROFILE_LABEL } from "@/lib/osceEvaluation";
@@ -78,7 +78,7 @@ export function ReportView({
         <header className="print-card rounded-[28px] border border-[#e9edeb] bg-white px-5 py-4 sm:px-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <Image src="/aequan-logo-horizontal.png" alt="Aequan" width={132} height={26} className="h-6 w-auto" />
+              <AequanLogo variant="horizontal" />
               <p className="mt-3 text-[12px] font-medium tracking-wide text-[#1d5c4b]">Referto OSCE · Tirocinio TSRM</p>
               <h1 className="mt-1 font-display text-[28px] leading-tight font-semibold tracking-[-0.02em]">{caseTitle}</h1>
               <p className="mt-1 text-[13px] text-slate-500">

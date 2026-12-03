@@ -243,7 +243,9 @@ select.rx-select {
 
   .report-sheet,
   .print-card,
-  .print-card * {
+  .print-card *,
+  .aequan-logo,
+  .aequan-logo * {
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }

@@ -8,6 +8,7 @@ import { StationAcceptance } from "@/components/sim/stations/StationAcceptance";
 import { StationConsole } from "@/components/sim/stations/StationConsole";
 import { StationQuality } from "@/components/sim/stations/StationQuality";
 import { StationRoom } from "@/components/sim/stations/StationRoom";
+import { AequanLogo } from "@/components/brand/AequanLogo";
 import { CircleHelp, LogOut, Pause, Play, Timer, Volume2, VolumeX } from "lucide-react";
 import { ghostBtn, primaryBtn, secondaryBtn } from "@/components/ui/buttons";
 import { Stepper } from "@/components/ui/Stepper";
@@ -136,9 +137,12 @@ export function SimulationScreen({
     <div className="relative flex min-h-dvh flex-col gap-4 bg-[#eef1ef] p-3 text-[#141a18] sm:p-5 lg:h-dvh lg:overflow-hidden">
       <header className="flex shrink-0 flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <p className="text-[13px] text-slate-500">
-            {clinical.id} <span className="mx-1 text-slate-300">/</span> {clinical.title}
-            <span className="mx-1 text-slate-300">/</span> Stazione {station} di {STEPS.length}
+          <p className="flex h-5 items-center gap-2 text-[13px] leading-5 text-slate-500">
+            <AequanLogo variant="mark" className="h-4 w-auto shrink-0" />
+            <span className="min-w-0 truncate">
+              {clinical.id} <span className="mx-1 text-slate-300">/</span> {clinical.title}
+              <span className="mx-1 text-slate-300">/</span> Stazione {station} di {STEPS.length}
+            </span>
           </p>
           <h1 className="mt-1 font-display text-[28px] leading-none font-semibold tracking-[-0.02em] sm:text-[36px]">{STEPS[station - 1]}</h1>
         </div>

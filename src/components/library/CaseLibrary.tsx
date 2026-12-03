@@ -2,6 +2,7 @@
 
 import { ArrowRight, BookMarked, Check, Lock } from "lucide-react";
 import { useState } from "react";
+import { AequanLogo } from "@/components/brand/AequanLogo";
 import { BriefingDialog } from "@/components/library/BriefingDialog";
 import { DrlDialog } from "@/components/library/DrlDialog";
 import { card, secondaryBtn } from "@/components/ui/buttons";
@@ -51,7 +52,10 @@ export function CaseLibrary({
     <div className="mx-auto flex max-w-[1180px] flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="font-display text-[30px] font-semibold text-[#141a18]">Scenari clinici</h1>
+          <h1 className="flex h-[45px] items-center gap-3 font-display text-[30px] leading-[45px] font-semibold text-[#141a18]">
+            <AequanLogo variant="mark" className="h-8 w-auto shrink-0" />
+            Scenari clinici
+          </h1>
           <p className="mt-1 max-w-xl text-[15px] text-slate-500">
             Radiologia tradizionale. Leggi la richiesta clinica, completa le verifiche di sicurezza ed esegui l’esame in sala simulata.
           </p>

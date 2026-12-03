@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { AequanLogo } from "@/components/brand/AequanLogo";
 
 export type DashView = "dashboard" | "library" | "archive" | "report" | "bank" | "settings";
 
@@ -140,16 +141,7 @@ export function DashboardShell({
 export function Brand() {
   return (
     <div className="flex min-w-0 items-center gap-4">
-      <span className="flex items-center gap-2">
-        <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden="true">
-          <rect x="9" y="2" width="6" height="6" rx="1" fill="#2f6fb5" />
-          <rect x="2" y="9" width="6" height="6" rx="1" fill="#2f6fb5" />
-          <rect x="9" y="9" width="6" height="6" rx="1" fill="#1d5c4b" />
-          <rect x="16" y="9" width="6" height="6" rx="1" fill="#2f6fb5" />
-          <rect x="9" y="16" width="6" height="6" rx="1" fill="#2f6fb5" />
-        </svg>
-        <span className="font-display text-[24px] font-semibold tracking-tight text-[#1d5c4b]">AEQUAN</span>
-      </span>
+      <AequanLogo variant="horizontal" />
       <span className="hidden h-9 w-px bg-[#dde2e9] sm:block" />
       <span className="hidden leading-tight sm:block">
         <span className="block text-[14px] font-medium text-[#141a18]">Formazione in Radiologia</span>
