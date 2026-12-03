@@ -1,11 +1,10 @@
 "use client";
 
-import { ArrowRight, Send } from "lucide-react";
+import { ArrowRight, FileText, MessageCircle, Mic, Send, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { RisSummary } from "@/components/library/RisSummary";
+import { AcceptanceRoom3D } from "@/components/sim/AcceptanceRoom3D";
 import { primaryBtn } from "@/components/ui/buttons";
-import { MetalInspectionPanel } from "@/components/sim/stations/MetalInspectionPanel";
-import { ActionBar, Guide, Pick, StationCard } from "@/components/sim/stations/controls";
+import { ActionBar, Pick } from "@/components/sim/stations/controls";
 import {
   caseMetals,
   examGap,
@@ -18,6 +17,7 @@ import {
   withMetalRestored,
   type Acceptance,
 } from "@/components/sim/examSession";
+import { dictationSupported, startItalianDictation } from "@/lib/patientDictation";
 import {
   EMPTY_MILESTONES,
   mentionsPriorStudies,
@@ -28,10 +28,10 @@ import {
 import type { ClinicalCase, SimMode } from "@/types/rx";
 
 const MODALITIES = [
-  ["RX", "RX convenzionale"],
+  ["RX", "RX"],
   ["TC", "TC"],
   ["RM", "RM"],
-  ["MN", "Medicina nucleare"],
+  ["MN", "MN"],
 ] as const;
 
 const DISTRICTS = [
@@ -45,6 +45,18 @@ const DISTRICTS = [
   ["CAVIGLIA", "Caviglia"],
   ["GINOCCHIO", "Ginocchio"],
 ] as const;
+
+type Coach = "base" | "intermediate" | "advanced";
+type DockTab = "exam" | "shield" | "prep";
+
+const PROMPTS: { id: string; label: string; text: string; fertile?: boolean }[] = [
+  { id: "id", label: "Identità", text: "Buongiorno, mi conferma nome e data di nascita?" },
+  { id: "docs", label: "Documenti", text: "Ha esami o radiografie precedenti in archivio?" },
+  { id: "preg", label: "Gravidanza", text: "È in gravidanza o ha altre controindicazioni?", fertile: true },
+  { id: "metal", label: "Metalli", text: "Ha addosso oggetti metallici, gioielli o una protesi?" },
+  { id: "move", label: "Collaborazione", text: "Riesce a collaborare e a restare fermo durante l'esame?" },
+  { id: "ok", label: "Consenso", text: "Le spiego che faremo una radiografia. È d'accordo a procedere?" },
+];
 
 export function StationAcceptance({
   clinical,
@@ -60,14 +72,14 @@ export function StationAcceptance({
   onNext: () => void;
 }) {
   const expected = expectedDistrict(clinical);
-  const chest = expected === "TORACE";
+  const fertile = pregnancyApplicable(clinical);
+  const metals = caseMetals(clinical);
+  const removed = [...removedMetalIds(acceptance)];
+  const gap = mode === "guided" ? guidedGap(acceptance, expected, clinical) : examGap(acceptance);
   const wrong =
     acceptance.modality !== null &&
     acceptance.district !== null &&
     (acceptance.modality !== "RX" || acceptance.district !== expected);
-  const metals = caseMetals(clinical);
-  const removed = [...removedMetalIds(acceptance)];
-  const gap = mode === "guided" ? guidedGap(acceptance, expected) : examGap(acceptance);
   const checks = [
     Boolean(acceptance.modality && acceptance.district),
     acceptance.identity && acceptance.documents && acceptance.pregnancy && acceptance.tolerance,
@@ -77,135 +89,151 @@ export function StationAcceptance({
     acceptance.instruction !== null,
   ];
   const done = checks.filter(Boolean).length;
+  const [risOpen, setRisOpen] = useState(false);
+  const [risSeen, setRisSeen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(mode === "guided");
+  const [unread, setUnread] = useState(0);
+  const [dock, setDock] = useState<DockTab | null>("exam");
+  const [coach, setCoach] = useState<Coach>(mode === "exam" ? "advanced" : "base");
+  const [speaking, setSpeaking] = useState(false);
+  const level: Coach = mode === "exam" ? "advanced" : coach;
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (risOpen) setRisOpen(false);
+      else if (chatOpen) setChatOpen(false);
+      else setDock(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [risOpen, chatOpen]);
+
+  const openRis = () => {
+    setRisSeen(true);
+    setRisOpen((open) => !open);
+  };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
-      {mode === "guided" ? (
-        <Guide text="Verifica la richiesta, parla con il paziente, ispeziona i metalli e registra consenso e radioprotezione." />
-      ) : null}
-      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,0.96fr)_minmax(0,1.04fr)]">
-        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto rx-scroll">
-          <section className="rounded-[24px] border border-[#e9edeb] bg-white p-5 sm:p-6">
-            <p className="text-[13px] text-slate-500">Richiesta RIS · {clinical.id}</p>
-            <h2 className="mt-1 font-display text-[22px] leading-tight font-semibold tracking-[-0.01em]">{clinical.title}</h2>
-            <div className="mt-4">
-              <RisSummary clinical={clinical} />
-            </div>
-            <div className="mt-5 space-y-3 border-t border-[#eef1ef] pt-5">
+    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+      <div className="relative min-h-0 flex-1 overflow-hidden rounded-[24px] border border-[#e1e7e4] bg-[#e7eeea]">
+        <AcceptanceRoom3D
+          clinical={clinical}
+          speaking={speaking}
+          protection={acceptance.protection}
+          removedIds={removed}
+          metals={metals}
+        />
+
+        <button
+          type="button"
+          onClick={openRis}
+          className="absolute top-3 left-3 z-20 flex h-10 items-center gap-2 rounded-full border border-[#e3e8e5] bg-white/95 px-3 text-[13px] font-medium shadow-sm"
+        >
+          <FileText size={15} />
+          Richiesta RIS
+          {risSeen ? null : <span className="h-2 w-2 rounded-full bg-[#c9852a]" aria-label="Non ancora consultata" />}
+        </button>
+
+        {risOpen ? (
+          <section className="absolute top-14 left-3 z-30 flex max-h-[min(68%,420px)] w-[min(420px,calc(100%-1.5rem))] flex-col overflow-hidden rounded-[20px] border border-[#e3e8e5] bg-white shadow-[0_16px_40px_rgba(20,26,24,0.12)]">
+            <header className="flex items-start justify-between gap-3 border-b border-[#eef1ef] px-4 py-3">
               <div>
-                <p className="text-[12px] font-medium text-slate-500">Anamnesi</p>
-                <p className="mt-1 text-[14px] leading-relaxed">{clinical.history}</p>
+                <p className="text-[11px] font-medium tracking-wide text-slate-500 uppercase">Richiesta {clinical.id}</p>
+                <h2 className="font-display text-[18px] leading-tight font-semibold">{clinical.title}</h2>
               </div>
-              <div className="rounded-2xl bg-[#f5f7f6] p-4">
-                <p className="text-[12px] font-medium text-slate-500">Quesito clinico</p>
-                <p className="mt-1 text-[14px] leading-relaxed">{clinical.question}</p>
-              </div>
+              <button type="button" aria-label="Chiudi richiesta" onClick={() => setRisOpen(false)} className="grid h-8 w-8 place-items-center rounded-full hover:bg-[#f2f4f3]">
+                <X size={16} />
+              </button>
+            </header>
+            <div className="space-y-3 overflow-y-auto px-4 py-3 text-[13px] leading-snug rx-scroll">
+              <p>
+                <span className="text-slate-500">Anagrafica · </span>
+                {clinical.pseudoId}, {clinical.ageYears} anni, {clinical.sex}, {clinical.weightKg} kg, {clinical.heightCm} cm
+              </p>
+              <p>
+                <span className="text-slate-500">Codice richiesta · </span>
+                {clinical.id} · {clinical.sessionId}
+              </p>
+              <p>
+                <span className="text-slate-500">Medico richiedente · </span>
+                Non nominato in scheda · {clinical.indication}
+              </p>
+              <p>
+                <span className="text-slate-500">Prestazione · </span>
+                {clinical.modality} · {clinical.bodyPart}
+              </p>
+              <p>
+                <span className="text-slate-500">Quesito clinico · </span>
+                {clinical.question}
+              </p>
+              <p className="text-slate-600">{clinical.history}</p>
             </div>
           </section>
+        ) : null}
 
-          <LegalRecord clinical={clinical} mode={mode} acceptance={acceptance} onChange={onChange} />
+        <button
+          type="button"
+          onClick={() => {
+            setChatOpen((open) => !open);
+            setUnread(0);
+          }}
+          className="absolute top-3 right-3 z-20 flex h-10 items-center gap-2 rounded-full border border-[#e3e8e5] bg-white/95 px-3 text-[13px] font-medium shadow-sm"
+        >
+          <MessageCircle size={15} />
+          Parla col paziente
+          {unread > 0 ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#1d5c4b] px-1 text-[11px] text-white">{unread}</span> : null}
+        </button>
 
-          <StationCard step={3} title="Ispezione oggetti metallici" subtitle="Ispeziona una zona, poi fai rimuovere ciò che è radiopaco" done={checks[2]}>
-            <MetalInspectionPanel
-              mode={mode}
-              metals={metals}
-              inspected={acceptance.inspectedZones}
-              removed={removed}
-              onInspect={(zone) =>
-                onChange({
-                  inspectedZones: acceptance.inspectedZones.includes(zone) ? acceptance.inspectedZones : [...acceptance.inspectedZones, zone],
-                })
-              }
-              onRemove={(id) => onChange(withMetalRemoved(acceptance, id))}
-              onRestore={(id) => onChange(withMetalRestored(acceptance, id))}
-            />
-          </StationCard>
-        </div>
+        <PatientChat
+          open={chatOpen}
+          level={level}
+          fertile={fertile}
+          clinical={clinical}
+          mode={mode}
+          acceptance={acceptance}
+          onChange={onChange}
+          onCoach={setCoach}
+          onSpeaking={setSpeaking}
+          onPatientReply={() => {
+            if (!chatOpen) setUnread((count) => count + 1);
+          }}
+        />
 
-        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto rx-scroll">
-          <StationCard step={1} title="Metodica e distretto" subtitle="Quale esame descrive la richiesta?" done={checks[0] && !wrong}>
-            <p className="mb-2 text-[12px] font-medium text-slate-500">Metodica</p>
-            <div className="flex flex-wrap gap-2">
-              {MODALITIES.map(([id, label]) => (
-                <Pick key={id} on={acceptance.modality === id} onClick={() => onChange({ modality: id })}>
-                  {label}
-                </Pick>
-              ))}
-            </div>
-            <p className="mt-4 mb-2 text-[12px] font-medium text-slate-500">Distretto</p>
-            <div className="flex flex-wrap gap-2">
-              {DISTRICTS.map(([id, label]) => (
-                <Pick key={id} on={acceptance.district === id} onClick={() => onChange({ district: id })}>
-                  {label}
-                </Pick>
-              ))}
-            </div>
-            {wrong && mode === "guided" ? (
-              <p className="mt-4 rounded-2xl bg-[#fdf3e3] px-4 py-3 text-[13px] leading-snug text-[#7a4a0c]">
-                {chest
-                  ? "La richiesta descrive tosse, febbre e dolore toracico: serve la radiografia convenzionale del torace."
-                  : `La richiesta descrive ${clinical.bodyPart}: serve la radiografia convenzionale di questo distretto.`}
-              </p>
-            ) : null}
-          </StationCard>
-
-          <StationCard step={2} title="Dialogo con il paziente" subtitle="Scrivi come faresti in accettazione" done={checks[1]}>
-            <PatientChat clinical={clinical} mode={mode} acceptance={acceptance} onChange={onChange} />
-          </StationCard>
-
-          <StationCard step={5} title="Protezioni anti-X" subtitle="Registra la scelta per questo esame" done={checks[4]}>
-            <div className="grid gap-2">
-              <Pick on={acceptance.protection === "collimation"} onClick={() => onChange({ protection: "collimation" })}>
-                Nessuna schermatura gonadica o a contatto di routine: ottimizzazione con collimazione e tecnica
-              </Pick>
-              <Pick on={acceptance.protection === "contact"} onClick={() => onChange({ protection: "contact" })}>
-                Applica schermatura nel campo di esposizione
-              </Pick>
-              <Pick on={acceptance.protection === "apron"} onClick={() => onChange({ protection: "apron" })}>
-                Camice piombato sul distretto extra-campo
-              </Pick>
-            </div>
-            {mode === "guided" && acceptance.protection === "contact" ? (
-              <p className="mt-3 text-[12px] leading-snug text-slate-500">
-                {chest
-                  ? "Sul torace la schermatura a contatto dentro il fascio non è più la pratica di routine."
-                  : "La schermatura a contatto dentro il fascio non è la pratica di routine: si ottimizza con collimazione e tecnica."}
-              </p>
-            ) : null}
-          </StationCard>
-
-          <StationCard step={6} title="Istruzione prima del posizionamento" done={checks[5]}>
-            <div className="grid gap-2">
-              <Pick on={acceptance.instruction === "posture"} onClick={() => onChange({ instruction: "posture" })}>
-                {clinical.requiresBreathHold === false
-                  ? "Spiegare la posizione e chiedere di non muovere l'arto"
-                  : clinical.breathTarget === "ESP"
-                    ? "Spiegare la posizione e l'apnea espiratoria"
-                    : "Spiegare postura, antiversione delle spalle e apnea inspiratoria"}
-              </Pick>
-              <Pick on={acceptance.instruction === "none"} onClick={() => onChange({ instruction: "none" })}>
-                Nessuna istruzione: il paziente si sistema da solo
-              </Pick>
-            </div>
-          </StationCard>
-        </div>
+        <ActionDock
+          tab={dock}
+          onTab={setDock}
+          clinical={clinical}
+          mode={mode}
+          level={level}
+          acceptance={acceptance}
+          expected={expected}
+          wrong={wrong}
+          fertile={fertile}
+          metals={metals}
+          onChange={onChange}
+        />
       </div>
 
       <ActionBar>
         <div className="flex items-center gap-3">
-          <div className="flex gap-1">
+          <div className="flex gap-1" aria-hidden="true">
             {checks.map((ok, index) => (
-              <span key={index} className={`h-2 w-6 rounded-full ${ok ? "bg-[#1d5c4b]" : "bg-[#e9edeb]"}`} />
+              <span key={index} className={`h-1.5 w-5 rounded-full ${ok ? (mode === "exam" ? "bg-[#8aa39a]" : "bg-[#1d5c4b]") : "bg-[#e9edeb]"}`} />
             ))}
           </div>
-          <span className="text-[13px] text-slate-600">
-            {done} di {checks.length} verifiche completate
-          </span>
+          {mode === "exam" ? (
+            <span className="text-[12px] text-slate-500">Accettazione</span>
+          ) : (
+            <span className="text-[13px] text-slate-600">
+              {done} di {checks.length}
+            </span>
+          )}
         </div>
         <button type="button" disabled={gap !== null} onClick={onNext} className={primaryBtn}>
           {gap ?? (
             <>
-              Accompagna in Sala RX
+              Procedi in Sala RX
               <ArrowRight size={16} />
             </>
           )}
@@ -215,123 +243,210 @@ export function StationAcceptance({
   );
 }
 
-function LegalRecord({
+function ActionDock({
+  tab,
+  onTab,
   clinical,
   mode,
+  level,
   acceptance,
+  expected,
+  wrong,
+  fertile,
+  metals,
   onChange,
 }: {
+  tab: DockTab | null;
+  onTab: (tab: DockTab | null) => void;
   clinical: ClinicalCase;
   mode: SimMode;
+  level: Coach;
   acceptance: Acceptance;
+  expected: Acceptance["district"];
+  wrong: boolean;
+  fertile: boolean;
+  metals: ReturnType<typeof caseMetals>;
   onChange: (patch: Partial<Acceptance>) => void;
 }) {
-  const applicable = pregnancyApplicable(clinical);
-  const risDone = Boolean(acceptance.risMatch && acceptance.sideChecked && acceptance.consentObtained && acceptance.pregnancyStatus);
+  const [shield, setShield] = useState<Acceptance["protection"]>(acceptance.protection);
+  const tabs: [DockTab, string][] = [
+    ["exam", "Metodica"],
+    ["shield", "Protezioni"],
+    ["prep", "Istruzioni"],
+  ];
+  const choose = (next: DockTab) => onTab(tab === next ? null : next);
   return (
-    <StationCard step={4} title="Tutela, consenso e lato" subtitle="Registra ciò che hai verificato. La scelta resta nel fascicolo." done={risDone}>
-      <div className="space-y-4">
-        <div>
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <p className="text-[13px] font-medium">Richiesta RIS e lato</p>
-            <StatusPill done={Boolean(acceptance.risMatch && acceptance.sideChecked)} />
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Pick on={acceptance.risMatch === "confirmed"} onClick={() => onChange({ risMatch: "confirmed" })}>
-              Corrispondenza confermata
-            </Pick>
-            <Pick on={acceptance.risMatch === "mismatch"} onClick={() => onChange({ risMatch: "mismatch" })}>
-              Richiesta non coerente
-            </Pick>
-          </div>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {(
-              [
-                ["bilaterale", "Bilaterale"],
-                ["dx", "Destra"],
-                ["sx", "Sinistra"],
-              ] as const
-            ).map(([id, label]) => (
-              <Pick key={id} on={acceptance.sideChecked === id} onClick={() => onChange({ sideChecked: id })}>
-                {label}
-              </Pick>
-            ))}
-          </div>
-        </div>
-        <div className="border-t border-[#eef1ef] pt-3">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <p className="text-[13px] font-medium">Informativa, consenso e gravidanza</p>
-            <StatusPill done={acceptance.consentObtained && Boolean(acceptance.pregnancyStatus)} />
-          </div>
-          <Pick on={acceptance.consentObtained} onClick={() => onChange({ consentObtained: true })}>
-            Informativa compresa e consenso acquisito
-          </Pick>
-          {applicable ? (
-            <div className="mt-2 flex flex-wrap gap-2">
-              {(
-                [
-                  ["excluded", "Gravidanza esclusa"],
-                  ["possible", "Gravidanza possibile"],
-                  ["unknown", "Non valutabile"],
-                ] as const
-              ).map(([id, label]) => (
-                <Pick key={id} on={acceptance.pregnancyStatus === id} onClick={() => onChange({ pregnancyStatus: id, pregnancy: true })}>
-                  {label}
+    <div className="absolute bottom-3 left-3 z-20 w-[min(460px,calc(100%-5.5rem))]">
+      <div className="mb-1 flex gap-1">
+        {tabs.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={tab === id}
+            onClick={() => choose(id)}
+            className={`h-8 rounded-full px-3 text-[12px] font-medium ${tab === id ? "bg-[#141a18] text-white" : "bg-white/95 text-[#3b4743] shadow-sm"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab ? (
+        <div className="max-h-[210px] overflow-y-auto rounded-[18px] border border-[#e3e8e5] bg-white/96 p-3 shadow-lg rx-scroll">
+          {tab === "exam" ? (
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-1.5">
+                {MODALITIES.map(([id, label]) => (
+                  <Pick key={id} on={acceptance.modality === id} onClick={() => onChange({ modality: id })}>
+                    {label}
+                  </Pick>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {DISTRICTS.map(([id, label]) => (
+                  <Pick key={id} on={acceptance.district === id} onClick={() => onChange({ district: id })}>
+                    {label}
+                  </Pick>
+                ))}
+              </div>
+              {wrong && level === "base" ? (
+                <p className="text-[12px] leading-snug text-[#7a4a0c]">La richiesta indica RX {expected === "TORACE" ? "del torace" : `di ${clinical.bodyPart}`}.</p>
+              ) : null}
+              <div className="flex flex-wrap gap-1.5">
+                <Pick on={acceptance.risMatch === "confirmed"} onClick={() => onChange({ risMatch: "confirmed" })}>
+                  Quesito coerente
                 </Pick>
-              ))}
-            </div>
-          ) : (
-            <div className="mt-2">
-              <p className="text-[12px] text-slate-500">Non applicabile per profilo paziente</p>
-              <div className="mt-2">
-                <Pick on={acceptance.pregnancyStatus === "na"} onClick={() => onChange({ pregnancyStatus: "na", pregnancy: true })}>
-                  Registro: screening non applicabile
+                <Pick on={acceptance.risMatch === "mismatch"} onClick={() => onChange({ risMatch: "mismatch" })}>
+                  Non coerente
+                </Pick>
+                <Pick on={acceptance.sideChecked === "bilaterale"} onClick={() => onChange({ sideChecked: "bilaterale" })}>
+                  Bilaterale
+                </Pick>
+                <Pick on={acceptance.sideChecked === "dx"} onClick={() => onChange({ sideChecked: "dx" })}>
+                  Destra
+                </Pick>
+                <Pick on={acceptance.sideChecked === "sx"} onClick={() => onChange({ sideChecked: "sx" })}>
+                  Sinistra
                 </Pick>
               </div>
+              <div className="flex flex-wrap gap-1.5">
+                <Pick on={acceptance.consentObtained} onClick={() => onChange({ consentObtained: true })}>
+                  Consenso acquisito
+                </Pick>
+                {fertile ? (
+                  (
+                    [
+                      ["excluded", "Gravidanza esclusa"],
+                      ["possible", "Gravidanza possibile"],
+                      ["unknown", "Non valutabile"],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <Pick key={id} on={acceptance.pregnancyStatus === id} onClick={() => onChange({ pregnancyStatus: id, pregnancy: true })}>
+                      {label}
+                    </Pick>
+                  ))
+                ) : (
+                  <Pick on={acceptance.pregnancyStatus === "na"} onClick={() => onChange({ pregnancyStatus: "na", pregnancy: true })}>
+                    Screening non applicabile
+                  </Pick>
+                )}
+              </div>
             </div>
-          )}
-          {mode === "guided" && acceptance.pregnancyStatus === "possible" ? (
-            <p className="mt-2 text-[12px] text-slate-500">Una gravidanza possibile va discussa prima di esporre.</p>
+          ) : null}
+          {tab === "shield" ? (
+            <div className="space-y-2">
+              <Pick on={shield === "collimation"} onClick={() => setShield("collimation")}>
+                Nessuna schermatura di routine: collimazione e tecnica
+              </Pick>
+              <Pick on={shield === "contact"} onClick={() => setShield("contact")}>
+                Schermatura a contatto nel fascio
+              </Pick>
+              <Pick on={shield === "apron"} onClick={() => setShield("apron")}>
+                Camice piombato sul distretto extra-campo
+              </Pick>
+              <button
+                type="button"
+                disabled={!shield}
+                onClick={() => shield && onChange({ protection: shield })}
+                className={primaryBtn}
+              >
+                {acceptance.protection ? "Applicata al paziente" : "Consegna / Applica al paziente"}
+              </button>
+              {level === "base" && acceptance.protection === "contact" ? (
+                <p className="text-[12px] text-slate-500">La schermatura dentro il fascio non è la pratica di routine.</p>
+              ) : null}
+            </div>
+          ) : null}
+          {tab === "prep" ? (
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-1.5">
+                {metals.map((metal) => {
+                  const gone = removedMetalIds(acceptance).has(metal.id);
+                  return (
+                    <Pick
+                      key={metal.id}
+                      on={gone}
+                      onClick={() =>
+                        gone
+                          ? onChange(withMetalRestored(acceptance, metal.id))
+                          : onChange({
+                              ...withMetalRemoved(acceptance, metal.id),
+                              inspectedZones: acceptance.inspectedZones.includes(metal.zone)
+                                ? acceptance.inspectedZones
+                                : [...acceptance.inspectedZones, metal.zone],
+                            })
+                      }
+                    >
+                      {gone ? `${metal.label} rimosso` : `Togli ${metal.label}`}
+                    </Pick>
+                  );
+                })}
+              </div>
+              <Pick on={acceptance.instruction === "posture"} onClick={() => onChange({ instruction: "posture" })}>
+                {clinical.requiresBreathHold === false
+                  ? "Spiega la posizione e di non muovere l'arto"
+                  : clinical.breathTarget === "ESP"
+                    ? "Spiega posizione e apnea espiratoria"
+                    : "Spiega postura, spalle e apnea"}
+              </Pick>
+              <Pick on={acceptance.instruction === "none"} onClick={() => onChange({ instruction: "none" })}>
+                Nessuna istruzione
+              </Pick>
+              {mode === "guided" && level !== "advanced" ? <p className="text-[12px] text-slate-500">I metalli del distretto spariscono dalla scena quando li fai togliere.</p> : null}
+            </div>
           ) : null}
         </div>
-      </div>
-    </StationCard>
+      ) : null}
+    </div>
   );
 }
-
-function StatusPill({ done }: { done: boolean }) {
-  return (
-    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${done ? "bg-[#e6f1ec] text-[#1d5c4b]" : "bg-[#f2f4f3] text-slate-500"}`}>
-      {done ? "Confermato" : "Da verificare"}
-    </span>
-  );
-}
-
-const GUIDED_TOPICS: { key: keyof PatientMilestones | "documents"; label: string }[] = [
-  { key: "identityVerified", label: "Identità" },
-  { key: "documents", label: "Documentazione" },
-  { key: "pregnancyScreened", label: "Controindicazioni" },
-  { key: "mobilityAndPainChecked", label: "Collaborazione" },
-  { key: "metalAsked", label: "Metalli" },
-  { key: "examExplained", label: "Esame spiegato" },
-  { key: "consentObtained", label: "Consenso" },
-  { key: "instructionsGiven", label: "Istruzioni" },
-];
 
 function PatientChat({
+  open,
+  level,
+  fertile,
   clinical,
   mode,
   acceptance,
   onChange,
+  onCoach,
+  onSpeaking,
+  onPatientReply,
 }: {
+  open: boolean;
+  level: Coach;
+  fertile: boolean;
   clinical: ClinicalCase;
   mode: SimMode;
   acceptance: Acceptance;
   onChange: (patch: Partial<Acceptance>) => void;
+  onCoach: (level: Coach) => void;
+  onSpeaking: (speaking: boolean) => void;
+  onPatientReply: () => void;
 }) {
   const [messages, setMessages] = useState<PatientTurn[]>([]);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
+  const [recording, setRecording] = useState(false);
   const [milestones, setMilestones] = useState<PatientMilestones>({
     ...EMPTY_MILESTONES,
     identityVerified: acceptance.identity,
@@ -345,14 +460,18 @@ function PatientChat({
   const milestonesRef = useRef(milestones);
   const scoresRef = useRef<number[]>([]);
   const notesRef = useRef<string[]>([]);
+  const stopMic = useRef<(() => void) | null>(null);
+  const voice = dictationSupported();
 
   useEffect(() => {
     const node = threadRef.current;
     if (node) node.scrollTop = node.scrollHeight;
-  }, [messages, pending]);
+  }, [messages, pending, open]);
 
-  const send = async () => {
-    const userMessage = draft.trim();
+  useEffect(() => () => stopMic.current?.(), []);
+
+  const send = async (raw?: string) => {
+    const userMessage = (raw ?? draft).trim();
     if (!userMessage || pending) return;
     const history = historyRef.current;
     const nextHistory: PatientTurn[] = [...history, { role: "user", text: userMessage }];
@@ -360,6 +479,7 @@ function PatientChat({
     setMessages(nextHistory);
     setDraft("");
     setPending(true);
+    onSpeaking(true);
     try {
       const response = await fetch("/api/patient-chat", {
         method: "POST",
@@ -384,18 +504,17 @@ function PatientChat({
         }),
       });
       const data = (await response.json()) as Partial<PatientChatResponse> & { error?: string };
-      if (!response.ok || typeof data.reply !== "string" || !data.detectedMilestones) {
-        throw new Error(data.error || "chat");
-      }
+      if (!response.ok || typeof data.reply !== "string" || !data.detectedMilestones) throw new Error(data.error || "chat");
       const spoken: PatientTurn[] = [...nextHistory, { role: "patient", text: data.reply }];
       historyRef.current = spoken;
       setMessages(spoken);
+      onPatientReply();
       setMilestones(data.detectedMilestones);
       milestonesRef.current = data.detectedMilestones;
       const foundDocuments = mentionsPriorStudies(userMessage) || mentionsPriorStudies(data.reply);
       if (foundDocuments) setDocuments(true);
       const feedback = data.communicationFeedback;
-      if (mode === "guided" && feedback?.briefNote) setNote(feedback.briefNote);
+      if (mode === "guided" && level === "base" && feedback?.briefNote) setNote(feedback.briefNote);
       if (typeof feedback?.clarityScore === "number") scoresRef.current.push(feedback.clarityScore);
       if (feedback?.briefNote) notesRef.current = [...notesRef.current, feedback.briefNote].slice(-4);
       const clarity = scoresRef.current.length
@@ -419,77 +538,149 @@ function PatientChat({
       const spoken: PatientTurn[] = [...nextHistory, { role: "patient", text: "Mi scusi, non ho sentito. Può ripetere?" }];
       historyRef.current = spoken;
       setMessages(spoken);
+      onPatientReply();
     } finally {
       setPending(false);
+      onSpeaking(false);
     }
   };
 
-  const covered = (key: (typeof GUIDED_TOPICS)[number]["key"]) => (key === "documents" ? documents : milestones[key]);
+  const toggleMic = () => {
+    if (!voice || pending) return;
+    if (recording) {
+      stopMic.current?.();
+      stopMic.current = null;
+      setRecording(false);
+      return;
+    }
+    setRecording(true);
+    stopMic.current = startItalianDictation({
+      onPartial: setDraft,
+      onFinal: (text) => {
+        setDraft(text);
+        void send(text);
+      },
+      onEnd: () => {
+        stopMic.current = null;
+        setRecording(false);
+      },
+    });
+  };
+
+  const topics = [
+    ["identity", acceptance.identity, "Identità"],
+    ["docs", documents, "Documenti"],
+    ["preg", acceptance.pregnancy, fertile ? "Gravidanza" : "Controindicazioni"],
+    ["move", acceptance.tolerance, "Collaborazione"],
+    ["metal", milestones.metalAsked || !metalStillOn(acceptance, clinical), "Metalli"],
+    ["prep", acceptance.instruction === "posture", "Preparazione"],
+  ] as const;
 
   return (
-    <div className="flex flex-col gap-3">
-      <div ref={threadRef} className="flex h-[200px] flex-col gap-2 overflow-y-auto rounded-2xl bg-[#f5f7f6] p-3 rx-scroll" aria-live="polite">
+    <aside
+      className={`absolute top-14 right-3 bottom-3 z-20 flex w-[min(360px,calc(100%-1.5rem))] flex-col rounded-[20px] border border-[#e3e8e5] bg-white/96 shadow-lg transition duration-200 ${
+        open ? "translate-x-0 opacity-100" : "pointer-events-none translate-x-[110%] opacity-0"
+      }`}
+      aria-hidden={!open}
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-[#eef1ef] px-3 py-2">
+        <p className="text-[13px] font-semibold">Colloquio</p>
+        {mode === "guided" ? (
+          <div className="flex rounded-full bg-[#f2f4f3] p-0.5 text-[11px]">
+            {(
+              [
+                ["base", "Base"],
+                ["intermediate", "Intermedio"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={level === id}
+                onClick={() => onCoach(id)}
+                className={`h-6 rounded-full px-2 ${level === id ? "bg-white font-medium text-[#1d5c4b]" : "text-slate-500"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span className="text-[11px] text-slate-400">Esame</span>
+        )}
+      </div>
+      {level === "base" ? (
+        <div className="flex flex-wrap gap-1 border-b border-[#eef1ef] px-3 py-2">
+          {topics.map(([id, on, label]) => (
+            <span key={id} className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${on ? "bg-[#e6f1ec] text-[#1d5c4b]" : "bg-[#f2f4f3] text-slate-400"}`}>
+              {label}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {level === "intermediate" ? (
+        <p className="border-b border-[#eef1ef] px-3 py-2 text-[11px] leading-snug text-slate-500">Identità · quesito · {fertile ? "gravidanza · " : ""}metalli · preparazione</p>
+      ) : null}
+      <div ref={threadRef} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3 rx-scroll" aria-live="polite">
         {messages.length === 0 ? (
-          <p className="m-auto max-w-sm text-center text-[13px] leading-relaxed text-slate-500">
-            {mode === "guided"
-              ? "Il paziente è in accettazione. Una domanda alla volta: identità, esami precedenti, controindicazioni, collaborazione."
-              : "Il paziente è in accettazione. Parlagli come faresti in reparto."}
+          <p className="m-auto text-center text-[12px] leading-relaxed text-slate-500">
+            {level === "advanced" ? "Dialogo libero, come in accettazione." : "Una domanda alla volta, a voce o per iscritto."}
           </p>
         ) : (
           messages.map((turn, index) => (
             <p
               key={`${turn.role}-${index}`}
-              className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[14px] leading-snug ${
-                turn.role === "user"
-                  ? "ml-auto rounded-br-md bg-[#1d5c4b] text-white"
-                  : "mr-auto rounded-bl-md bg-white text-[#1f3b33] shadow-[0_1px_2px_rgba(20,26,24,0.04)]"
+              className={`max-w-[90%] rounded-2xl px-3 py-2 text-[13px] leading-snug ${
+                turn.role === "user" ? "ml-auto bg-[#1d5c4b] text-white" : "mr-auto bg-[#f5f7f6] text-[#1f3b33]"
               }`}
             >
               {turn.text}
             </p>
           ))
         )}
-        {pending ? <p className="mr-auto rounded-2xl bg-white px-3.5 py-2 text-[13px] text-slate-400">Il paziente sta rispondendo…</p> : null}
       </div>
-      {mode === "guided" ? (
-        <div className="flex flex-wrap gap-1.5">
-          {GUIDED_TOPICS.map((topic) => {
-            const on = covered(topic.key);
-            return (
-              <span
-                key={topic.key}
-                className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${on ? "bg-[#e6f1ec] text-[#1d5c4b]" : "bg-[#f2f4f3] text-slate-400"}`}
-              >
-                {topic.label}
-              </span>
-            );
-          })}
+      {level === "base" ? (
+        <div className="flex gap-1 overflow-x-auto px-3 pb-1">
+          {PROMPTS.filter((prompt) => !prompt.fertile || fertile).map((prompt) => (
+            <button
+              key={prompt.id}
+              type="button"
+              onClick={() => void send(prompt.text)}
+              className="h-7 shrink-0 rounded-full bg-[#f2f4f3] px-2.5 text-[11px] text-[#1d5c4b]"
+            >
+              {prompt.label}
+            </button>
+          ))}
         </div>
       ) : null}
       <form
-        className="flex items-center gap-2"
+        className="flex items-center gap-1.5 p-2"
         onSubmit={(event) => {
           event.preventDefault();
           void send();
         }}
       >
-        <label className="sr-only" htmlFor="patient-chat">
-          Messaggio al paziente
-        </label>
+        <button
+          type="button"
+          aria-label={voice ? (recording ? "Interrompi dettatura" : "Detta in italiano") : "Dettatura non disponibile in questo browser"}
+          title={voice ? "Parla in italiano" : "Questo browser non espone la dettatura. Il messaggio si invia comunque da tastiera."}
+          disabled={!voice || pending}
+          onClick={toggleMic}
+          className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${recording ? "animate-pulse bg-[#9b3a2f] text-white" : "bg-[#f2f4f3] text-[#1d5c4b] disabled:text-slate-300"}`}
+        >
+          <Mic size={16} />
+        </button>
         <input
-          id="patient-chat"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          placeholder="Scrivi al paziente"
+          placeholder={recording ? "Ti ascolto…" : "Scrivi al paziente"}
           maxLength={600}
-          className="h-11 min-w-0 flex-1 rounded-full border border-[#e3e8e5] bg-white px-4 text-[14px] outline-none focus:border-[#1d5c4b]"
+          className="h-10 min-w-0 flex-1 rounded-full border border-[#e3e8e5] px-3 text-[13px] outline-none focus:border-[#1d5c4b]"
         />
-        <button type="submit" className={primaryBtn} disabled={pending || draft.trim().length === 0}>
+        <button type="submit" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#1d5c4b] text-white disabled:opacity-40" disabled={pending || draft.trim().length === 0} aria-label="Invia">
           <Send size={15} />
-          Invia
         </button>
       </form>
-      {mode === "guided" && note ? <p className="text-[12px] leading-snug text-slate-500">{note}</p> : null}
-    </div>
+      {level === "base" && note ? <p className="px-3 pb-2 text-[11px] leading-snug text-slate-500">{note}</p> : null}
+    </aside>
   );
 }

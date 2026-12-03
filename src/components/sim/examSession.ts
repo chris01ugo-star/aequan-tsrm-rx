@@ -164,7 +164,7 @@ export function modalityRecognized(acceptance: Acceptance, expected: Acceptance[
   return !acceptance.itemAFailed && acceptance.modality === "RX" && acceptance.district === expected;
 }
 
-export function guidedGap(acceptance: Acceptance, expected: Acceptance["district"] = "TORACE"): string | null {
+export function guidedGap(acceptance: Acceptance, expected: Acceptance["district"] = "TORACE", clinical?: ClinicalCase): string | null {
   if (!acceptance.modality || !acceptance.district) return "Seleziona metodica e distretto";
   if (acceptance.modality !== "RX" || acceptance.district !== expected) return "Correggi metodica e distretto";
   if (!acceptance.identity) return "Conferma l'identità con il paziente";
@@ -174,7 +174,7 @@ export function guidedGap(acceptance: Acceptance, expected: Acceptance["district
   if (!acceptance.sideChecked) return "Verifica il lato anatomico";
   if (!acceptance.consentObtained) return "Registra informativa e consenso";
   if (!acceptance.pregnancyStatus) return "Registra lo screening gravidanza";
-  if (metalStillOn(acceptance)) return "Rimuovi i metalli nel fascio";
+  if (metalStillOn(acceptance, clinical)) return "Rimuovi i metalli nel fascio";
   if (!acceptance.protection) return "Registra la radioprotezione";
   if (!acceptance.instruction) return "Dai l'istruzione pre-posizionamento";
   return null;
