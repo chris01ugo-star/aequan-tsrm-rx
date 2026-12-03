@@ -1,10 +1,10 @@
-import type { CaseMetal, ChatPracticeSummary, ClinicalCase, MetalZone, PracticeRecord, QualityGrade, SimMode } from "@/types/rx";
+import type { BodyDistrict, CaseMetal, ChatPracticeSummary, ClinicalCase, MetalZone, PracticeRecord, QualityGrade, SimMode } from "@/types/rx";
 
 export type StationId = 1 | 2 | 3 | 4;
 
 export type Acceptance = {
   modality: "RX" | "TC" | "RM" | "MN" | null;
-  district: "TORACE" | "GINOCCHIO" | "ADDOME" | "RACHIDE" | null;
+  district: "TORACE" | "GINOCCHIO" | "ADDOME" | "RACHIDE" | "SPALLA" | "POLSO" | "FEMORE" | "PIEDE" | "CAVIGLIA" | null;
   identity: boolean;
   documents: boolean;
   pregnancy: boolean;
@@ -35,7 +35,7 @@ export type QualityReview = {
   visceral: boolean;
   landmarks: boolean;
   vascular: boolean;
-  pathology: "addensamento" | "nei_limiti" | "pneumotorace" | "versamento" | null;
+  pathology: string | null;
   quiz: "rule15" | "dff" | "grid" | "test" | null;
   correctiveAction?: string;
 };
@@ -139,13 +139,34 @@ export function withMetalRestored(acceptance: Acceptance, id: string): Partial<A
   };
 }
 
-export function modalityRecognized(acceptance: Acceptance): boolean {
-  return !acceptance.itemAFailed && acceptance.modality === "RX" && acceptance.district === "TORACE";
+export function expectedDistrict(clinical: { district?: BodyDistrict }): NonNullable<Acceptance["district"]> {
+  switch (clinical.district) {
+    case "addome":
+      return "ADDOME";
+    case "rachide":
+      return "RACHIDE";
+    case "spalla":
+      return "SPALLA";
+    case "polso":
+      return "POLSO";
+    case "femore":
+      return "FEMORE";
+    case "piede":
+      return "PIEDE";
+    case "caviglia":
+      return "CAVIGLIA";
+    default:
+      return "TORACE";
+  }
 }
 
-export function guidedGap(acceptance: Acceptance): string | null {
+export function modalityRecognized(acceptance: Acceptance, expected: Acceptance["district"] = "TORACE"): boolean {
+  return !acceptance.itemAFailed && acceptance.modality === "RX" && acceptance.district === expected;
+}
+
+export function guidedGap(acceptance: Acceptance, expected: Acceptance["district"] = "TORACE"): string | null {
   if (!acceptance.modality || !acceptance.district) return "Seleziona metodica e distretto";
-  if (acceptance.modality !== "RX" || acceptance.district !== "TORACE") return "Correggi metodica e distretto";
+  if (acceptance.modality !== "RX" || acceptance.district !== expected) return "Correggi metodica e distretto";
   if (!acceptance.identity) return "Conferma l'identità con il paziente";
   if (!acceptance.documents) return "Chiedi la documentazione precedente";
   if (!acceptance.tolerance) return "Verifica se può collaborare";

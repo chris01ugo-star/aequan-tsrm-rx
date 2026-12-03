@@ -106,7 +106,10 @@ export function StationConsole({
           ? "Ripeti acquisizione"
           : "Eroga RX";
   const remaining = Math.max(0, breathUntil - now);
-  const breathHeld = (breathKind === "inspire" || breathKind === "still") && remaining > 0;
+  const holdBreath = clinical.requiresBreathHold !== false;
+  const breathHeld = holdBreath
+    ? (breathKind === "inspire" || breathKind === "still") && remaining > 0
+    : breathKind === "still" && remaining > 0;
   const heat = Math.min(99, Math.round(shots.reduce((sum, item) => sum + item.technique.kvp * item.technique.mas, 0) / 80));
   const dose = shot?.dosimetry ?? null;
   const toggleChamber = (key: "left" | "center" | "right") =>
@@ -206,8 +209,16 @@ export function StationConsole({
               <Readout label="Anodo" value={`${heat}%`} />
             </div>
             <div className="mt-2 grid grid-cols-2 gap-1.5">
-              <Stepper label="kVp" value={technique.kvp} digits={0} step={1} min={50} max={140} onChange={(kvp) => onTechnique({ kvp })} />
-              <Stepper label="mAs" value={technique.mas} digits={1} step={0.5} min={0.5} max={40} onChange={(mas) => onTechnique({ mas })} />
+              <Stepper label="kVp" value={technique.kvp} digits={0} step={1} min={45} max={140} onChange={(kvp) => onTechnique({ kvp })} />
+              <Stepper
+                label="mAs"
+                value={technique.mas}
+                digits={1}
+                step={technique.mas <= 10 ? 0.5 : 1}
+                min={1}
+                max={40}
+                onChange={(mas) => onTechnique({ mas })}
+              />
             </div>
             <div className="mt-2 grid grid-cols-3 gap-1.5">
               <Segmented
@@ -278,18 +289,34 @@ export function StationConsole({
           <section className="rounded-[20px] border border-[#e9edeb] bg-white px-3 py-2">
             <p className="text-[12px] font-medium text-[#141a18]">Interfono Sala RX</p>
             <div className="mt-1.5 grid grid-cols-3 gap-1.5">
-              <VoiceButton label="Inspiri e trattenga" onClick={() => command("inspire")} />
-              <VoiceButton label="Rimanga immobile" onClick={() => command("still")} />
-              <VoiceButton label="Respiri normalmente" onClick={() => command("free")} />
+              <VoiceButton
+                label={clinical.breathTarget === "ESP" ? "Espiri e trattenga" : "Inspiri e trattenga"}
+                emphasize={holdBreath}
+                onClick={() => command("inspire")}
+              />
+              <VoiceButton
+                label={holdBreath ? "Rimanga immobile" : "Non muova l'arto"}
+                emphasize={!holdBreath}
+                onClick={() => command("still")}
+              />
+              <VoiceButton label={holdBreath ? "Respiri normalmente" : "Può rilassare l'arto"} onClick={() => command("free")} />
             </div>
             <p className="mt-1.5 text-[11px] leading-snug text-slate-600">
               {breathHeld
                 ? breathKind === "still"
-                  ? "Immobilità attiva — finestra ottimale 8s"
-                  : "Apnea inspiratoria attiva — finestra ottimale 8s"
+                  ? holdBreath
+                    ? "Immobilità attiva — finestra ottimale 8s"
+                    : "Immobilità dell'arto attiva — il motion blur si azzera"
+                  : clinical.breathTarget === "ESP"
+                    ? "Apnea espiratoria attiva — finestra ottimale 8s"
+                    : "Apnea inspiratoria attiva — finestra ottimale 8s"
                 : breathKind === "free"
-                  ? "Respiro libero: lo scatto resta senza apnea"
-                  : "Nessun comando vocale prima dello scatto"}
+                  ? holdBreath
+                    ? "Respiro libero: lo scatto resta senza apnea"
+                    : "L'arto non è stato fermato: lo scatto resta mosso"
+                  : holdBreath
+                    ? "Nessun comando vocale prima dello scatto"
+                    : "Per l'estremità il comando valido è: rimanga immobile, non muova l'arto"}
             </p>
             <div className="mt-1 h-1 overflow-hidden rounded-full bg-[#e9edeb]">
               <div className="h-full bg-[#1d5c4b]" style={{ width: breathHeld ? `${(remaining / 8000) * 100}%` : "0%" }} />
@@ -368,9 +395,13 @@ function Readout({ label, value }: { label: string; value: string }) {
   );
 }
 
-function VoiceButton({ label, onClick }: { label: string; onClick: () => void }) {
+function VoiceButton({ label, onClick, emphasize = false }: { label: string; onClick: () => void; emphasize?: boolean }) {
   return (
-    <button type="button" onClick={onClick} className="h-8 rounded-xl bg-[#f2f4f3] px-1.5 text-[10px] leading-tight text-[#141a18] hover:bg-[#e6eeea]">
+    <button
+      type="button"
+      onClick={onClick}
+      className={`h-8 rounded-xl px-1.5 text-[10px] leading-tight text-[#141a18] hover:bg-[#e6eeea] ${emphasize ? "bg-[#e6f1ec] ring-1 ring-[#1d5c4b]" : "bg-[#f2f4f3]"}`}
+    >
       {label}
     </button>
   );

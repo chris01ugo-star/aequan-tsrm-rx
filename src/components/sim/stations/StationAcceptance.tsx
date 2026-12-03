@@ -9,6 +9,7 @@ import { ActionBar, Guide, Pick, StationCard } from "@/components/sim/stations/c
 import {
   caseMetals,
   examGap,
+  expectedDistrict,
   guidedGap,
   metalStillOn,
   pregnancyApplicable,
@@ -35,9 +36,14 @@ const MODALITIES = [
 
 const DISTRICTS = [
   ["TORACE", "Torace"],
-  ["GINOCCHIO", "Ginocchio"],
   ["ADDOME", "Addome"],
   ["RACHIDE", "Rachide"],
+  ["SPALLA", "Spalla"],
+  ["POLSO", "Polso"],
+  ["FEMORE", "Femore"],
+  ["PIEDE", "Piede"],
+  ["CAVIGLIA", "Caviglia"],
+  ["GINOCCHIO", "Ginocchio"],
 ] as const;
 
 export function StationAcceptance({
@@ -53,13 +59,15 @@ export function StationAcceptance({
   onChange: (patch: Partial<Acceptance>) => void;
   onNext: () => void;
 }) {
+  const expected = expectedDistrict(clinical);
+  const chest = expected === "TORACE";
   const wrong =
     acceptance.modality !== null &&
     acceptance.district !== null &&
-    (acceptance.modality !== "RX" || acceptance.district !== "TORACE");
+    (acceptance.modality !== "RX" || acceptance.district !== expected);
   const metals = caseMetals(clinical);
   const removed = [...removedMetalIds(acceptance)];
-  const gap = mode === "guided" ? guidedGap(acceptance) : examGap(acceptance);
+  const gap = mode === "guided" ? guidedGap(acceptance, expected) : examGap(acceptance);
   const checks = [
     Boolean(acceptance.modality && acceptance.district),
     acceptance.identity && acceptance.documents && acceptance.pregnancy && acceptance.tolerance,
@@ -134,7 +142,9 @@ export function StationAcceptance({
             </div>
             {wrong && mode === "guided" ? (
               <p className="mt-4 rounded-2xl bg-[#fdf3e3] px-4 py-3 text-[13px] leading-snug text-[#7a4a0c]">
-                La richiesta descrive tosse, febbre e dolore toracico: serve la radiografia convenzionale del torace.
+                {chest
+                  ? "La richiesta descrive tosse, febbre e dolore toracico: serve la radiografia convenzionale del torace."
+                  : `La richiesta descrive ${clinical.bodyPart}: serve la radiografia convenzionale di questo distretto.`}
               </p>
             ) : null}
           </StationCard>
@@ -157,7 +167,9 @@ export function StationAcceptance({
             </div>
             {mode === "guided" && acceptance.protection === "contact" ? (
               <p className="mt-3 text-[12px] leading-snug text-slate-500">
-                Sul torace la schermatura a contatto dentro il fascio non è più la pratica di routine.
+                {chest
+                  ? "Sul torace la schermatura a contatto dentro il fascio non è più la pratica di routine."
+                  : "La schermatura a contatto dentro il fascio non è la pratica di routine: si ottimizza con collimazione e tecnica."}
               </p>
             ) : null}
           </StationCard>
@@ -165,7 +177,11 @@ export function StationAcceptance({
           <StationCard step={6} title="Istruzione prima del posizionamento" done={checks[5]}>
             <div className="grid gap-2">
               <Pick on={acceptance.instruction === "posture"} onClick={() => onChange({ instruction: "posture" })}>
-                Spiegare postura, antiversione delle spalle e apnea inspiratoria
+                {clinical.requiresBreathHold === false
+                  ? "Spiegare la posizione e chiedere di non muovere l'arto"
+                  : clinical.breathTarget === "ESP"
+                    ? "Spiegare la posizione e l'apnea espiratoria"
+                    : "Spiegare postura, antiversione delle spalle e apnea inspiratoria"}
               </Pick>
               <Pick on={acceptance.instruction === "none"} onClick={() => onChange({ instruction: "none" })}>
                 Nessuna istruzione: il paziente si sistema da solo

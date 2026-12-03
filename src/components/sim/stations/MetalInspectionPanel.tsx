@@ -9,6 +9,7 @@ const ZONES: { id: MetalZone; label: string; className: string }[] = [
   { id: "clothing", label: "Abbigliamento", className: "left-1/2 top-[46%] -translate-x-1/2" },
   { id: "wrists", label: "Polsi", className: "left-[18%] top-[48%] -translate-x-1/2" },
   { id: "pockets", label: "Tasche", className: "left-1/2 top-[64%] -translate-x-1/2" },
+  { id: "ankles", label: "Caviglie", className: "left-1/2 top-[82%] -translate-x-1/2" },
 ];
 
 export function MetalInspectionPanel({

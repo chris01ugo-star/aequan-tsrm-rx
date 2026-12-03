@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { ViewerTool } from "@/components/console/ViewerPanel";
-import { MODE_LABEL, type Acceptance, type QualityReview, type StationId } from "@/components/sim/examSession";
+import { expectedDistrict, MODE_LABEL, type Acceptance, type QualityReview, type StationId } from "@/components/sim/examSession";
 import { QuickGuideDialog } from "@/components/sim/QuickGuideDialog";
 import { StationAcceptance } from "@/components/sim/stations/StationAcceptance";
 import { StationConsole } from "@/components/sim/stations/StationConsole";
@@ -195,7 +195,7 @@ export function SimulationScreen({
           acceptance={acceptance}
           onChange={onAcceptance}
           onNext={() => {
-            if (mode === "exam" && (acceptance.modality !== "RX" || acceptance.district !== "TORACE")) {
+            if (mode === "exam" && (acceptance.modality !== "RX" || acceptance.district !== expectedDistrict(clinical))) {
               onAcceptance({ itemAFailed: true });
             }
             onStation(2);

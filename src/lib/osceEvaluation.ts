@@ -2,6 +2,7 @@ import { retrieveKnowledgeForEvaluation } from "@/data/clinicalKnowledgeBase";
 import { DRL_CHEST_PA } from "@/lib/rxPhysics";
 import type {
   Analysis,
+  BodyDistrict,
   ContextProfileId,
   Dosimetry,
   Evaluation,
@@ -19,6 +20,21 @@ export type ExamContext = {
   doorClosed?: boolean;
   profile?: ContextProfileId;
   pregnancyScreeningRequired?: boolean;
+  district?: BodyDistrict;
+  requiresGrid?: boolean;
+  recommendedAEC?: boolean;
+  recommendedFocus?: "fine" | "grosso";
+  requiresBreathHold?: boolean;
+  breathTarget?: "INSP" | "ESP" | "STILL";
+  targetKvpRange?: [number, number];
+  targetMasRange?: [number, number];
+  targetSidCm?: [number, number];
+  targetCollW?: [number, number];
+  targetCollH?: [number, number];
+  drlDap?: number;
+  drlEsd?: number;
+  recommendedStation?: "stativo" | "tavolo";
+  castTechnique?: boolean;
 };
 
 type Weights = Record<PillarId, number>;
@@ -151,7 +167,8 @@ export function composeOsce(
   const clips = analysis.collimation.clipsApices || analysis.collimation.clipsBases || analysis.collimation.clipsLateral;
   const wide = technique.collW >= 42 && technique.collH >= 42;
   const di = dosimetry.di;
-  const drlRatio = Math.max(dosimetry.dapDGyCm2, cumulativeDap) / DRL_CHEST_PA.dapDGyCm2;
+  const drlLimit = examContext.drlDap ?? DRL_CHEST_PA.dapDGyCm2;
+  const drlRatio = Math.max(dosimetry.dapDGyCm2, cumulativeDap) / drlLimit;
   const breathOk = practice?.breathCommandGiven === true;
   const breathMissing = practice?.breathCommandGiven === false;
   const laterals = technique.aecChambers.left && technique.aecChambers.right && !technique.aecChambers.center;
@@ -193,7 +210,9 @@ export function composeOsce(
     neverEvents.push({
       code: "ERR_DOSE_DRL_EXCEEDED",
       title: "Superamento grave del DRL",
-      description: "Il DAP dello scatto o il cumulativo supera il 150% del DRL del torace.",
+      description: examContext.drlDap
+        ? "Il DAP dello scatto o il cumulativo supera il 150% del DRL del distretto."
+        : "Il DAP dello scatto o il cumulativo supera il 150% del DRL del torace.",
       reference: "D.Lgs. 101/2020, artt. 157-159",
     });
   }
@@ -259,7 +278,11 @@ export function composeOsce(
   if (breathMissing) {
     quality -= 18;
     codes.push("ERR_QUAL_MOTION_BLUR");
-    qualityNotes.push("Scatto senza comando di apnea: motion blur.");
+    qualityNotes.push(
+      examContext.requiresBreathHold === false
+        ? "Scatto senza comando di immobilità: motion blur sull'arto."
+        : "Scatto senza comando di apnea: motion blur.",
+    );
   }
   if (practice?.projectionMismatch) {
     quality -= 16;
@@ -270,7 +293,11 @@ export function composeOsce(
     quality -= 14;
     qualityNotes.push("Grid cutoff periferico sulla lastra.");
   }
-  if (technique.kvp < 100 || technique.kvp > 130) quality -= 8;
+  const kvpWindow = examContext.targetKvpRange;
+  if (kvpWindow) {
+    if (technique.kvp < kvpWindow[0] - 4 || technique.kvp > kvpWindow[1] + 6) quality -= 8;
+  } else if (technique.kvp < 100 || technique.kvp > 130) quality -= 8;
+  if (examContext.castTechnique) codes.push("NOTE_CAST_TECHNIQUE");
   if (shotCount === 1 && !clips && !breathMissing && rotation <= rotationLimit) codes.push("OK_DIAGNOSTIC_FIRST_SHOT");
 
   let dose = 76;
@@ -304,8 +331,31 @@ export function composeOsce(
     dose -= profile === "urgenza_trauma" ? 16 : 8;
     codes.push("ERR_DOSE_UNNECESSARY_REPEATS");
   }
-  if (technique.exposureMode === "aec" && !laterals) dose -= 8;
-  if (technique.gridMode === "none") dose -= 8;
+  if (examContext.requiresGrid === false) {
+    if (technique.gridMode !== "none") {
+      dose -= 12;
+      codes.push("ERR_DOSE_GRID_EXTREMITY");
+      doseNotes.push("Griglia sulle estremità: aumento di dose senza guadagno diagnostico.");
+    } else doseNotes.push("Fuori griglia: scelta corretta per l'estremità.");
+    if (examContext.recommendedFocus === "fine" && technique.focal !== "FINE") {
+      dose -= 6;
+      doseNotes.push("Fuoco grosso su un'estremità: si preferisce il fuoco fine.");
+    } else if (examContext.recommendedFocus === "fine") doseNotes.push("Fuoco fine.");
+    if (examContext.recommendedAEC === false && technique.exposureMode === "aec") {
+      dose -= 8;
+      doseNotes.push("AEC non indicata: l'estremità si espone in manuale.");
+    } else if (technique.exposureMode === "manual") doseNotes.push("Esposizione manuale.");
+  } else if (examContext.requiresGrid === true) {
+    if (technique.gridMode === "none") {
+      dose -= 12;
+      codes.push("ERR_DOSE_GRID_MISSING");
+      doseNotes.push("Griglia omessa: lo scatter riduce il contrasto su questo spessore.");
+    } else doseNotes.push("Griglia inserita.");
+    if (technique.exposureMode === "aec" && !laterals && examContext.recommendedAEC === undefined) dose -= 8;
+  } else {
+    if (technique.exposureMode === "aec" && !laterals) dose -= 8;
+    if (technique.gridMode === "none") dose -= 8;
+  }
   if (Math.abs(di) <= 1 && drlRatio <= 1 && !wide && shotCount === 1) codes.push("OK_ALARA_OPTIMAL");
 
   let critical = 40;

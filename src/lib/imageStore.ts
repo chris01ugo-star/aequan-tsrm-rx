@@ -3,7 +3,8 @@
  * se il database è bloccato. Il motore 2D legge i pixel già decodificati.
  */
 
-import type { Projection } from "@/types/rx";
+import { presetById } from "@/data/anatomyPresets";
+import type { BodyDistrict, ClinicalCase, GridMode, Projection } from "@/types/rx";
 
 export type ArtifactPreset = "none" | "metal_foreign_body" | "grid_lines_moire" | "double_exposure";
 
@@ -35,6 +36,10 @@ export type UploadedRadiographSet = {
   invertSource: boolean;
   artifactPreset: ArtifactPreset;
   slots: Partial<Record<PlateSlot, StoredPlate>>;
+  /** DRL in Gy·cm² per questo set. Se assente si usa il preset anatomico. */
+  drlDapGyCm2?: number;
+  /** Griglia di riferimento per la fluenza. Se assente si usa il preset. */
+  referenceGrid?: GridMode;
 };
 
 export type EngineMode = "drr" | "plate";
@@ -283,4 +288,121 @@ export function setEngineMode(mode: EngineMode): void {
 export async function fileToStoredPlate(file: File): Promise<StoredPlate> {
   const bytes = await file.arrayBuffer();
   return { mime: file.type || "image/png", bytes };
+}
+
+let armToken = 0;
+let transientArmed = false;
+
+function savedEngineMode(): EngineMode {
+  if (typeof window === "undefined") return "drr";
+  return window.localStorage.getItem(MODE_KEY) === "plate" ? "plate" : "drr";
+}
+
+function presetIdFor(district: BodyDistrict | undefined): string {
+  if (district === "addome") return "abdomen";
+  if (district === "rachide") return "lumbar";
+  if (district === "polso" || district === "piede" || district === "caviglia") return "hand";
+  if (district === "femore") return "knee";
+  if (district === "spalla") return "custom";
+  return "chest-pa";
+}
+
+function thicknessOf(district: BodyDistrict | undefined): number {
+  if (district === "addome") return 24;
+  if (district === "rachide") return 26;
+  if (district === "spalla") return 12;
+  if (district === "femore") return 16;
+  if (district === "piede") return 5;
+  if (district === "caviglia") return 6;
+  if (district === "polso") return 4;
+  return 22;
+}
+
+function mid(range: [number, number] | undefined, fallback: number): number {
+  return range ? (range[0] + range[1]) / 2 : fallback;
+}
+
+async function findTeacherOverride(caseId: string): Promise<UploadedRadiographSet | null> {
+  const match = (set: UploadedRadiographSet) =>
+    !set.id.startsWith("builtin:") && (set.id === caseId || set.presetId === caseId || set.name.includes(caseId));
+  for (const set of memorySets.values()) {
+    if (match(set) && Object.values(set.slots).some(Boolean)) return set;
+  }
+  try {
+    const sets = await idbGetAll();
+    return sets.find((set) => match(set) && Object.values(set.slots).some(Boolean)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function restoreSavedEngine(): Promise<void> {
+  const saved = savedEngineMode();
+  memory.mode = saved;
+  if (saved !== "plate") {
+    memory.active = null;
+    memory.pixels = {};
+    revokePreviews();
+    emit();
+    return;
+  }
+  const activeId = typeof window === "undefined" ? null : window.localStorage.getItem(`${MODE_KEY}.active`);
+  if (!activeId || activeId.startsWith("builtin:")) {
+    emit();
+    return;
+  }
+  await loadRadiographSet(activeId);
+}
+
+/**
+ * Priorità: override del docente in IndexedDB per questo caso, altrimenti
+ * le radiografie reali del caso. Non scrive la modalità salvata in localStorage.
+ */
+export async function armCasePlates(clinical: ClinicalCase): Promise<void> {
+  const token = ++armToken;
+  const override = await findTeacherOverride(clinical.id);
+  if (token !== armToken) return;
+  if (override) {
+    transientArmed = false;
+    memory.mode = "plate";
+    await adoptSet(override, false);
+    return;
+  }
+  const entries = Object.entries(clinical.builtInImages ?? {}).filter((entry): entry is [PlateSlot, string] => {
+    const [slot, url] = entry;
+    return Boolean(url) && (PLATE_SLOTS as string[]).includes(slot);
+  });
+  if (entries.length === 0) {
+    if (transientArmed) {
+      transientArmed = false;
+      await restoreSavedEngine();
+    }
+    return;
+  }
+  const slots: UploadedRadiographSet["slots"] = {};
+  for (const [slot, url] of entries) {
+    const response = await fetch(url);
+    if (!response.ok) continue;
+    slots[slot] = { mime: response.headers.get("content-type") || "image/jpeg", bytes: await response.arrayBuffer() };
+  }
+  if (token !== armToken) return;
+  if (Object.keys(slots).length === 0) return;
+  const preset = presetById(presetIdFor(clinical.district));
+  const set: UploadedRadiographSet = {
+    id: `builtin:${clinical.id}`,
+    name: clinical.title,
+    presetId: preset.id,
+    refKv: mid(clinical.targetKvpRange, preset.refKv),
+    refMas: mid(clinical.targetMasRange, preset.refMas),
+    refSidCm: mid(clinical.targetSidCm, preset.refSidCm),
+    thicknessCm: thicknessOf(clinical.district),
+    invertSource: false,
+    artifactPreset: "none",
+    drlDapGyCm2: clinical.drlDap ? clinical.drlDap / 10 : preset.drlDapGyCm2,
+    referenceGrid: clinical.requiresGrid ? "focused_100" : "none",
+    slots,
+  };
+  transientArmed = true;
+  memory.mode = "plate";
+  await adoptSet(set, false);
 }

@@ -20,6 +20,11 @@ export type PlateRenderOptions = {
   breathCommandGiven?: boolean;
   /** 0 = fermo. 1 = blur da respiro non comandato. */
   motionBlurFactor?: number;
+  /**
+   * true solo sul torace: senza apnea le basi si ipoespandono.
+   * Sugli altri distretti il comando mancante produce solo motion blur.
+   */
+  hypoexpansion?: boolean;
 };
 
 export type PlateExposure = {
@@ -533,6 +538,8 @@ function activePreset(): AnatomyPreset | null {
     refMas: set.refMas,
     refSidCm: set.refSidCm,
     thicknessCm: set.thicknessCm,
+    gridMode: set.referenceGrid ?? base.gridMode,
+    drlDapGyCm2: set.drlDapGyCm2 ?? base.drlDapGyCm2,
   };
 }
 
@@ -602,7 +609,8 @@ function renderWith(
   }
   const ugPx = Math.min(2.4, (state.focalSpot === "broad" ? 1.2 : 0.6) * (oidCm(state) / Math.max(20, state.sidCm - oidCm(state))) * 18);
   if (ugPx >= 0.45) signal = blurSeparable(signal, ugPx, false);
-  if (delivered.respiration === "LIBERO") {
+  const chestMotion = options?.hypoexpansion !== false;
+  if (delivered.respiration === "LIBERO" && chestMotion) {
     const motion = Math.min(7, 1.2 + exposureTimeMs(delivered) / 14);
     const vertical = blurSeparable(signal, motion, true);
     for (let i = 0; i < signal.length; i += 1) signal[i] = signal[i] * 0.35 + vertical[i] * 0.65;
@@ -611,10 +619,10 @@ function renderWith(
   const motionFactor = breathHeld ? 0 : Math.max(0.35, options?.motionBlurFactor ?? 1);
   if (motionFactor > 0) {
     const radius = 1.4 + motionFactor * 3.2;
-    const moved = blurSeparable(signal, radius, false);
+    const moved = blurSeparable(signal, radius, !chestMotion);
     for (let y = 0; y < OUT; y += 1) {
       const caudal = y / OUT;
-      const hypo = caudal > 0.62 ? 0.9 : 1;
+      const hypo = chestMotion && caudal > 0.62 ? 0.9 : 1;
       for (let x = 0; x < OUT; x += 1) {
         const i = y * OUT + x;
         signal[i] = (signal[i] * 0.4 + moved[i] * 0.6) * hypo;

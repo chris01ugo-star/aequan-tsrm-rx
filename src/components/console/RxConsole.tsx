@@ -12,6 +12,7 @@ import {
   readPacsTools,
   resetPacsTools,
   unremovedFieldMetals,
+  expectedDistrict,
   modalityRecognized,
   type Acceptance,
   type QualityReview,
@@ -24,7 +25,7 @@ import { TirocinioView } from "@/components/valutazione/TirocinioView";
 import { CASES, DEFAULT_TECHNIQUE, getCase } from "@/data/cases";
 import { evaluateExam, presentArtifacts } from "@/lib/evaluation";
 import { evaluationFromArchive } from "@/lib/osceEvaluation";
-import { hydrateImageStore } from "@/lib/imageStore";
+import { armCasePlates, hydrateImageStore } from "@/lib/imageStore";
 import { formatClock } from "@/lib/number";
 import { clampTechnique } from "@/lib/rxGeometry";
 import {
@@ -104,6 +105,11 @@ export function RxConsole() {
   }, []);
 
   useEffect(() => {
+    if (screen !== "simulation") return;
+    void armCasePlates(clinical);
+  }, [screen, clinical]);
+
+  useEffect(() => {
     if (screen !== "simulation") {
       pausedRef.current = false;
       return;
@@ -152,6 +158,7 @@ export function RxConsole() {
     setStation(1);
     setProgressCase(id);
     setScreen("simulation");
+    void armCasePlates(getCase(id));
   }
 
   function expose(detail?: { breathHeld?: boolean }) {
@@ -168,6 +175,7 @@ export function RxConsole() {
         const plate = renderPlateExposure(draft, Date.now(), metal, {
           breathCommandGiven: breathHeld,
           motionBlurFactor: breathHeld ? 0 : 1,
+          hypoexpansion: (clinical.district ?? "torace") === "torace",
         });
         const snapshot = plate?.technique ?? techniqueForExposure(draft);
         const latent = plate?.latent ?? renderLatent(snapshot, Date.now(), metal);
@@ -192,7 +200,11 @@ export function RxConsole() {
         setSelectedIndex(exposureCount);
         setExposureCount((count) => count + 1);
         setCumulativeDap((value) => value + dosimetry.dapDGyCm2);
-        setGray(DEFAULT_WINDOW);
+        setGray(
+          plate && clinical.district && clinical.district !== "torace"
+            ? { windowWidth: 2500, windowLevel: 900, invert: false }
+            : DEFAULT_WINDOW,
+        );
         setZoom(1);
         setPanX(0);
         setPanY(0);
@@ -211,7 +223,12 @@ export function RxConsole() {
       .filter((item) => item !== shot && item.rejectReason)
       .map((item) => ({ technique: item.technique, reason: item.rejectReason as RejectReason }));
     const preview = analyzeTechnique(shot.technique);
-    const present = presentArtifacts(shot.technique, { ...preview, dosimetry: shot.dosimetry });
+    const chestExam = !clinical.district || clinical.district === "torace";
+    const present = presentArtifacts(shot.technique, { ...preview, dosimetry: shot.dosimetry }, {
+      chest: chestExam,
+      breathHeld: shot.breathHeld,
+      requiresGrid: clinical.requiresGrid,
+    });
     const sawProblem =
       quality.artifacts !== "adeguato" || quality.density === "inadeguato" || quality.acceptable === false;
     const claims: ArtifactClaim[] = sawProblem ? present : ["none"];
@@ -228,7 +245,7 @@ export function RxConsole() {
     };
     const conduct: ExamConduct = {
       mode: simMode,
-      modalityOk: modalityRecognized(acceptance),
+      modalityOk: modalityRecognized(acceptance, expectedDistrict(clinical)),
       identityConfirmed: acceptance.identity,
       pregnancyHandled: acceptance.pregnancy,
       metalsCleared: !shot.foreignMetal,
@@ -237,9 +254,9 @@ export function RxConsole() {
       instructionGiven: acceptance.instruction === "posture",
       routineContactShield: acceptance.protection === "contact",
       acceptable: quality.acceptable,
-      pathologyOk: quality.pathology === (clinical.expectedPathology ?? "addensamento"),
+      pathologyOk: quality.pathology === (clinical.expectedFinding ?? clinical.expectedPathology ?? "addensamento"),
       anatomyChecks: [quality.bone, quality.visceral, quality.landmarks, quality.vascular].filter(Boolean).length,
-      quizOk: quality.quiz === "rule15",
+      quizOk: quality.quiz === (clinical.quizCorrect ?? "rule15"),
       qualityCoherent:
         (di > 3 ? quality.density !== "adeguato" : di <= 1 ? quality.density !== "inadeguato" : true) &&
         (shot.foreignMetal ? quality.artifacts !== "adeguato" : true),
@@ -258,6 +275,21 @@ export function RxConsole() {
         doorClosed,
         profile: clinical.contextProfile ?? "ambulatoriale_standard",
         pregnancyScreeningRequired: clinical.pregnancyScreeningRequired === true,
+        district: clinical.district,
+        requiresGrid: clinical.requiresGrid,
+        recommendedAEC: clinical.recommendedAEC,
+        recommendedFocus: clinical.recommendedFocus,
+        requiresBreathHold: clinical.requiresBreathHold,
+        breathTarget: clinical.breathTarget,
+        targetKvpRange: clinical.targetKvpRange,
+        targetMasRange: clinical.targetMasRange,
+        targetSidCm: clinical.targetSidCm,
+        targetCollW: clinical.targetCollW,
+        targetCollH: clinical.targetCollH,
+        drlDap: clinical.drlDap,
+        drlEsd: clinical.drlEsd,
+        recommendedStation: clinical.recommendedStation,
+        castTechnique: clinical.castTechnique,
       },
     );
     const savedAt = formatClock(new Date());

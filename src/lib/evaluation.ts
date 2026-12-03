@@ -1,5 +1,5 @@
 import { formatNum } from "@/lib/number";
-import { defectsOf, rejectLabel } from "@/lib/rejectAnalysis";
+import { defectsOf, rejectLabel, type DefectContext } from "@/lib/rejectAnalysis";
 import { computeRoomMetrics, toRoomGeometry } from "@/lib/rxGeometry";
 import { analyzeTechnique, DRL_CHEST_PA, EI_TARGET } from "@/lib/rxPhysics";
 import { composeOsce, type ExamContext } from "@/lib/osceEvaluation";
@@ -92,7 +92,7 @@ function signed(value: number, digits: number): string {
   return value > 0 ? `+${text}` : text;
 }
 
-function exposurePoints(ei: number, di: number): { points: number; findings: Finding[] } {
+function exposurePoints(ei: number, di: number, generic = false): { points: number; findings: Finding[] } {
   const index = `DI ${signed(di, 1)} (IEC 62494-1), EI ${formatNum(ei, 0)} su target ${EI_TARGET}`;
   if (di >= -1 && di <= 1) {
     return {
@@ -100,7 +100,9 @@ function exposurePoints(ei: number, di: number): { points: number; findings: Fin
       findings: [
         {
           level: "ok",
-          text: `${index}: banda ottimale −1 … +1. Fluenza al detettore compatibile con un torace digitale.`,
+          text: generic
+            ? `${index}: banda ottimale −1 … +1. Fluenza al detettore coerente con il bersaglio di questo distretto.`
+            : `${index}: banda ottimale −1 … +1. Fluenza al detettore compatibile con un torace digitale.`,
         },
       ],
     };
@@ -111,7 +113,9 @@ function exposurePoints(ei: number, di: number): { points: number; findings: Fin
       findings: [
         {
           level: "error",
-          text: `${index}: sottoesposizione. Il rumore quantico maschera i vasi e il tenue addensamento basale.`,
+          text: generic
+            ? `${index}: sottoesposizione. Il rumore quantico maschera il dettaglio di questo distretto.`
+            : `${index}: sottoesposizione. Il rumore quantico maschera i vasi e il tenue addensamento basale.`,
         },
       ],
     };
@@ -122,7 +126,9 @@ function exposurePoints(ei: number, di: number): { points: number; findings: Fin
       findings: [
         {
           level: "error",
-          text: `${index}: dose creep. La fluenza supera il target senza guadagno diagnostico e i campi polmonari tendono a chiudersi.`,
+          text: generic
+            ? `${index}: dose creep. La fluenza supera il target del distretto senza guadagno diagnostico.`
+            : `${index}: dose creep. La fluenza supera il target senza guadagno diagnostico e i campi polmonari tendono a chiudersi.`,
         },
       ],
     };
@@ -161,7 +167,16 @@ const CLAIM_LABEL: Record<Exclude<ArtifactClaim, "none">, string> = {
 export function presentArtifacts(
   technique: Technique,
   analysis: Analysis,
+  options?: { chest?: boolean; breathHeld?: boolean; requiresGrid?: boolean },
 ): Exclude<ArtifactClaim, "none">[] {
+  if (options?.chest === false) {
+    const present: Exclude<ArtifactClaim, "none">[] = [];
+    if (analysis.dosimetry.di < -3 || analysis.dosimetry.di > 3) present.push("noise");
+    if (options.breathHeld === false) present.push("motion");
+    if (options.requiresGrid === true && technique.gridMode === "none") present.push("scatter");
+    if (options.requiresGrid === false && technique.gridMode !== "none") present.push("scatter");
+    return present;
+  }
   const present: Exclude<ArtifactClaim, "none">[] = [];
   const { faults, geometry, collimation } = analysis;
   if (faults.includes("noise") || faults.includes("underexposure")) present.push("noise");
@@ -180,6 +195,7 @@ function scoreJustification(
   present: Exclude<ArtifactClaim, "none">[],
   faults: Analysis["faults"],
   rejected: RejectedExposure[] = [],
+  defectContext?: DefectContext,
 ): { score: number; findings: Finding[]; lines: ScoreLine[] } {
   const lines: ScoreLine[] = [];
   const claimed = review.claims.filter((claim): claim is Exclude<ArtifactClaim, "none"> => claim !== "none");
@@ -263,7 +279,7 @@ function scoreJustification(
   }
 
   for (const item of rejected) {
-    const defects = defectsOf(item.technique);
+    const defects = defectsOf(item.technique, defectContext);
     const coherent = defects.includes(item.reason);
     if (coherent) {
       findings.push({
@@ -318,6 +334,14 @@ export function evaluateExam(
 ): Evaluation {
   const analysis = analyzeTechnique(technique);
   if (measured) analysis.dosimetry = measured;
+  const chestExam = !examContext.district || examContext.district === "torace";
+  const defectContext: DefectContext | undefined = chestExam
+    ? undefined
+    : {
+        district: examContext.district,
+        requiresGrid: examContext.requiresGrid,
+        recommendedAEC: examContext.recommendedAEC,
+      };
   const { dosimetry, geometry, collimation, faults } = analysis;
 
   const kvp = kvpPoints(technique.kvp);
@@ -430,7 +454,7 @@ export function evaluateExam(
     });
   }
 
-  const image: ScoreSection = {
+  let image: ScoreSection = {
     id: "image",
     title: "Parametri di Acquisizione e Qualità Immagine",
     max: 10,
@@ -614,7 +638,7 @@ export function evaluateExam(
     });
   }
 
-  const positioning: ScoreSection = {
+  let positioning: ScoreSection = {
     id: "position",
     title: "Posizionamento e Centraggio Anatomico",
     max: 8,
@@ -724,7 +748,7 @@ export function evaluateExam(
     });
   }
 
-  const dose: ScoreSection = {
+  let dose: ScoreSection = {
     id: "dose",
     title: "Ottimizzazione Dose e Criteri ALARA",
     max: 7,
@@ -737,8 +761,20 @@ export function evaluateExam(
     ],
   };
 
-  const present = presentArtifacts(technique, analysis);
-  const justification = scoreJustification(review, present, faults, rejected);
+  if (!chestExam) {
+    image = districtImage(technique, dosimetry, conduct, examContext);
+    positioning = districtPosition(technique, conduct, examContext);
+    dose = districtDose(technique, dosimetry, shotCount, cumulativeDap, examContext);
+  }
+
+  const present = presentArtifacts(technique, analysis, chestExam
+    ? undefined
+    : {
+        chest: false,
+        breathHeld: conduct.practice?.breathCommandGiven,
+        requiresGrid: examContext.requiresGrid,
+      });
+  const justification = scoreJustification(review, present, faults, rejected, defectContext);
 
   const artifacts: ScoreSection = {
     id: "artifacts",
@@ -793,7 +829,7 @@ export function evaluateExam(
     blocked: official.blocked,
     blocking: official.blocking,
     summary,
-    geometryEvidence: buildGeometryEvidence(technique, analysis, rejected),
+    geometryEvidence: buildGeometryEvidence(technique, analysis, rejected, chestExam ? undefined : examContext),
     practice: conduct.practice,
     ...osce,
   };
@@ -998,11 +1034,299 @@ function aecFindings(technique: Technique): Finding[] {
   ];
 }
 
+function fits(value: number, range: [number, number] | undefined, slack = 0): boolean {
+  if (!range) return true;
+  return value >= range[0] - slack && value <= range[1] + slack;
+}
+
+function districtImage(
+  technique: Technique,
+  dosimetry: Dosimetry,
+  conduct: ExamConduct,
+  examContext: ExamContext,
+): ScoreSection {
+  const findings: Finding[] = [];
+  const range = examContext.targetKvpRange;
+  const kvp = technique.kvp;
+  let kvpScore = 0.4;
+  if (range && kvp >= range[0] && kvp <= range[1]) {
+    kvpScore = 3.5;
+    findings.push({ level: "ok", text: `kVp ${formatNum(kvp, 0)} dentro ${range[0]}–${range[1]} per questo distretto.` });
+  } else if (range && fits(kvp, range, 8)) {
+    kvpScore = 2.6;
+    findings.push({ level: "warn", text: `kVp ${formatNum(kvp, 0)} vicino ma fuori da ${range[0]}–${range[1]}.` });
+  } else {
+    findings.push({
+      level: "error",
+      text: `kVp ${formatNum(kvp, 0)} lontano dal bersaglio ${range ? `${range[0]}–${range[1]}` : "del distretto"}. La scala di contrasto non è quella di questo esame.`,
+    });
+  }
+  const exposure = exposurePoints(dosimetry.ei, dosimetry.di, true);
+  findings.push(...exposure.findings);
+  let gridPoints = 1.5;
+  if (examContext.requiresGrid) {
+    if (technique.gridMode === "none") {
+      gridPoints = 0.2;
+      findings.push({ level: "error", text: "Griglia rimossa: su questo spessore lo scatter cancella il contrasto." });
+    } else {
+      findings.push({ level: "ok", text: "Griglia inserita, come richiesto dallo spessore del distretto." });
+    }
+  } else if (technique.gridMode === "none") {
+    findings.push({ level: "ok", text: "Fuori griglia: corretto per polso, piede e caviglia. Inserirla aumenterebbe solo la dose." });
+  } else {
+    gridPoints = 0.2;
+    findings.push({ level: "error", text: "Griglia su un'estremità: dose inutile, senza un guadagno di contrasto che la giustifichi." });
+  }
+  let focalPoints = 1;
+  if (examContext.recommendedFocus === "fine") {
+    if (technique.focal === "FINE") findings.push({ level: "ok", text: "Fuoco fine: penombra contenuta sull'estremità." });
+    else {
+      focalPoints = 0.3;
+      findings.push({ level: "error", text: "Fuoco grosso su un segmento sottile: la penombra sfoca le corticali." });
+    }
+  } else if (technique.focal === "FINE") {
+    focalPoints = 0.8;
+    findings.push({ level: "ok", text: "Fuoco fine accettabile anche dove il riferimento è il fuoco grosso." });
+  } else {
+    findings.push({ level: "ok", text: "Fuoco grosso coerente con lo spessore del distretto." });
+  }
+  const held = conduct.practice?.breathCommandGiven === true;
+  let sharpPoints = 1;
+  if (held) {
+    findings.push({
+      level: "ok",
+      text: examContext.requiresBreathHold === false ? "Comando di immobilità dato: il motion blur è azzerato." : "Comando di apnea dato prima dello scatto.",
+    });
+  } else {
+    sharpPoints = 0.15;
+    findings.push({
+      level: "error",
+      text:
+        examContext.requiresBreathHold === false
+          ? "Manca il comando «non muova l'arto»: sull'estremità compare un motion blur direzionale."
+          : "Manca il comando di apnea: motion blur sul distretto.",
+    });
+  }
+  if (examContext.recommendedAEC === false && technique.exposureMode === "aec") {
+    findings.push({ level: "error", text: "AEC su un'estremità: si espone in manuale, a basso kVp." });
+  } else if (examContext.recommendedAEC === false) {
+    findings.push({ level: "ok", text: "Esposizione manuale, indicata su questo distretto." });
+  } else if (technique.exposureMode === "aec") {
+    findings.push({ level: "ok", text: "AEC attiva. Su addome, rachide e spalla la camera centrale è una scelta valida." });
+  }
+  return {
+    id: "image",
+    title: "Parametri di Acquisizione e Qualità Immagine",
+    max: 10,
+    score: clampScore(kvpScore + exposure.points + gridPoints + focalPoints + sharpPoints, 10),
+    findings,
+    lines: [
+      { label: "kVp e penetrazione", points: round1(kvpScore), max: 3.5 },
+      { label: "Esposizione ed EI", points: round1(exposure.points), max: 3 },
+      { label: "Griglia", points: round1(gridPoints), max: 1.5 },
+      { label: "Macchia focale", points: round1(focalPoints), max: 1 },
+      { label: "Nitidezza", points: round1(Math.max(0, sharpPoints)), max: 1 },
+    ],
+  };
+}
+
+function districtPosition(technique: Technique, conduct: ExamConduct, examContext: ExamContext): ScoreSection {
+  const findings: Finding[] = [];
+  const projectionPoints = conduct.practice?.projectionMismatch ? 0.6 : 2;
+  findings.push({
+    level: conduct.practice?.projectionMismatch ? "warn" : "ok",
+    text: conduct.practice?.projectionMismatch
+      ? "La proiezione scelta non ha una lastra dedicata: il motore ha usato la prima disponibile."
+      : `Proiezione ${technique.projection} coerente con le viste del caso.`,
+  });
+  const table = examContext.recommendedStation === "tavolo";
+  let decubitusPoints = 1;
+  if (table && technique.decubitus !== "SUPINO" && (examContext.district === "femore" || examContext.district === "addome")) {
+    decubitusPoints = 0.4;
+    findings.push({ level: "warn", text: "Il caso si esegue supino sul tavolo." });
+  } else {
+    findings.push({
+      level: "ok",
+      text: table ? "Stazione al tavolo coerente con il distretto." : "Stazione allo stativo coerente con il distretto.",
+    });
+  }
+  const held = conduct.practice?.breathCommandGiven === true;
+  const breathPoints = held ? 1.5 : 0.15;
+  findings.push({
+    level: held ? "ok" : "error",
+    text: held
+      ? examContext.breathTarget === "ESP"
+        ? "Apnea registrata. Sull'addome e sul rachide l'apnea è espiratoria."
+        : "Il paziente è stato fermato prima dello scatto."
+      : "Nessun comando vocale utile prima dell'esposizione.",
+  });
+  const collOk = fits(technique.collW, examContext.targetCollW, 2) && fits(technique.collH, examContext.targetCollH, 2);
+  const collWide =
+    examContext.targetCollW !== undefined &&
+    examContext.targetCollH !== undefined &&
+    (technique.collW > examContext.targetCollW[1] + 8 || technique.collH > examContext.targetCollH[1] + 8);
+  const collPoints = collOk ? 1.5 : collWide ? 0.7 : 0.9;
+  findings.push({
+    level: collOk ? "ok" : "warn",
+    text: collOk
+      ? `Collimazione ${formatNum(technique.collW, 0)}×${formatNum(technique.collH, 0)} cm dentro il campo del distretto.`
+      : `Campo ${formatNum(technique.collW, 0)}×${formatNum(technique.collH, 0)} cm fuori dal bersaglio di collimazione.`,
+  });
+  const rotation = Math.abs(technique.patientRotationDeg);
+  const rotationPoints = rotation <= 5 ? 1 : rotation <= 10 ? 0.4 : 0.1;
+  findings.push({
+    level: rotation <= 5 ? "ok" : rotation <= 10 ? "warn" : "error",
+    text: `Rotazione ${signed(technique.patientRotationDeg, 0)}°. Oltre 10° si cerca la lastra obliqua, se il caso la prevede.`,
+  });
+  const shoulderPoints = 0.5;
+  findings.push({ level: "ok", text: "Il criterio delle scapole appartiene al torace e non si applica a questo distretto." });
+  let markerPoints = 0.5;
+  if (technique.markerSide === "none") {
+    markerPoints = 0;
+    findings.push({ level: "error", text: "Marker anatomico assente: il lato non è identificabile (EUR 16260)." });
+  } else {
+    findings.push({ level: "ok", text: `Marker ${technique.markerSide} nel campo.` });
+  }
+  return {
+    id: "position",
+    title: "Posizionamento e Centraggio Anatomico",
+    max: 8,
+    score: clampScore(projectionPoints + decubitusPoints + breathPoints + collPoints + rotationPoints + shoulderPoints + markerPoints, 8),
+    findings,
+    lines: [
+      { label: "Proiezione", points: round1(projectionPoints), max: 2 },
+      { label: "Decubito", points: round1(decubitusPoints), max: 1 },
+      { label: "Respiro", points: round1(breathPoints), max: 1.5 },
+      { label: "Inclusione del campo", points: round1(collPoints), max: 1.5 },
+      { label: "Simmetria ±3°", points: round1(rotationPoints), max: 1 },
+      { label: "Scapole", points: round1(shoulderPoints), max: 0.5 },
+      { label: "Marker", points: round1(markerPoints), max: 0.5 },
+    ],
+  };
+}
+
+function districtDose(
+  technique: Technique,
+  dosimetry: Dosimetry,
+  shotCount: number,
+  cumulativeDap: number,
+  examContext: ExamContext,
+): ScoreSection {
+  const drlDap = examContext.drlDap ?? DRL_CHEST_PA.dapDGyCm2;
+  const drlEsd = examContext.drlEsd ?? DRL_CHEST_PA.esdMgy;
+  const doseRatioEsd = dosimetry.esdMgy / drlEsd;
+  const doseRatioDap = dosimetry.dapDGyCm2 / drlDap;
+  const band = (ratio: number, max: number) => {
+    if (ratio <= 1) return max;
+    if (ratio <= 1.35) return max * 0.62;
+    if (ratio <= 2) return max * 0.28;
+    return 0;
+  };
+  let esdPoints = band(doseRatioEsd, 2.5);
+  let dapPoints = band(doseRatioDap, 2.5);
+  const findings: Finding[] = [];
+  findings.push({
+    level: dosimetry.esdMgy <= drlEsd ? "ok" : "error",
+    text: `ESD ${formatNum(dosimetry.esdMgy, 3)} mGy rispetto al DRL di ${formatNum(drlEsd, 2)} mGy del distretto.`,
+  });
+  findings.push({
+    level: dosimetry.dapDGyCm2 <= drlDap ? "ok" : "error",
+    text: `DAP ${formatNum(dosimetry.dapDGyCm2, 2)} dGy·cm² rispetto al DRL di ${formatNum(drlDap, 2)} dGy·cm².`,
+  });
+  if (dosimetry.di < -3) {
+    esdPoints *= 0.45;
+    dapPoints *= 0.45;
+    findings.push({ level: "error", text: "Dose numerica bassa ma immagine non diagnostica. ALARA non è sottoesporre." });
+  }
+  let optim = 2;
+  const sid = examContext.targetSidCm;
+  if (sid && (technique.dff < sid[0] - 5 || technique.dff > sid[1] + 15)) {
+    optim -= 0.5;
+    findings.push({ level: "warn", text: `SID ${formatNum(technique.dff, 0)} cm fuori da ${sid[0]}–${sid[1]} cm.` });
+  } else if (sid) {
+    findings.push({ level: "ok", text: `SID ${formatNum(technique.dff, 0)} cm nel bersaglio ${sid[0]}–${sid[1]} cm.` });
+  }
+  if (examContext.requiresGrid === false && technique.gridMode !== "none") {
+    optim -= 0.8;
+    findings.push({ level: "error", text: "Griglia sulle estremità: la dose sale senza migliorare la lettura." });
+  } else if (examContext.requiresGrid === true && technique.gridMode === "none") {
+    optim -= 0.8;
+    findings.push({ level: "error", text: "Griglia omessa su un distretto spesso: si perde contrasto e spesso si compensa alzando i mAs." });
+  } else if (examContext.requiresGrid === false && technique.focal === "FINE" && technique.exposureMode === "manual") {
+    findings.push({ level: "ok", text: "Estremità ottimizzata: fuori griglia, fuoco fine, manuale." });
+  }
+  if (shotCount > 1) {
+    optim -= Math.min(1.1, (shotCount - 1) * 0.45);
+    findings.push({
+      level: shotCount > 2 ? "error" : "warn",
+      text: `${shotCount} esposizioni. DAP cumulativo ${formatNum(cumulativeDap, 2)} dGy·cm².`,
+    });
+  }
+  return {
+    id: "dose",
+    title: "Ottimizzazione Dose e Criteri ALARA",
+    max: 7,
+    score: clampScore(esdPoints + dapPoints + optim, 7),
+    findings,
+    lines: [
+      { label: "ESD rispetto al DRL", points: round1(esdPoints), max: 2.5 },
+      { label: "DAP rispetto al DRL", points: round1(dapPoints), max: 2.5 },
+      { label: "Ottimizzazione", points: round1(Math.max(0, optim)), max: 2 },
+    ],
+  };
+}
+
+function districtEvidence(
+  technique: Technique,
+  analysis: Analysis,
+  rejected: RejectedExposure[],
+  district: ExamContext,
+): GeometryEvidence[] {
+  const rows: GeometryEvidence[] = [];
+  const range = district.targetKvpRange;
+  rows.push({
+    cause: `kVp ${formatNum(technique.kvp, 0)}`,
+    evidence: range ? `Bersaglio del distretto ${range[0]}–${range[1]} kVp.` : "kVp valutato sul bersaglio del caso.",
+  });
+  rows.push({
+    cause: `DI ${signed(analysis.dosimetry.di, 1)}`,
+    evidence: "Il DI è calcolato rispetto al bersaglio di kVp e mAs del distretto, non rispetto al torace.",
+  });
+  rows.push({
+    cause: technique.gridMode === "none" ? "Griglia fuori" : "Griglia inserita",
+    evidence: district.requiresGrid
+      ? "Questo distretto richiede la griglia."
+      : "Questo distretto si esegue fuori griglia.",
+  });
+  rows.push({
+    cause: `Campo ${formatNum(technique.collW, 0)}×${formatNum(technique.collH, 0)} cm`,
+    evidence: "La collimazione si giudica sul campo del distretto, non sugli apici polmonari.",
+  });
+  for (const item of rejected) {
+    const coherent = defectsOf(item.technique, district.district && district.district !== "torace" ? district : undefined).includes(item.reason);
+    rows.push({
+      cause: `Scatto scartato · ${rejectLabel(item.reason)}`,
+      evidence: coherent
+        ? "Il motivo di rifiuto corrisponde a un difetto misurato su quell'esposizione."
+        : "Il motivo di rifiuto non corrisponde ai difetti misurati su quell'esposizione.",
+    });
+  }
+  rows.push({
+    cause: technique.markerSide === "none" ? "Marker assente" : `Marker ${technique.markerSide}`,
+    evidence: technique.markerSide === "none" ? "Lato non identificabile." : `Marker ${technique.markerSide} nel campo.`,
+  });
+  return rows;
+}
+
 function buildGeometryEvidence(
   technique: Technique,
   analysis: Analysis,
   rejected: RejectedExposure[] = [],
+  district?: ExamContext,
 ): GeometryEvidence[] {
+  if (district && district.district && district.district !== "torace") {
+    return districtEvidence(technique, analysis, rejected, district);
+  }
   const state = toRoomGeometry(technique);
   const metrics = computeRoomMetrics(state);
   const rows: GeometryEvidence[] = [];
@@ -1108,7 +1432,7 @@ function buildGeometryEvidence(
     });
   }
   for (const item of rejected) {
-    const coherent = defectsOf(item.technique).includes(item.reason);
+    const coherent = defectsOf(item.technique, district?.district && district.district !== "torace" ? district : undefined).includes(item.reason);
     rows.push({
       cause: `Scatto scartato · ${rejectLabel(item.reason)}`,
       evidence: coherent
