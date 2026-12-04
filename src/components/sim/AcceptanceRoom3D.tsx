@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { createEquipment, ROOM_ONLY_LAYER } from "@/lib/room3dEquipment";
@@ -41,6 +41,19 @@ const WALK_FROM = new THREE.Vector3(-108, 128, 148);
 const WALK_TO = new THREE.Vector3(-72, 128, -28);
 const TRAVEL_YAW = Math.atan2(WALK_TO.x - WALK_FROM.x, WALK_TO.z - WALK_FROM.z);
 const WALK_MS = 1800;
+const CAMERA_TWEEN_MS = 650;
+
+export type AcceptanceView = "interview" | "profile" | "metals" | "room" | "center";
+
+/** Pose di colloquio, relative al paziente fermo. Lo yaw di ingresso guarda verso −Z. */
+function acceptancePose(view: AcceptanceView, anchor: THREE.Vector3) {
+  const at = (x: number, y: number, z: number) => anchor.clone().add(new THREE.Vector3(x, y, z));
+  if (view === "interview") return { position: at(22, 36, -128), target: at(0, 18, 2) };
+  if (view === "profile") return { position: at(148, 32, 6), target: at(0, 12, 0) };
+  if (view === "metals") return { position: at(46, 18, -54), target: at(0, -8, 6) };
+  if (view === "room") return { position: new THREE.Vector3(188, 196, 132), target: new THREE.Vector3(-24, 108, -36) };
+  return { position: at(96, 34, -210), target: at(0, 8, 0) };
+}
 
 function easeInOut(t: number) {
   return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
@@ -57,7 +70,9 @@ export function AcceptanceRoom3D({
   protection,
   removedIds,
   metals,
-  focusTick,
+  view,
+  viewTick,
+  onUserMove,
 }: {
   clinical: ClinicalCase;
   mode: SimMode;
@@ -65,14 +80,24 @@ export function AcceptanceRoom3D({
   protection: Acceptance["protection"];
   removedIds: string[];
   metals: CaseMetal[];
-  focusTick: number;
+  view: AcceptanceView | null;
+  viewTick: number;
+  onUserMove?: () => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const speakingRef = useRef(speaking);
   const protectionRef = useRef(protection);
   const removedRef = useRef(removedIds);
   const metalsRef = useRef(metals);
-  const focusRef = useRef(focusTick);
+  const viewRef = useRef(view);
+  const tickRef = useRef(viewTick);
+  const onUserMoveRef = useRef(onUserMove);
+
+  useLayoutEffect(() => {
+    viewRef.current = view;
+    tickRef.current = viewTick;
+    onUserMoveRef.current = onUserMove;
+  }, [view, viewTick, onUserMove]);
 
   useEffect(() => {
     speakingRef.current = speaking;
@@ -86,9 +111,6 @@ export function AcceptanceRoom3D({
   useEffect(() => {
     metalsRef.current = metals;
   }, [metals]);
-  useEffect(() => {
-    focusRef.current = focusTick;
-  }, [focusTick]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -106,7 +128,7 @@ export function AcceptanceRoom3D({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    renderer.domElement.className = "absolute inset-0 h-full w-full";
+    renderer.domElement.className = "absolute inset-0 block h-full w-full";
     renderer.domElement.style.touchAction = "none";
     host.prepend(renderer.domElement);
 
@@ -219,19 +241,18 @@ export function AcceptanceRoom3D({
     controls.maxPolarAngle = Math.PI * 0.49;
     controls.enablePan = true;
 
-    const frameOf = (point: THREE.Vector3) => ({
-      position: new THREE.Vector3(point.x + 96, point.y + 34, point.z - 210),
-      target: new THREE.Vector3(point.x, point.y + 8, point.z),
-    });
-    const home = frameOf(WALK_TO);
-    camera.position.copy(home.position);
-    controls.target.copy(home.target);
+    const opening = acceptancePose("center", WALK_TO);
+    camera.position.copy(opening.position);
+    controls.target.copy(opening.target);
 
-    let appliedFocus = focusRef.current;
+    let appliedTick = tickRef.current;
     let tween: { fromP: THREE.Vector3; fromT: THREE.Vector3; toP: THREE.Vector3; toT: THREE.Vector3; start: number } | null = null;
-    controls.addEventListener("start", () => {
+    const releaseCamera = () => {
       tween = null;
-    });
+      onUserMoveRef.current?.();
+    };
+    controls.addEventListener("start", releaseCamera);
+    renderer.domElement.addEventListener("wheel", releaseCamera, { passive: true });
     controls.addEventListener("change", () => {
       const target = controls.target;
       target.x = THREE.MathUtils.clamp(target.x, -170, 150);
@@ -245,15 +266,21 @@ export function AcceptanceRoom3D({
     let ackUntil = 0;
 
     const resize = () => {
-      const width = host.clientWidth;
-      const height = host.clientHeight;
+      const width = Math.round(host.clientWidth);
+      const height = Math.round(host.clientHeight);
       if (width < 2 || height < 2) return;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       renderer.setSize(width, height, false);
-      camera.aspect = width / height;
+      camera.aspect = width / Math.max(1, height);
       camera.updateProjectionMatrix();
     };
     const observer = new ResizeObserver(resize);
     observer.observe(host);
+    const onFullscreen = () => {
+      resize();
+      requestAnimationFrame(resize);
+    };
+    document.addEventListener("fullscreenchange", onFullscreen);
     resize();
 
     const paintAccessories = (pulse: number) => {
@@ -341,9 +368,11 @@ export function AcceptanceRoom3D({
       rig.patient.rotation.z = Math.sin(idle * 0.8) * (arrived ? 0.014 : 0.028) + swing * 0.02;
       paintAccessories(ack);
 
-      if (focusRef.current !== appliedFocus) {
-        appliedFocus = focusRef.current;
-        const next = frameOf(arrived ? rig.patient.position : WALK_TO);
+      if (tickRef.current !== appliedTick) {
+        appliedTick = tickRef.current;
+        const anchor = (arrived ? rig.patient.position : WALK_TO).clone();
+        anchor.y = 128;
+        const next = acceptancePose(viewRef.current ?? "center", anchor);
         tween = {
           fromP: camera.position.clone(),
           fromT: controls.target.clone(),
@@ -353,7 +382,7 @@ export function AcceptanceRoom3D({
         };
       }
       if (tween) {
-        const t = Math.min(1, (now - tween.start) / 680);
+        const t = Math.min(1, (now - tween.start) / CAMERA_TWEEN_MS);
         const e = easeInOut(t);
         camera.position.lerpVectors(tween.fromP, tween.toP, e);
         controls.target.lerpVectors(tween.fromT, tween.toT, e);
@@ -366,7 +395,10 @@ export function AcceptanceRoom3D({
 
     return () => {
       renderer.setAnimationLoop(null);
+      document.removeEventListener("fullscreenchange", onFullscreen);
       observer.disconnect();
+      renderer.domElement.removeEventListener("wheel", releaseCamera);
+      controls.removeEventListener("start", releaseCamera);
       controls.dispose();
       rig.releaseExternal();
       geometries.forEach((geometry) => geometry.dispose());

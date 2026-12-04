@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowRight, Crosshair, FileText, MessageCircle, Mic, Send, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { AcceptanceRoom3D } from "@/components/sim/AcceptanceRoom3D";
+import { ArrowRight, Box, Crosshair, EyeOff, FileText, FlipHorizontal2, LocateFixed, Maximize2, MessageCircle, Mic, Minimize2, Send, User, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { AcceptanceRoom3D, type AcceptanceView } from "@/components/sim/AcceptanceRoom3D";
 import { primaryBtn } from "@/components/ui/buttons";
 import { ActionBar, Pick } from "@/components/sim/stations/controls";
 import {
@@ -48,6 +48,20 @@ const DISTRICTS = [
 
 type Coach = "base" | "intermediate" | "advanced";
 type DockTab = "exam" | "shield" | "prep";
+
+const TOOL_BTN =
+  "flex h-8 items-center gap-1.5 rounded-full bg-white px-3 text-[12px] font-medium text-[#141a18] shadow-[0_1px_2px_rgba(20,26,24,0.05)]";
+const FLOAT_BAR = "rounded-2xl bg-white/92 p-1 shadow-[0_4px_18px_rgba(20,26,24,0.1)] backdrop-blur";
+const FLOAT_PANEL =
+  "rounded-[22px] border border-[#e1e7e4] bg-white/95 shadow-[0_12px_40px_rgba(20,26,24,0.12)] backdrop-blur";
+
+const CAMERA_VIEWS: { id: AcceptanceView; label: string; icon: ReactNode }[] = [
+  { id: "interview", label: "Colloquio / Frontale", icon: <User size={14} /> },
+  { id: "profile", label: "Profilo", icon: <FlipHorizontal2 size={14} /> },
+  { id: "metals", label: "Dettaglio metalli", icon: <Crosshair size={14} /> },
+  { id: "room", label: "Sala intera", icon: <Box size={14} /> },
+  { id: "center", label: "Centra vista", icon: <LocateFixed size={14} /> },
+];
 
 const PROMPTS: { id: string; label: string; text: string; fertile?: boolean }[] = [
   { id: "id", label: "Identità", text: "Buongiorno, mi conferma nome e data di nascita?" },
@@ -95,21 +109,67 @@ export function StationAcceptance({
   const [chatOpen, setChatOpen] = useState(false);
   const [unread, setUnread] = useState(0);
   const [dock, setDock] = useState<DockTab | null>(null);
-  const [focusTick, setFocusTick] = useState(0);
+  const [cameraView, setCameraView] = useState<AcceptanceView | null>("center");
+  const [cameraTick, setCameraTick] = useState(0);
+  const [nativeFs, setNativeFs] = useState(false);
+  const [fallbackFs, setFallbackFs] = useState(false);
   const [coach, setCoach] = useState<Coach>(mode === "exam" ? "advanced" : "base");
   const [speaking, setSpeaking] = useState(false);
   const level: Coach = mode === "exam" ? "advanced" : coach;
+  const fullscreen = nativeFs || fallbackFs;
+  const cluttered = risOpen || chatOpen || dock !== null;
+
+  useEffect(() => {
+    const sync = () => setNativeFs(document.fullscreenElement === stageRef.current);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      if (document.fullscreenElement === stageRef.current) return;
+      if (fallbackFs) {
+        setFallbackFs(false);
+        return;
+      }
       if (risOpen) setRisOpen(false);
       else if (chatOpen) setChatOpen(false);
       else setDock(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [risOpen, chatOpen]);
+  }, [risOpen, chatOpen, fallbackFs]);
+
+  const toggleFullscreen = async () => {
+    const node = stageRef.current;
+    if (!node) return;
+    if (document.fullscreenElement === node) {
+      await document.exitFullscreen().catch(() => undefined);
+      return;
+    }
+    if (fallbackFs) {
+      setFallbackFs(false);
+      return;
+    }
+    try {
+      if (!document.fullscreenEnabled) throw new Error("fullscreen disabled");
+      await node.requestFullscreen();
+    } catch {
+      setFallbackFs(true);
+    }
+  };
+
+  const chooseCamera = (next: AcceptanceView) => {
+    setCameraView(next);
+    setCameraTick((tick) => tick + 1);
+  };
+
+  const clearOverlays = () => {
+    setRisOpen(false);
+    setChatOpen(false);
+    setDock(null);
+  };
 
   const openRis = () => {
     setRisSeen(true);
@@ -118,7 +178,14 @@ export function StationAcceptance({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
-      <div ref={stageRef} className="relative min-h-0 flex-1 overflow-hidden rounded-[24px] border border-[#e1e7e4] bg-[#e9eeeb]">
+      <div
+        ref={stageRef}
+        className={
+          fallbackFs
+            ? "fixed inset-0 z-50 min-h-0 overflow-hidden bg-[#e9eeeb]"
+            : "relative min-h-0 flex-1 overflow-hidden rounded-[24px] border border-[#e1e7e4] bg-[#e9eeeb] [&:fullscreen]:fixed [&:fullscreen]:inset-0 [&:fullscreen]:z-50 [&:fullscreen]:h-screen [&:fullscreen]:w-screen [&:fullscreen]:rounded-none [&:fullscreen]:border-0"
+        }
+      >
         <AcceptanceRoom3D
           clinical={clinical}
           mode={mode}
@@ -126,45 +193,53 @@ export function StationAcceptance({
           protection={acceptance.protection}
           removedIds={removed}
           metals={metals}
-          focusTick={focusTick}
+          view={cameraView}
+          viewTick={cameraTick}
+          onUserMove={() => setCameraView(null)}
         />
 
-        <div className="pointer-events-none absolute inset-x-3 top-3 z-30 flex items-start justify-between gap-3">
-          <div className="pointer-events-auto flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={openRis}
-              className="flex h-10 items-center gap-2 rounded-full border border-[#e3e8e5] bg-white/95 px-3 text-[13px] font-medium shadow-sm"
-            >
-              <FileText size={15} />
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-40 flex flex-wrap items-center justify-between gap-2 px-2.5 pt-2.5">
+          <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+            <button type="button" onClick={openRis} aria-pressed={risOpen} className={`${TOOL_BTN} ${risOpen ? "bg-[#141a18] text-white" : ""}`}>
+              <FileText size={14} />
               Richiesta RIS
               {risSeen ? null : <span className="h-2 w-2 rounded-full bg-[#c9852a]" aria-label="Non ancora consultata" />}
             </button>
+          </div>
+          <div className="pointer-events-auto ml-auto flex flex-wrap items-center justify-end gap-2">
+            <button type="button" onClick={clearOverlays} aria-pressed={cluttered} className={TOOL_BTN} title="Chiudi i pannelli aperti">
+              <EyeOff size={14} />
+              Vista pulita
+            </button>
             <button
               type="button"
-              onClick={() => setFocusTick((tick) => tick + 1)}
-              className="flex h-10 items-center gap-2 rounded-full border border-[#e3e8e5] bg-white/95 px-3 text-[13px] font-medium shadow-sm"
+              onClick={() => {
+                setChatOpen((open) => !open);
+                setUnread(0);
+              }}
+              aria-pressed={chatOpen}
+              className={`${TOOL_BTN} ${chatOpen ? "bg-[#141a18] text-white" : ""}`}
             >
-              <Crosshair size={15} />
-              Centra vista
+              <MessageCircle size={14} />
+              Chat paziente
+              {unread > 0 ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#1d5c4b] px-1 text-[11px] text-white">{unread}</span> : null}
+            </button>
+            <button
+              type="button"
+              onClick={() => void toggleFullscreen()}
+              aria-pressed={fullscreen}
+              aria-label={fullscreen ? "Esci da schermo intero" : "Schermo intero"}
+              title={fullscreen ? "Esci da schermo intero (Esc)" : "Schermo intero"}
+              className={TOOL_BTN}
+            >
+              {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              Schermo intero
             </button>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setChatOpen((open) => !open);
-              setUnread(0);
-            }}
-            className="pointer-events-auto flex h-10 items-center gap-2 rounded-full border border-[#e3e8e5] bg-white/95 px-3 text-[13px] font-medium shadow-sm"
-          >
-            <MessageCircle size={15} />
-            Chat paziente
-            {unread > 0 ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#1d5c4b] px-1 text-[11px] text-white">{unread}</span> : null}
-          </button>
         </div>
 
         {risOpen ? (
-          <section className="absolute top-14 left-3 z-30 flex max-h-[min(68%,420px)] w-[min(420px,calc(100%-1.5rem))] flex-col overflow-hidden rounded-[20px] border border-[#e3e8e5] bg-white shadow-[0_16px_40px_rgba(20,26,24,0.12)]">
+          <section className={`absolute top-[52px] left-3 z-30 flex max-h-[min(68%,420px)] w-[min(420px,calc(100%-1.5rem))] flex-col overflow-hidden ${FLOAT_PANEL}`}>
             <header className="flex items-start justify-between gap-3 border-b border-[#eef1ef] px-4 py-3">
               <div>
                 <p className="text-[11px] font-medium tracking-wide text-slate-500 uppercase">Richiesta {clinical.id}</p>
@@ -217,19 +292,28 @@ export function StationAcceptance({
           }}
         />
 
-        <ActionDock
-          tab={dock}
-          onTab={setDock}
-          clinical={clinical}
-          mode={mode}
-          level={level}
-          acceptance={acceptance}
-          expected={expected}
-          wrong={wrong}
-          fertile={fertile}
-          metals={metals}
-          onChange={onChange}
-        />
+        <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex items-end justify-between gap-2">
+          <ActionDock
+            tab={dock}
+            onTab={setDock}
+            clinical={clinical}
+            mode={mode}
+            level={level}
+            acceptance={acceptance}
+            expected={expected}
+            wrong={wrong}
+            fertile={fertile}
+            metals={metals}
+            onChange={onChange}
+          />
+          <div className={`pointer-events-auto flex max-w-[min(760px,58%)] flex-wrap justify-end gap-1 ${FLOAT_BAR}`}>
+            {CAMERA_VIEWS.map((item) => (
+              <ViewPreset key={item.id} active={cameraView === item.id} onClick={() => chooseCamera(item.id)} icon={item.icon}>
+                {item.label}
+              </ViewPreset>
+            ))}
+          </div>
+        </div>
       </div>
 
       <ActionBar>
@@ -305,9 +389,9 @@ function ActionDock({
   const choose = (next: DockTab) => onTab(tab === next ? null : next);
   const dot = (done: boolean) => (done ? (mode === "exam" ? "bg-[#8aa39a]" : "bg-[#1d5c4b]") : "bg-[#d7dedb]");
   return (
-    <div className="pointer-events-none absolute bottom-3 left-3 z-20 flex w-[min(440px,calc(100%-1.5rem))] flex-col items-start">
+    <div className="pointer-events-none flex w-[min(440px,calc(100%-1.5rem))] flex-col items-start">
       {tab ? (
-        <div className="pointer-events-auto mb-2 max-h-[240px] w-full overflow-y-auto rounded-[18px] border border-[#e3e8e5] bg-white/96 p-3 shadow-lg rx-scroll">
+        <div className={`pointer-events-auto mb-2 max-h-[240px] w-full overflow-y-auto p-3 rx-scroll ${FLOAT_PANEL}`}>
           <div className="mb-2 flex items-center justify-between gap-2">
             <p className="text-[13px] font-semibold">{titleOf[tab]}</p>
             <button
@@ -443,7 +527,7 @@ function ActionDock({
           ) : null}
         </div>
       ) : null}
-      <div className="pointer-events-auto inline-flex items-center gap-0.5 rounded-full border border-[#e3e8e5] bg-white/95 p-1 shadow-sm">
+      <div className="pointer-events-auto inline-flex items-center gap-0.5 rounded-full bg-white/92 p-1 shadow-[0_4px_18px_rgba(20,26,24,0.1)] backdrop-blur">
         {tabs.map(([id, label]) => (
           <button
             key={id}
@@ -466,17 +550,19 @@ type ChatBox = { x: number; y: number; w: number; h: number };
 function chatSize(stage: HTMLElement) {
   return {
     w: Math.min(340, Math.max(240, stage.clientWidth - 16)),
-    h: Math.min(440, Math.max(220, stage.clientHeight - 16)),
+    h: Math.min(440, Math.max(180, stage.clientHeight - 56)),
   };
 }
 
 function clampChat(stage: HTMLElement, box: ChatBox): ChatBox {
-  const maxX = Math.max(8, stage.clientWidth - box.w - 8);
-  const maxY = Math.max(8, stage.clientHeight - box.h - 8);
+  const minX = 8;
+  const minY = 48;
+  const maxX = Math.max(minX, stage.clientWidth - box.w - minX);
+  const maxY = Math.max(minY, stage.clientHeight - box.h - minX);
   return {
     ...box,
-    x: Math.min(maxX, Math.max(8, box.x)),
-    y: Math.min(maxY, Math.max(8, box.y)),
+    x: Math.min(maxX, Math.max(minX, box.x)),
+    y: Math.min(maxY, Math.max(minY, box.y)),
   };
 }
 
@@ -536,7 +622,7 @@ function PatientChat({
     if (!stage) return;
     const size = chatSize(stage);
     setBox((current) =>
-      clampChat(stage, current ? { ...current, ...size } : { x: stage.clientWidth - size.w - 12, y: 56, ...size }),
+      clampChat(stage, current ? { ...current, ...size } : { x: stage.clientWidth - size.w - 12, y: 52, ...size }),
     );
   }, [open, stageRef]);
 
@@ -549,7 +635,17 @@ function PatientChat({
     };
     const observer = new ResizeObserver(fit);
     observer.observe(stage);
-    return () => observer.disconnect();
+    const onFullscreen = () => {
+      fit();
+      requestAnimationFrame(fit);
+    };
+    document.addEventListener("fullscreenchange", onFullscreen);
+    window.addEventListener("resize", fit);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("fullscreenchange", onFullscreen);
+      window.removeEventListener("resize", fit);
+    };
   }, [stageRef]);
 
   useEffect(() => {
@@ -670,7 +766,7 @@ function PatientChat({
       role="dialog"
       aria-label="Chat paziente"
       aria-hidden={!open}
-      className={`absolute z-20 flex flex-col overflow-hidden rounded-[20px] border border-[#e3e8e5] bg-white/96 shadow-lg ${open && box ? "" : "hidden"}`}
+      className={`absolute z-30 flex flex-col overflow-hidden ${FLOAT_PANEL} ${open && box ? "" : "hidden"}`}
       style={box ? { left: box.x, top: box.y, width: box.w, height: box.h } : undefined}
     >
       <div
@@ -803,5 +899,33 @@ function PatientChat({
       </form>
       {level === "base" && note ? <p className="px-3 pb-2 text-[11px] leading-snug text-slate-500">{note}</p> : null}
     </aside>
+  );
+}
+
+function ViewPreset({
+  active,
+  onClick,
+  icon,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  icon: ReactNode;
+  children: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      aria-label={children}
+      title={children}
+      className={`flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium transition-colors sm:px-3 ${
+        active ? "bg-[#141a18] text-white" : "text-[#3d4743] hover:bg-[#eef2f0]"
+      }`}
+    >
+      {icon}
+      {children}
+    </button>
   );
 }
