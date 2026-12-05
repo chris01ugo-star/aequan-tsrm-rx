@@ -383,6 +383,7 @@ export function posePhantom(rig: PhantomRig, state: RoomGeometryState, training:
     item.material = skin;
   });
   rig.torso.visible = training && !glb;
+  // Sul GLB il camice è la mesh PatientGown: questo resta solo il fallback procedurale.
   rig.gown.visible = !training && !glb;
   rig.skeleton.visible = training && !glb;
   rig.t7.visible = training && !glb;

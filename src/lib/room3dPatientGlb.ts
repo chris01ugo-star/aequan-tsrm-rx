@@ -51,8 +51,11 @@ const MODEL_URL: Record<PatientRigProfile["sex"], string> = {
   F: "/models/patient-female.glb",
 };
 
-/** Quota del busto rispetto all'altezza: allinea il torace all'origine T7 della sala (128 cm su 175). */
+/** Quota del busto rispetto all'altezza: tiene T7 sull'origine della sala (128 cm su 175). */
 const CHEST_RATIO = 128 / 175;
+
+/** Altezza di scena in centimetri. I GLB sono già 1,76 m (M) e 1,64 m (F); il refit riallinea i piedi e il bun. */
+const TARGET_CM: Record<PatientRigProfile["sex"], number> = { M: 176, F: 164 };
 
 const PREFERRED: Record<BoneRole, readonly string[]> = {
   hips: ["hips", "pelvis", "hip"],
@@ -227,7 +230,7 @@ function standAndFit(source: THREE.Object3D, sex: PatientRigProfile["sex"]): THR
   orient.updateMatrixWorld(true);
 
   const measured = new THREE.Box3().setFromObject(orient).getSize(new THREE.Vector3());
-  const target = sex === "F" ? 165 : 175;
+  const target = TARGET_CM[sex];
   orient.scale.setScalar(target / Math.max(measured.y, 0.001));
   orient.updateMatrixWorld(true);
 
@@ -243,20 +246,14 @@ function standAndFit(source: THREE.Object3D, sex: PatientRigProfile["sex"]): THR
   rig.add(ground);
   ground.position.y = -target * CHEST_RATIO;
 
+  // I materiali PBR (pelle, occhi, capelli, PatientGown, PatientClothes) restano quelli del GLB.
   rig.traverse((node) => {
     const mesh = node as THREE.Mesh;
     if (!mesh.isMesh) return;
+    mesh.visible = true;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) mesh.frustumCulled = false;
-    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    materials.forEach((entry) => {
-      const physical = entry as THREE.MeshStandardMaterial;
-      if (!physical.isMeshStandardMaterial) return;
-      physical.roughness = Math.max(physical.roughness, 0.42);
-      physical.metalness = Math.min(physical.metalness, 0.08);
-      physical.envMapIntensity = 0.85;
-    });
   });
   return rig;
 }

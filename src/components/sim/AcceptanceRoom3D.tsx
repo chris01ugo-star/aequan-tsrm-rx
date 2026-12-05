@@ -7,7 +7,7 @@ import { createEquipment, ROOM_ONLY_LAYER } from "@/lib/room3dEquipment";
 import { createStudioLook } from "@/lib/room3dMaterials";
 import { createPhantom, posePhantom } from "@/lib/room3dPhantom";
 import { getPatientRigProfile } from "@/lib/room3dPatientGlb";
-import type { CaseMetal, ClinicalCase, MetalZone, RoomGeometryState, SimMode } from "@/types/rx";
+import type { CaseMetal, ClinicalCase, RoomGeometryState, SimMode } from "@/types/rx";
 import type { Acceptance } from "@/components/sim/examSession";
 
 const STANDING: RoomGeometryState = {
@@ -26,15 +26,6 @@ const STANDING: RoomGeometryState = {
   focalSpot: "broad",
   gridMode: "none",
   markerSide: "none",
-};
-
-const ZONE_AT: Record<MetalZone, [number, number, number]> = {
-  neck: [0, 28, 6],
-  chest: [0, 8, 10],
-  clothing: [0, -6, 10],
-  pockets: [10, -22, 8],
-  wrists: [24, -8, 4],
-  ankles: [8, -100, 6],
 };
 
 const WALK_FROM = new THREE.Vector3(-108, 128, 148);
@@ -68,8 +59,6 @@ export function AcceptanceRoom3D({
   mode,
   speaking,
   protection,
-  removedIds,
-  metals,
   view,
   viewTick,
   onUserMove,
@@ -87,8 +76,6 @@ export function AcceptanceRoom3D({
   const hostRef = useRef<HTMLDivElement>(null);
   const speakingRef = useRef(speaking);
   const protectionRef = useRef(protection);
-  const removedRef = useRef(removedIds);
-  const metalsRef = useRef(metals);
   const viewRef = useRef(view);
   const tickRef = useRef(viewTick);
   const onUserMoveRef = useRef(onUserMove);
@@ -105,12 +92,6 @@ export function AcceptanceRoom3D({
   useEffect(() => {
     protectionRef.current = protection;
   }, [protection]);
-  useEffect(() => {
-    removedRef.current = removedIds;
-  }, [removedIds]);
-  useEffect(() => {
-    metalsRef.current = metals;
-  }, [metals]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -124,9 +105,9 @@ export function AcceptanceRoom3D({
     renderer.setClearColor(0xe9eeeb, 1);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.domElement.className = "absolute inset-0 block h-full w-full";
     renderer.domElement.style.touchAction = "none";
@@ -135,16 +116,15 @@ export function AcceptanceRoom3D({
     const look = createStudioLook(renderer);
     const scene = new THREE.Scene();
     scene.environment = look.environment.texture;
-    scene.environmentIntensity = 0.85;
-    const sky = new THREE.HemisphereLight(0xffffff, 0xd9ddd8, 0.85);
-    const rim = new THREE.DirectionalLight(0xe6f2ec, 0.5);
-    rim.position.set(180, 190, -40);
-    const fill = new THREE.DirectionalLight(0xfff6ea, 0.35);
-    fill.position.set(-90, 70, 160);
+    scene.environmentIntensity = 0.58;
+    const sky = new THREE.HemisphereLight(0xf4f7f6, 0xc5d0cb, 0.5);
+    const rim = new THREE.DirectionalLight(0xe7f3ee, 0.42);
+    rim.position.set(36, 196, 118);
+    const fill = new THREE.DirectionalLight(0xd5e4ee, 0.46);
+    fill.position.set(128, 96, -156);
     scene.add(look.key, sky, rim, fill);
 
     const geometries: THREE.BufferGeometry[] = [];
-    const extras: THREE.Material[] = [];
     const track = (geometry: THREE.BufferGeometry) => {
       geometries.push(geometry);
       return geometry;
@@ -174,16 +154,6 @@ export function AcceptanceRoom3D({
     rig.patient.rotation.order = "YXZ";
     rig.patient.rotation.y = TRAVEL_YAW;
 
-    const markerMat = new THREE.MeshStandardMaterial({
-      color: 0xc9852a,
-      roughness: 0.45,
-      metalness: 0.2,
-      emissive: 0x8a5a12,
-      emissiveIntensity: 0.25,
-    });
-    extras.push(markerMat);
-    const markerRoot = new THREE.Group();
-    rig.patientBody.add(markerRoot);
     const apron = new THREE.Mesh(track(new THREE.BoxGeometry(30, 46, 1.4)), look.anthracite);
     apron.position.set(0, -4, 11);
     apron.visible = false;
@@ -292,21 +262,6 @@ export function AcceptanceRoom3D({
       apron.scale.setScalar(worn === "apron" ? pop : 1);
       collar.scale.setScalar(worn === "apron" ? pop : 1);
       contact.scale.setScalar(worn === "contact" ? pop : 1);
-      const removed = new Set(removedRef.current);
-      const present = metalsRef.current.filter((metal) => !removed.has(metal.id));
-      while (markerRoot.children.length > present.length) markerRoot.remove(markerRoot.children[markerRoot.children.length - 1]);
-      present.forEach((metal, index) => {
-        let mesh = markerRoot.children[index] as THREE.Mesh | undefined;
-        if (!mesh) {
-          mesh = new THREE.Mesh(track(new THREE.SphereGeometry(1.7, 12, 10)), markerMat);
-          markerRoot.add(mesh);
-        }
-        const spot = ZONE_AT[metal.zone];
-        const side = index % 2 === 0 ? 1 : -1;
-        mesh.position.set(spot[0] + side * index * 1.4, spot[1], spot[2]);
-        mesh.scale.setScalar(1);
-        mesh.visible = true;
-      });
     };
 
     renderer.setAnimationLoop(() => {
@@ -359,7 +314,7 @@ export function AcceptanceRoom3D({
       rig.avatar.pose(STANDING, getPatientRigProfile());
       rig.avatar.nudge({ arm: swing, leg, head, chest: breath * 4 + (speakingRef.current ? 0.04 : 0) });
 
-      const signature = `${protectionRef.current}|${removedRef.current.join(",")}`;
+      const signature = protectionRef.current ?? "";
       if (accessoryKey && accessoryKey !== signature) ackUntil = now + 720;
       accessoryKey = signature;
       const ack = now < ackUntil ? Math.sin(((720 - (ackUntil - now)) / 720) * Math.PI) : 0;
@@ -402,7 +357,6 @@ export function AcceptanceRoom3D({
       controls.dispose();
       rig.releaseExternal();
       geometries.forEach((geometry) => geometry.dispose());
-      extras.forEach((material) => material.dispose());
       room.dispose();
       look.dispose();
       scene.clear();

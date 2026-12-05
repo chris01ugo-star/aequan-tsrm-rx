@@ -28,14 +28,14 @@ export function createRoomScene(renderer: THREE.WebGLRenderer): {
   const look = createStudioLook(renderer);
   const scene = new THREE.Scene();
   scene.environment = look.environment.texture;
-  scene.environmentIntensity = 0.85;
+  scene.environmentIntensity = 0.58;
 
   const key = look.key;
-  const sky = new THREE.HemisphereLight(0xffffff, 0xd9ddd8, 0.85);
-  const rim = new THREE.DirectionalLight(0xe6f2ec, 0.5);
-  rim.position.set(180, 190, -40);
-  const fill = new THREE.DirectionalLight(0xfff6ea, 0.35);
-  fill.position.set(-90, 70, 160);
+  const sky = new THREE.HemisphereLight(0xf4f7f6, 0xc5d0cb, 0.5);
+  const rim = new THREE.DirectionalLight(0xe7f3ee, 0.42);
+  rim.position.set(36, 196, 118);
+  const fill = new THREE.DirectionalLight(0xd5e4ee, 0.46);
+  fill.position.set(128, 96, -156);
   scene.add(key, sky, rim, fill);
 
   const geometries: THREE.BufferGeometry[] = [];

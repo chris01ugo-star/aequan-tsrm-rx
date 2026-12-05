@@ -330,19 +330,19 @@ export function createStudioLook(renderer: THREE.WebGLRenderer): StudioLook {
     roughness: 0.35,
   });
 
-  const key = new THREE.DirectionalLight(0xfffaf2, 1.15);
-  key.position.set(-60, 300, -90);
+  const key = new THREE.DirectionalLight(0xfff1e4, 1.28);
+  key.position.set(-78, 268, -132);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
-  key.shadow.radius = 3;
+  key.shadow.radius = 6;
   key.shadow.camera.near = 40;
   key.shadow.camera.far = 480;
   key.shadow.camera.left = -160;
   key.shadow.camera.right = 160;
   key.shadow.camera.top = 160;
   key.shadow.camera.bottom = -160;
-  key.shadow.bias = -0.00025;
-  key.shadow.normalBias = 0.035;
+  key.shadow.bias = -0.00018;
+  key.shadow.normalBias = 0.05;
 
   const materials: THREE.Material[] = [
     medicalWhite,
