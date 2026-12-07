@@ -3,7 +3,7 @@
  * se il database è bloccato. Il motore 2D legge i pixel già decodificati.
  */
 
-import { presetById } from "@/data/anatomyPresets";
+import { presetById, presetForDistrict } from "@/data/anatomyPresets";
 import type { BodyDistrict, ClinicalCase, GridMode, Projection } from "@/types/rx";
 
 export type ArtifactPreset = "none" | "metal_foreign_body" | "grid_lines_moire" | "double_exposure";
@@ -299,23 +299,11 @@ function savedEngineMode(): EngineMode {
 }
 
 function presetIdFor(district: BodyDistrict | undefined): string {
-  if (district === "addome") return "abdomen";
-  if (district === "rachide") return "lumbar";
-  if (district === "polso" || district === "piede" || district === "caviglia") return "hand";
-  if (district === "femore") return "knee";
-  if (district === "spalla") return "custom";
-  return "chest-pa";
+  return presetForDistrict(district).id;
 }
 
 function thicknessOf(district: BodyDistrict | undefined): number {
-  if (district === "addome") return 24;
-  if (district === "rachide") return 26;
-  if (district === "spalla") return 12;
-  if (district === "femore") return 16;
-  if (district === "piede") return 5;
-  if (district === "caviglia") return 6;
-  if (district === "polso") return 4;
-  return 22;
+  return presetForDistrict(district).thicknessCm;
 }
 
 function mid(range: [number, number] | undefined, fallback: number): number {

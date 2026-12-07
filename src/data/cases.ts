@@ -165,6 +165,7 @@ export const CASES: ClinicalCase[] = [
       { id: "watch", label: "Orologio da polso", zone: "wrists", inField: true },
     ],
     contextProfile: "paziente_fragile",
+    cooperation: "scarsa",
     pregnancyScreeningRequired: false,
     expectedPathology: "addensamento",
     image: { kind: "procedural", region: "CHEST" },

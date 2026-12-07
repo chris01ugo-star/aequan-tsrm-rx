@@ -332,7 +332,15 @@ export function evaluateExam(
   conduct: ExamConduct = OPEN_CONDUCT,
   examContext: ExamContext = {},
 ): Evaluation {
-  const analysis = analyzeTechnique(technique);
+  const analysis = analyzeTechnique(technique, {
+    district: examContext.district,
+    weightKg: examContext.weightKg,
+    heightCm: examContext.heightCm,
+    mobility: examContext.mobility,
+    contextProfile: examContext.profile,
+    cooperation: examContext.cooperation,
+    requiresBreathHold: examContext.requiresBreathHold,
+  });
   if (measured) analysis.dosimetry = measured;
   const chestExam = !examContext.district || examContext.district === "torace";
   const defectContext: DefectContext | undefined = chestExam

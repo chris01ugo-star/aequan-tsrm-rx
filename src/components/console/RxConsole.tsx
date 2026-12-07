@@ -31,7 +31,6 @@ import { clampTechnique } from "@/lib/rxGeometry";
 import {
   aecBlocksExposure,
   analyzeTechnique,
-  computeDosimetry,
   DEFAULT_WINDOW,
   renderLatent,
   techniqueForExposure,
@@ -97,7 +96,7 @@ export function RxConsole() {
   const sessionRaw = useSyncExternalStore(subscribeSessions, getSessionSnapshot, () => "[]");
   const progress = useSyncExternalStore(subscribeProgress, getProgressSnapshot, () => "");
   const sessions = useMemo(() => readSessions(sessionRaw), [sessionRaw]);
-  const analysis = useMemo(() => analyzeTechnique(technique), [technique]);
+  const analysis = useMemo(() => analyzeTechnique(technique, clinical), [technique, clinical]);
   const completed = sessions.some((item) => item.caseId === clinical.id);
 
   useEffect(() => {
@@ -176,10 +175,11 @@ export function RxConsole() {
           breathCommandGiven: breathHeld,
           motionBlurFactor: breathHeld ? 0 : 1,
           hypoexpansion: (clinical.district ?? "torace") === "torace",
+          subject: clinical,
         });
-        const snapshot = plate?.technique ?? techniqueForExposure(draft);
-        const latent = plate?.latent ?? renderLatent(snapshot, Date.now(), metal);
-        const dosimetry = plate?.dosimetry ?? computeDosimetry(snapshot);
+        const snapshot = plate?.technique ?? techniqueForExposure(draft, clinical);
+        const latent = plate?.latent ?? renderLatent(snapshot, Date.now(), metal, clinical, breathHeld);
+        const dosimetry = plate?.dosimetry ?? analyzeTechnique(snapshot, clinical).dosimetry;
         const shot: ExposureShot = {
           index: exposureCount + 1,
           technique: snapshot,
@@ -290,6 +290,10 @@ export function RxConsole() {
         drlEsd: clinical.drlEsd,
         recommendedStation: clinical.recommendedStation,
         castTechnique: clinical.castTechnique,
+        weightKg: clinical.weightKg,
+        heightCm: clinical.heightCm,
+        mobility: clinical.mobility,
+        cooperation: clinical.cooperation,
       },
     );
     const savedAt = formatClock(new Date());

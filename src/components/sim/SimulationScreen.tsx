@@ -210,6 +210,7 @@ export function SimulationScreen({
       {station === 2 ? (
         <StationRoom
           mode={mode}
+          clinical={clinical}
           technique={technique}
           onTechnique={onTechnique}
           onNext={() => {

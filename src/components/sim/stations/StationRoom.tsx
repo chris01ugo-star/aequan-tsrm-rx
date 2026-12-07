@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Room3DViewport } from "@/components/sim/Room3DViewport";
 import { ActionBar, FieldStep, Segmented } from "@/components/sim/stations/controls";
 import { primaryBtn } from "@/components/ui/buttons";
+import { districtGuide } from "@/data/anatomyPresets";
 import {
   CENTER_X_MAX_CM,
   CENTER_X_MIN_CM,
@@ -21,35 +22,42 @@ import {
   TUBE_ML_MAX_DEG,
   TUBE_ML_MIN_DEG,
 } from "@/lib/rxGeometry";
-import type { MarkerSide, Projection, Respiration, SimMode, Technique } from "@/types/rx";
+import type { ClinicalCase, MarkerSide, Projection, Respiration, SimMode, Technique } from "@/types/rx";
 
 export function StationRoom({
   mode,
+  clinical,
   technique,
   onTechnique,
   onNext,
 }: {
   mode: SimMode;
+  clinical?: ClinicalCase;
   technique: Technique;
   onTechnique: (patch: Partial<Technique>) => void;
   onNext: () => void;
 }) {
   const hint = mode === "guided";
-  const posture =
-    technique.respiration === "INSP" &&
-    (technique.projection === "LL" || technique.decubitus === "SUPINO" || technique.shouldersRolledForward);
+  const guide = districtGuide(clinical);
+  const sidReset = guide.refSidCm;
+  const posture = guide.chest
+    ? technique.respiration === "INSP" &&
+      (technique.projection === "LL" || technique.decubitus === "SUPINO" || technique.shouldersRolledForward)
+    : (guide.decubitus === "ANY" || technique.decubitus === guide.decubitus) &&
+      (guide.respiration === "ANY" || technique.respiration === guide.respiration);
   const geometry =
-    Math.abs(technique.patientRotationDeg) <= 3 &&
-    Math.abs(technique.centeringOffsetXCm) <= 2 &&
-    Math.abs(technique.centeringOffsetYCm) <= 2 &&
-    technique.dff >= 170 &&
+    Math.abs(technique.patientRotationDeg) <= guide.rotationDeg &&
+    Math.abs(technique.centeringOffsetXCm) <= guide.centerCm &&
+    Math.abs(technique.centeringOffsetYCm) <= guide.centerCm &&
+    technique.dff >= guide.sidCm[0] &&
+    technique.dff <= guide.sidCm[1] &&
     Math.abs(technique.tubeAngulationCCDeg) <= 3 &&
     Math.abs(technique.tubeAngulationMLDeg) <= 3;
   const collimation =
-    technique.collW >= 30 &&
-    technique.collW <= 43 &&
-    technique.collH >= 32 &&
-    technique.collH <= 43 &&
+    technique.collW >= guide.collWCm[0] &&
+    technique.collW <= guide.collWCm[1] &&
+    technique.collH >= guide.collHCm[0] &&
+    technique.collH <= guide.collHCm[1] &&
     technique.markerSide !== "none";
   const stageRef = useRef<HTMLElement>(null);
   const [nativeFs, setNativeFs] = useState(false);
@@ -92,11 +100,13 @@ export function StationRoom({
   };
 
   const sentence = !posture
-    ? "Scegli postura, proiezione e apnea. In PA eretta porta le spalle in avanti."
+    ? guide.chest
+      ? "Scegli postura, proiezione e apnea. In PA eretta porta le spalle in avanti."
+      : "Allinea decubito e respiro al distretto."
     : !geometry
-      ? "Centra il raggio sul torace e tieni il tubo allineato al detettore."
+      ? `Centra il raggio e porta la DFF tra ${guide.sidCm[0]} e ${guide.sidCm[1]} cm.`
       : !collimation
-        ? "Collima sul campo utile del torace e applica il marker."
+        ? `Collima tra ${guide.collWCm[0]}–${guide.collWCm[1]} × ${guide.collHCm[0]}–${guide.collHCm[1]} cm e applica il marker.`
         : "Sala pronta: esci e chiudi la porta piombata.";
 
   return (
@@ -120,6 +130,7 @@ export function StationRoom({
             <FullscreenDrawer
               open={drawerOpen}
               hint={hint}
+              sidReset={sidReset}
               technique={technique}
               onTechnique={onTechnique}
               onToggle={() => setDrawerOpen((open) => !open)}
@@ -236,10 +247,10 @@ export function StationRoom({
                 step={5}
                 min={SID_MIN_CM}
                 max={SID_MAX_CM}
-                center={hint ? 180 : undefined}
+                center={hint ? sidReset : undefined}
                 onChange={(dff) => onTechnique({ dff })}
-                resetLabel="DFF di riferimento torace eretto"
-                onReset={() => onTechnique({ dff: 180 })}
+                resetLabel="DFF di riferimento del distretto"
+                onReset={() => onTechnique({ dff: sidReset })}
               />
               <FieldStep dense
                 label="Angolo cranio-caudale"
@@ -329,12 +340,14 @@ export function StationRoom({
 function FullscreenDrawer({
   open,
   hint,
+  sidReset,
   technique,
   onTechnique,
   onToggle,
 }: {
   open: boolean;
   hint: boolean;
+  sidReset: number;
   technique: Technique;
   onTechnique: (patch: Partial<Technique>) => void;
   onToggle: () => void;
@@ -446,10 +459,10 @@ function FullscreenDrawer({
               step={5}
               min={SID_MIN_CM}
               max={SID_MAX_CM}
-              center={hint ? 180 : undefined}
+              center={hint ? sidReset : undefined}
               onChange={(dff) => onTechnique({ dff })}
               resetLabel="DFF di riferimento"
-              onReset={() => onTechnique({ dff: 180 })}
+              onReset={() => onTechnique({ dff: sidReset })}
             />
             <FieldStep dense
               label="Angolo cranio-caudale"

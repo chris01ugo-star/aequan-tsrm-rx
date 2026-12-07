@@ -220,7 +220,7 @@ export function StationConsole({
                 onChange={(mas) => onTechnique({ mas })}
               />
             </div>
-            <div className="mt-2 grid grid-cols-3 gap-1.5">
+            <div className="mt-2 grid grid-cols-2 gap-1.5">
               <Segmented
                 label="Modalità"
                 value={technique.exposureMode}
@@ -239,16 +239,17 @@ export function StationConsole({
                 ] as [FocalSpot, string][]}
                 onChange={(focal) => onTechnique({ focal })}
               />
+            </div>
+            <div className="mt-2">
               <Segmented
                 label="Griglia"
-                value={technique.gridMode === "none" ? "none" : "in"}
+                value={technique.gridMode}
                 options={[
-                  ["in", "Inserita"],
-                  ["none", "Fuori"],
+                  ["none", "Assente"],
+                  ["focused_100", "Foc. 100 cm"],
+                  ["focused_180", "Foc. 180 cm"],
                 ]}
-                onChange={(modeId) =>
-                  onTechnique(modeId === "none" ? { gridMode: "none", grid: false } : { gridMode: "focused_100", grid: true })
-                }
+                onChange={(gridMode) => onTechnique({ gridMode, grid: gridMode !== "none" })}
               />
             </div>
             <div className="mt-2" aria-label="Camere AEC">

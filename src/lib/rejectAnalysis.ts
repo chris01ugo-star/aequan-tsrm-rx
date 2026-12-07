@@ -19,7 +19,7 @@ export const REJECT_OPTIONS: { id: RejectReason; label: string }[] = [
 
 /** Difetti realmente presenti su uno scatto, usati per giudicare il rifiuto. */
 export function defectsOf(technique: Technique, context?: DefectContext): RejectReason[] {
-  const analysis = analyzeTechnique(technique);
+  const analysis = analyzeTechnique(technique, { district: context?.district });
   const found: RejectReason[] = [];
   const districtExam = Boolean(context?.district && context.district !== "torace");
   const rotated = Math.abs(technique.patientRotationDeg) > (districtExam ? 8 : 3);
@@ -33,7 +33,7 @@ export function defectsOf(technique: Technique, context?: DefectContext): Reject
     found.push("centratura");
   }
   if (Math.abs(analysis.dosimetry.di) > 1) found.push("esposizione");
-  if (technique.respiration === "LIBERO" || analysis.faults.includes("motion")) found.push("cinetico");
+  if ((context?.district && context.district !== "torace" ? false : technique.respiration === "LIBERO") || analysis.faults.includes("motion")) found.push("cinetico");
   const gridWrong = districtExam
     ? context?.requiresGrid === true
       ? technique.gridMode === "none" || analysis.geometry.gridCutoff > 0.2

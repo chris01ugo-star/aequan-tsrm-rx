@@ -35,6 +35,10 @@ export type ExamContext = {
   drlEsd?: number;
   recommendedStation?: "stativo" | "tavolo";
   castTechnique?: boolean;
+  weightKg?: number;
+  heightCm?: number;
+  mobility?: string;
+  cooperation?: "collaborante" | "scarsa";
 };
 
 type Weights = Record<PillarId, number>;

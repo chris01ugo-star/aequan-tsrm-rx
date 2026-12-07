@@ -36,7 +36,7 @@ export const TUBE_CC_MIN_DEG = -25;
 export const TUBE_CC_MAX_DEG = 25;
 export const TUBE_ML_MIN_DEG = -15;
 export const TUBE_ML_MAX_DEG = 15;
-export const COLL_MIN_CM = 18;
+export const COLL_MIN_CM = 8;
 export const COLL_MAX_CM = 43;
 
 /** Diametro antero-posteriore e larghezza laterale del torace adulto di riferimento (70 kg). */

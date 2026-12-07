@@ -272,6 +272,11 @@ export type ClinicalCase = {
   weightKg: number;
   heightCm: number;
   mobility: string;
+  /**
+   * Assente: si deduce da profilo e mobilità.
+   * `scarsa` aumenta il motion blur residuo anche con il comando vocale.
+   */
+  cooperation?: "collaborante" | "scarsa";
   sessionId: string;
   history: string;
   question: string;
