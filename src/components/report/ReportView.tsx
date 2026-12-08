@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ParameterImpactLab } from "@/components/atlas/ParameterImpactLab";
+import { FlashcardCaseBridge } from "@/components/flashcards/FlashcardCaseBridge";
 import { AequanLogo } from "@/components/brand/AequanLogo";
 import { PillarRadarChart } from "@/components/report/PillarRadarChart";
 import { SessionPlate } from "@/components/report/SessionPlate";
@@ -176,6 +177,12 @@ export function ReportView({
             </dl>
           </div>
         </section>
+
+        <FlashcardCaseBridge
+          sessionId={sessionCode || `${caseId}-${savedAt || "bozza"}`}
+          district={getCase(caseId).district ?? "torace"}
+          evaluation={evaluation}
+        />
 
         <TutorCard input={tutorInput} />
 

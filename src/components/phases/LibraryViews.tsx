@@ -137,7 +137,7 @@ export function SettingsView() {
     <div className="mx-auto max-w-3xl px-4 py-6 sm:px-8 sm:py-8">
       <h2 className="font-display text-[30px] font-semibold text-[#141a18]">Impostazioni</h2>
       <p className="mt-1 text-sm leading-relaxed text-slate-500">
-        AEQUAN Imaging & Clinical Simulation è un ambiente universitario. I dati di sessione e del quiz restano nel browser, senza account clinico.
+        AEQUAN Imaging & Clinical Simulation è un ambiente universitario. Sessioni e ripassi flashcard restano nel browser, senza account clinico.
       </p>
       <article className="mt-4 rounded-2xl border border-[#e6eae8] bg-white p-5 shadow-sm">
         <h3 className="font-semibold">Dati locali</h3>

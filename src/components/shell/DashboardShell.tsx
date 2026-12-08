@@ -22,7 +22,7 @@ const NAV: { group: string; items: { id: DashView; label: string; icon: typeof H
   {
     group: "Formazione",
     items: [
-      { id: "dashboard", label: "Valutazione tirocinio", icon: Home },
+      { id: "dashboard", label: "Studio e tirocinio", icon: Home },
       { id: "library", label: "Scenari clinici", icon: Layers },
     ],
   },
