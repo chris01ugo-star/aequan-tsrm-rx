@@ -97,17 +97,20 @@ export function DistrictAnatomy3D({
   focusId,
   focusSerial,
   onSelect,
+  onHover,
 }: {
   pose: AnatomyPose;
   focusId: string | null;
   focusSerial: number;
   onSelect: (id: string) => void;
+  onHover?: (id: string | null) => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const licenseRef = useRef<HTMLDivElement>(null);
   const poseRef = useRef(pose);
   const onSelectRef = useRef(onSelect);
+  const onHoverRef = useRef(onHover);
   const [cameraMode, setCameraMode] = useState<CameraMode>("clinical");
   const [renderMode, setRenderMode] = useState<RenderMode>("anatomico");
   const [layers, setLayers] = useState<LayerFlags>({ bone: true, organ: true, muscle: true });
@@ -134,7 +137,8 @@ export function DistrictAnatomy3D({
   }, [pose]);
   useEffect(() => {
     onSelectRef.current = onSelect;
-  }, [onSelect]);
+    onHoverRef.current = onHover;
+  }, [onSelect, onHover]);
   useEffect(() => {
     ui.current.camera = cameraMode;
     ui.current.render = renderMode;
@@ -281,6 +285,12 @@ export function DistrictAnatomy3D({
     const ndc = new THREE.Vector2();
     const raycaster = new THREE.Raycaster();
     let pointerMoved = false;
+    let hoverAtlas: string | null = null;
+    const emitHover = (id: string | null) => {
+      if (hoverAtlas === id) return;
+      hoverAtlas = id;
+      onHoverRef.current?.(id);
+    };
     let downX = 0;
     let downY = 0;
     let hovered: THREE.Mesh | null = null;
@@ -423,6 +433,7 @@ export function DistrictAnatomy3D({
       hovered = null;
       tip.style.display = "none";
       canvas.style.cursor = "grab";
+      emitHover(null);
     };
 
     const hoverAt = (event: PointerEvent) => {
@@ -434,6 +445,8 @@ export function DistrictAnatomy3D({
       }
       const rect = host.getBoundingClientRect();
       const name = String(mesh.userData.anatomicalName ?? mesh.name);
+      const poseNow = poseRef.current;
+      emitHover(atlasIdForMesh(poseNow.district, name, poseNow.projection, poseNow.obliquityDeg));
       tip.textContent = `${translateAnatomicalName(name)} · ${layerLabel(String(mesh.userData.layer ?? ""))}`;
       tip.style.display = "block";
       const left = Math.min(rect.width - 12, Math.max(12, event.clientX - rect.left));

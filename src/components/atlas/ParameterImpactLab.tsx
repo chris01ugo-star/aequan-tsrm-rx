@@ -2,16 +2,16 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
-import { AnatomyAtlasOverlay } from "@/components/atlas/AnatomyAtlasOverlay";
+import { AnatomyAtlasOverlay, type AtlasDrawStyle } from "@/components/atlas/AnatomyAtlasOverlay";
 import { DistrictAnatomy3D, type AnatomyPose } from "@/components/atlas/DistrictAnatomy3D";
 import { describeParameterEffect, telemetryOf, type StudyTelemetry } from "@/components/atlas/parameterEffect";
+import { atlasFitMatrix } from "@/data/atlasPlateFit";
 import {
   ATLAS_CATEGORY_LABEL,
   RADIOLOGICAL_ATLAS,
   atlasEntries,
   atlasProjectionOf,
   atlasViews,
-  type AtlasCategory,
   type AtlasEntry,
   type AtlasProjection,
 } from "@/data/radiologicalAtlas";
@@ -82,9 +82,11 @@ export function ParameterImpactLab({
   const [sandbox, setSandbox] = useState(() => cloneTechnique(resolved));
   const [weightKg, setWeightKg] = useState(clinical.weightKg);
   const [cooperation, setCooperation] = useState<Cooperation>(clinical.cooperation === "scarsa" ? "scarsa" : "collaborante");
-  const [atlasOn, setAtlasOn] = useState(true);
   const [anatomy3d, setAnatomy3d] = useState(false);
-  const [category, setCategory] = useState<AtlasCategory | "tutte">("tutte");
+  const [drawStyle, setDrawStyle] = useState<AtlasDrawStyle>("contorni");
+  const [maskOpacity, setMaskOpacity] = useState(0.38);
+  const [category, setCategory] = useState<AtlasFilter>("tutte");
+  const [hoverId, setHoverId] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [focusSerial, setFocusSerial] = useState(0);
@@ -105,12 +107,15 @@ export function ParameterImpactLab({
   const views = atlasViews(district);
   const markers = useMemo(() => {
     const rows = atlasEntries(district, projection);
-    return category === "tutte" ? rows : rows.filter((item) => item.category === category);
+    return category === "tutte" ? rows : rows.filter((item) => matchesFilter(item, category));
   }, [district, projection, category]);
+  const highlightId = hoverId ?? activeId;
+  const fit = useMemo(() => atlasFitMatrix(district, projection, sandbox), [district, projection, sandbox]);
   const active = useMemo(() => {
-    if (!activeId) return null;
-    return markers.find((item) => item.id === activeId) ?? RADIOLOGICAL_ATLAS.find((item) => item.id === activeId) ?? null;
-  }, [activeId, markers]);
+    const id = hoverId ?? activeId;
+    if (!id) return null;
+    return markers.find((item) => item.id === id) ?? RADIOLOGICAL_ATLAS.find((item) => item.id === id) ?? null;
+  }, [hoverId, activeId, markers]);
   const pose = useMemo<AnatomyPose>(
     () => ({
       district,
@@ -124,9 +129,9 @@ export function ParameterImpactLab({
       dffCm: sandbox.dff,
       collW: sandbox.collW,
       collH: sandbox.collH,
-      activeId,
+      activeId: highlightId,
     }),
-    [district, sandbox, weightKg, clinical.weightKg, activeId],
+    [district, sandbox, weightKg, clinical.weightKg, highlightId],
   );
 
   const onCloseRef = useRef(onClose);
@@ -280,12 +285,14 @@ export function ParameterImpactLab({
         <div className={`grid min-h-0 flex-1 overflow-hidden ${anatomy3d ? "grid-rows-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,168px)] lg:grid-rows-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_300px]" : "lg:grid-cols-[minmax(0,1fr)_340px]"}`}>
           <div
             className="relative min-h-0 overflow-hidden bg-black"
+            data-atlas-style={drawStyle}
+            data-atlas-opacity={String(Math.round(maskOpacity * 100))}
             onWheel={(event) => {
               event.preventDefault();
               setZoom((value) => Math.min(4, Math.max(1, value + (event.deltaY < 0 ? 0.15 : -0.15))));
             }}
             onPointerDown={(event) => {
-              if (event.target instanceof Element && event.target.closest("button")) return;
+              if (event.target instanceof Element && event.target.closest("button, [data-atlas]")) return;
               drag.current = { x: event.clientX, y: event.clientY, px: pan.x, py: pan.y };
               event.currentTarget.setPointerCapture(event.pointerId);
             }}
@@ -312,8 +319,17 @@ export function ParameterImpactLab({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={yourImageUrl || archivedUrl || ""} alt="Scatto consegnato" className={`absolute inset-0 h-full w-full object-contain ${compare || showYours ? "" : "invisible"}`} />
               ) : null}
-              {atlasOn && !compare && !showYours ? (
-                <AnatomyAtlasOverlay entries={markers} activeId={activeId} onHover={setActiveId} onSelect={chooseLandmark} />
+              {drawStyle !== "off" && !compare && !showYours ? (
+                <AnatomyAtlasOverlay
+                  entries={markers}
+                  hoverId={hoverId}
+                  selectedId={activeId}
+                  style={drawStyle}
+                  opacity={maskOpacity}
+                  fit={fit}
+                  onHover={setHoverId}
+                  onSelect={chooseLandmark}
+                />
               ) : null}
             </div>
             <p className="pointer-events-none absolute bottom-2 left-3 text-[11px] text-white/75">{status} · zoom {formatNum(zoom, 1)}×</p>
@@ -325,7 +341,9 @@ export function ParameterImpactLab({
                 pose={pose}
                 focusId={focusId}
                 focusSerial={focusSerial}
+                onHover={setHoverId}
                 onSelect={(id) => {
+                  setHoverId(null);
                   setActiveId(id);
                   setFocusId(id);
                   setFocusSerial((value) => value + 1);
@@ -336,17 +354,34 @@ export function ParameterImpactLab({
 
           <aside className="flex min-h-0 flex-col border-t border-[#e9edeb] bg-white lg:border-t-0 lg:border-l">
             <div className="shrink-0 border-b border-[#e9edeb] px-3 py-2">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[12px] font-semibold text-[#1d5c4b]">Atlante anatomico</p>
-                <button type="button" className={`h-7 rounded-full px-2.5 text-[11px] font-medium ${atlasOn ? "bg-[#1d5c4b] text-white" : "bg-[#f2f4f3]"}`} onClick={() => setAtlasOn((value) => !value)}>
-                  {atlasOn ? "Acceso" : "Spento"}
-                </button>
+              <p className="text-[12px] font-semibold text-[#1d5c4b]">Atlante anatomico</p>
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                <FilterChip on={drawStyle === "contorni"} label="Contorni" onClick={() => setDrawStyle("contorni")} />
+                <FilterChip on={drawStyle === "pin"} label="Pin" onClick={() => setDrawStyle("pin")} />
+                <FilterChip on={drawStyle === "off"} label="Off" onClick={() => setDrawStyle("off")} />
               </div>
-              <div className="mt-2 flex flex-wrap gap-1">
+              <label className={`mt-1 block text-[10px] text-slate-500 ${drawStyle === "contorni" ? "" : "opacity-40"}`}>
+                <span className="flex justify-between">
+                  <span>Opacità</span>
+                  <span className="tabular-nums text-[#141a18]">{Math.round(maskOpacity * 100)}%</span>
+                </span>
+                <input
+                  className="mt-0.5 w-full accent-[#1d5c4b]"
+                  type="range"
+                  min={10}
+                  max={85}
+                  step={1}
+                  value={Math.round(maskOpacity * 100)}
+                  aria-label="Opacità dei contorni"
+                  disabled={drawStyle !== "contorni"}
+                  onChange={(event) => setMaskOpacity(Number(event.target.value) / 100)}
+                />
+              </label>
+              <div className="mt-1 flex flex-wrap gap-1">
                 <FilterChip on={category === "tutte"} label="Tutte" onClick={() => setCategory("tutte")} />
-                {(Object.keys(ATLAS_CATEGORY_LABEL) as AtlasCategory[]).map((key) => (
-                  <FilterChip key={key} on={category === key} label={ATLAS_CATEGORY_LABEL[key]} onClick={() => setCategory(key)} />
-                ))}
+                <FilterChip on={category === "osseo"} label="Osseo" onClick={() => setCategory("osseo")} />
+                <FilterChip on={category === "visceri"} label="Visceri/Vasi" onClick={() => setCategory("visceri")} />
+                <FilterChip on={category === "criteri"} label="Criteri" onClick={() => setCategory("criteri")} />
               </div>
               <p className="mt-1 text-[10px] text-slate-400">Vista {labelView(projection, views)}</p>
             </div>
@@ -355,9 +390,9 @@ export function ParameterImpactLab({
                 <li key={entry.id}>
                   <button
                     type="button"
-                    className={`flex w-full items-baseline gap-2 rounded-lg px-2 py-1 text-left text-[12px] ${entry.id === activeId ? "bg-[#e6f1ec] text-[#1d5c4b]" : "hover:bg-[#f5f7f6]"}`}
-                    onMouseEnter={() => setActiveId(entry.id)}
-                    onMouseLeave={() => setActiveId(null)}
+                    className={`flex w-full items-baseline gap-2 rounded-lg px-2 py-1 text-left text-[12px] ${entry.id === highlightId ? "bg-[#e6f1ec] text-[#1d5c4b]" : "hover:bg-[#f5f7f6]"}`}
+                    onMouseEnter={() => setHoverId(entry.id)}
+                    onMouseLeave={() => setHoverId(null)}
                     onClick={() => chooseLandmark(entry.id)}
                   >
                     <span className="w-4 shrink-0 tabular-nums">{index + 1}</span>
@@ -438,6 +473,15 @@ export function ParameterImpactLab({
   );
 }
 
+type AtlasFilter = "tutte" | "osseo" | "visceri" | "criteri";
+
+function matchesFilter(entry: AtlasEntry, filter: AtlasFilter): boolean {
+  if (filter === "osseo") return entry.category === "osseo";
+  if (filter === "criteri") return entry.category === "criterio_correttezza";
+  if (filter === "visceri") return entry.category === "parenchima_visceri" || entry.category === "vascolare_mediastino";
+  return true;
+}
+
 function labelView(projection: AtlasProjection, views: AtlasProjection[]): string {
   return views.includes(projection) ? projection : `${projection} → ${views[0] ?? "—"}`;
 }
@@ -481,7 +525,7 @@ function Range({
 }
 
 function StructureCard({ entry }: { entry: AtlasEntry | null }) {
-  if (!entry) return <p className="shrink-0 px-3 py-2 text-[11px] text-slate-400">Passa su un pin o su una voce per la scheda.</p>;
+  if (!entry) return <p className="shrink-0 px-3 py-2 text-[11px] text-slate-400">Passa su un contorno. Il click blocca la scheda.</p>;
   return (
     <div className="shrink-0 border-b border-[#e9edeb] px-3 py-2">
       <p className="text-[12px] font-semibold">{entry.label}</p>

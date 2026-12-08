@@ -1,21 +1,32 @@
 import type { BodyDistrict, Technique } from "@/types/rx";
+import { ATLAS_SHAPES, shapeAnchor } from "@/data/atlasShapes";
 
 /** Vista dell'atlante. L'obliqua è una proiezione didattica, non un valore del generatore. */
 export type AtlasProjection = "PA" | "AP" | "LL" | "OBLIQUA";
 
 export type AtlasCategory = "osseo" | "parenchima_visceri" | "vascolare_mediastino" | "criterio_correttezza";
 
+/**
+ * Geometria normalizzata 0..100 rispetto all'immagine sorgente (JPEG o frame DRR).
+ * Il viewer la porta sul frame quadrato insieme a zoom e pan.
+ */
+export type AtlasShape =
+  | { type: "polygon"; points: Array<[number, number]> }
+  | { type: "ellipse"; cx: number; cy: number; rx: number; ry: number; rotation?: number }
+  | { type: "path"; d: string };
+
 export type AtlasEntry = {
   id: string;
   district: BodyDistrict;
   projection: AtlasProjection;
   label: string;
-  /** 0..1 dal bordo sinistro del frame. */
+  /** 0..1 dal bordo sinistro dell'immagine sorgente. È il centro della callout. */
   x: number;
-  /** 0..1 dal bordo superiore del frame. */
+  /** 0..1 dal bordo superiore dell'immagine sorgente. */
   y: number;
-  /** Raggio normalizzato sull'asse maggiore del frame. */
+  /** Raggio normalizzato, usato solo se manca la sagoma vettoriale. */
   radius?: number;
+  shape?: AtlasShape;
   category: AtlasCategory;
   clinicalNote: string;
   /** Parametro che degrada per primo la lettura di questa struttura. */
@@ -44,7 +55,9 @@ type Row = [
 
 function entry(row: Row): AtlasEntry {
   const [id, district, projection, label, x, y, category, clinicalNote, artifactSensitivity, radius] = row;
-  return { id, district, projection, label, x, y, category, clinicalNote, artifactSensitivity, radius };
+  const shape = ATLAS_SHAPES[id];
+  const anchor = shape ? shapeAnchor(shape) : { x, y };
+  return { id, district, projection, label, x: anchor.x, y: anchor.y, category, clinicalNote, artifactSensitivity, radius, shape };
 }
 
 const ROWS: Row[] = [

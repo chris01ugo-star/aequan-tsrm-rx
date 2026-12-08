@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { ViewerTool } from "@/components/console/ViewerPanel";
+import { ParameterImpactLab } from "@/components/atlas/ParameterImpactLab";
 import { expectedDistrict, MODE_LABEL, type Acceptance, type QualityReview, type StationId } from "@/components/sim/examSession";
 import { QuickGuideDialog } from "@/components/sim/QuickGuideDialog";
 import { StationAcceptance } from "@/components/sim/stations/StationAcceptance";
@@ -98,6 +99,7 @@ export function SimulationScreen({
   }, [clinical]);
 
   const [guide, setGuide] = useState(false);
+  const [atlasOpen, setAtlasOpen] = useState(false);
   const [paused, setPaused] = useState(false);
   const pausedRef = useRef(false);
   const onPauseChangeRef = useRef(onPauseChange);
@@ -191,6 +193,11 @@ export function SimulationScreen({
       <div className="flex shrink-0 flex-wrap items-center gap-3">
         <Stepper steps={STEPS} current={station - 1} />
         <span className="rounded-full bg-[#e6f1ec] px-3 py-1.5 text-[12px] font-medium text-[#1d5c4b]">{MODE_LABEL[mode]}</span>
+        {mode === "guided" && (station === 2 || station === 3) ? (
+          <button type="button" onClick={() => setAtlasOpen(true)} className={secondaryBtn}>
+            Atlante 2D/3D
+          </button>
+        ) : null}
       </div>
       <div className={stationBody}>
       {station === 1 ? (
@@ -261,6 +268,14 @@ export function SimulationScreen({
       ) : null}
       </div>
       {guide ? <QuickGuideDialog onClose={() => setGuide(false)} /> : null}
+      {mode === "guided" && (station === 2 || station === 3) && atlasOpen ? (
+        <ParameterImpactLab
+          clinical={clinical}
+          technique={technique}
+          shot={shots[selectedIndex] ?? null}
+          onClose={() => setAtlasOpen(false)}
+        />
+      ) : null}
       {paused ? (
         <div
           className={`fixed inset-0 z-[60] flex items-center justify-center p-6 ${
