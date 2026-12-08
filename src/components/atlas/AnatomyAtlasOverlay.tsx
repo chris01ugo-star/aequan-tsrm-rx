@@ -1,24 +1,13 @@
 "use client";
 
 import type { KeyboardEvent } from "react";
-import { ATLAS_CATEGORY_LABEL, type AtlasCategory, type AtlasEntry, type AtlasShape } from "@/data/radiologicalAtlas";
+import type { AtlasEntry, AtlasShape } from "@/data/radiologicalAtlas";
 import { atlasFramePoint, type AtlasFit } from "@/data/atlasPlateFit";
 
-export type AtlasDrawStyle = "contorni" | "pin" | "off";
+export type AtlasDrawStyle = "etichette" | "contorni" | "off";
 
-const FILL: Record<AtlasCategory, string> = {
-  osseo: "#e4d3b0",
-  parenchima_visceri: "#8eb4c6",
-  vascolare_mediastino: "#c4847c",
-  criterio_correttezza: "#7dcec0",
-};
-
-const STROKE: Record<AtlasCategory, string> = {
-  osseo: "#f7f1e4",
-  parenchima_visceri: "#d7eef6",
-  vascolare_mediastino: "#f6d5d0",
-  criterio_correttezza: "#d9f6ef",
-};
+const STROKE = "#d9fff6";
+const ACTIVE = "#5dffe0";
 
 export function AnatomyAtlasOverlay({
   entries,
@@ -42,107 +31,148 @@ export function AnatomyAtlasOverlay({
   if (style === "off" || entries.length === 0) return null;
   const highlight = hoverId ?? selectedId;
   const hot = entries.find((entry) => entry.id === highlight) ?? null;
-  const tip = hot ? atlasFramePoint(fit, hot.x, hot.y) : null;
+  const matrix = `matrix(${fit.a} ${fit.b} ${fit.c} ${fit.d} ${fit.e} ${fit.f})`;
   const ordered = [...entries].sort((a, b) => shapeArea(b.shape) - shapeArea(a.shape));
 
   return (
     <div className="pointer-events-none absolute inset-0">
-      {style === "contorni" ? (
-        <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden={false}>
-          <g transform={`matrix(${fit.a} ${fit.b} ${fit.c} ${fit.d} ${fit.e} ${fit.f})`}>
-            {ordered.map((entry) => {
-              const active = entry.id === highlight;
-              const locked = entry.id === selectedId;
-              const shape = entry.shape ?? fallbackShape(entry);
-              return (
-                <Region
-                  key={entry.id}
-                  entry={entry}
-                  shape={shape}
-                  active={active}
-                  locked={locked}
-                  opacity={opacity}
-                  onHover={onHover}
-                  onSelect={onSelect}
-                />
-              );
-            })}
+      <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+        {style === "contorni" ? (
+          <g transform={matrix}>
+            {ordered.map((entry) => (
+              <Region
+                key={entry.id}
+                entry={entry}
+                active={entry.id === highlight}
+                locked={entry.id === selectedId}
+                opacity={opacity}
+                onHover={onHover}
+                onSelect={onSelect}
+              />
+            ))}
           </g>
-        </svg>
-      ) : (
-        entries.map((entry, index) => {
-          const active = entry.id === highlight;
-          const point = atlasFramePoint(fit, entry.x, entry.y);
-          return (
-            <button
-              key={entry.id}
-              type="button"
-              data-atlas={entry.id}
-              className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2"
-              style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }}
-              aria-pressed={entry.id === selectedId}
-              aria-label={`${index + 1}. ${entry.label}`}
-              onMouseEnter={() => onHover(entry.id)}
-              onMouseLeave={() => onHover(null)}
-              onFocus={() => onHover(entry.id)}
-              onBlur={() => onHover(null)}
-              onClick={() => onSelect(entry.id)}
-            >
-              <span
-                className={`grid h-5 w-5 place-items-center rounded-full text-[10px] font-semibold tabular-nums shadow-sm ${
-                  active ? "bg-[#1d5c4b] text-white" : "bg-white/90 text-[#141a18]"
-                }`}
-              >
-                {index + 1}
-              </span>
-            </button>
-          );
-        })
-      )}
-      {hot && tip ? (
-        <span
-          className="absolute z-10 w-44 -translate-x-1/2 rounded-xl bg-[#141a18]/92 px-2.5 py-2 text-left text-[11px] leading-snug text-white shadow-lg"
-          style={{ left: `${tip.x * 100}%`, top: `calc(${tip.y * 100}% + 14px)` }}
-        >
-          <span className="block font-semibold">{hot.label}</span>
-          <span className="mt-0.5 block text-white/70">{ATLAS_CATEGORY_LABEL[hot.category]}</span>
-        </span>
-      ) : null}
+        ) : null}
+        {style === "etichette" && hot ? (
+          <g transform={matrix} style={{ animation: "atlas-fade 150ms ease" }}>
+            <Region entry={hot} active opacity={0.15} onHover={onHover} onSelect={onSelect} />
+          </g>
+        ) : null}
+        {style === "etichette" ? <Callouts entries={entries} fit={fit} highlight={highlight} onHover={onHover} onSelect={onSelect} /> : null}
+      </svg>
+      <style>{`@keyframes atlas-fade { from { opacity: 0 } to { opacity: 1 } }`}</style>
     </div>
+  );
+}
+
+function Callouts({
+  entries,
+  fit,
+  highlight,
+  onHover,
+  onSelect,
+}: {
+  entries: AtlasEntry[];
+  fit: AtlasFit;
+  highlight: string | null;
+  onHover: (id: string | null) => void;
+  onSelect: (id: string) => void;
+}) {
+  const rows = entries.map((entry) => {
+    const point = atlasFramePoint(fit, entry.x, entry.y);
+    return { entry, ax: point.x * 100, ay: point.y * 100, side: point.x < 0.5 ? "left" : "right" as const, ly: point.y * 100 };
+  });
+  for (const side of ["left", "right"] as const) {
+    const column = rows.filter((row) => row.side === side).sort((a, b) => a.ay - b.ay);
+    let cursor = 6;
+    for (const row of column) {
+      const next = Math.max(cursor, Math.min(94, row.ay));
+      row.ly = next;
+      cursor = next + 9;
+    }
+  }
+  return (
+    <g>
+      {rows.map((row) => {
+        const active = row.entry.id === highlight;
+        const x = row.side === "left" ? 2 : 98;
+        const anchor = row.side === "left" ? "start" : "end";
+        return (
+          <g key={row.entry.id}>
+            <line
+              x1={row.side === "left" ? 16 : 84}
+              y1={row.ly}
+              x2={row.ax}
+              y2={row.ay}
+              stroke={active ? ACTIVE : "#e7fff8"}
+              strokeOpacity={active ? 0.95 : 0.72}
+              strokeWidth={1}
+              vectorEffect="non-scaling-stroke"
+            />
+            <circle cx={row.ax} cy={row.ay} r={0.95} fill="#06110e" fillOpacity={0.8} />
+            <circle cx={row.ax} cy={row.ay} r={0.55} fill={active ? ACTIVE : "#f3fffb"} />
+            <text
+              x={x}
+              y={row.ly}
+              textAnchor={anchor}
+              dominantBaseline="middle"
+              fill={active ? ACTIVE : "#f4fffb"}
+              stroke="#071410"
+              strokeWidth={0.45}
+              paintOrder="stroke"
+              fontSize={2.05}
+              fontFamily="inherit"
+              data-atlas={row.entry.id}
+              role="button"
+              tabIndex={0}
+              aria-label={row.entry.label}
+              aria-pressed={active}
+              className="pointer-events-auto cursor-pointer"
+              style={{ fontWeight: 600 }}
+              onMouseEnter={() => onHover(row.entry.id)}
+              onMouseLeave={() => onHover(null)}
+              onClick={() => onSelect(row.entry.id)}
+              onKeyDown={(event: KeyboardEvent) => {
+                if (event.key === "Enter") onSelect(row.entry.id);
+              }}
+            >
+              {row.entry.label}
+            </text>
+          </g>
+        );
+      })}
+    </g>
   );
 }
 
 function Region({
   entry,
-  shape,
   active,
-  locked,
+  locked = false,
   opacity,
   onHover,
   onSelect,
 }: {
   entry: AtlasEntry;
-  shape: AtlasShape;
   active: boolean;
-  locked: boolean;
+  locked?: boolean;
   opacity: number;
   onHover: (id: string | null) => void;
   onSelect: (id: string) => void;
 }) {
-  const fill = FILL[entry.category];
-  const stroke = active ? "#1d5c4b" : STROKE[entry.category];
+  const shape = entry.shape ?? fallbackShape(entry);
   const common = {
     "data-atlas": entry.id,
     role: "button" as const,
     tabIndex: 0,
     "aria-label": entry.label,
-    "aria-pressed": locked,
-    fill,
-    fillOpacity: active ? Math.min(0.85, opacity + 0.14) : opacity,
-    stroke,
-    strokeWidth: locked ? 0.7 : active ? 0.5 : 0.32,
+    "aria-pressed": locked || active,
+    fill: ACTIVE,
+    fillOpacity: active ? Math.min(0.18, opacity + 0.04) : opacity,
+    stroke: active ? ACTIVE : STROKE,
+    strokeWidth: active ? 1.2 : 1,
     vectorEffect: "non-scaling-stroke" as const,
     className: "pointer-events-auto cursor-pointer",
+    style: { transition: "fill-opacity 150ms ease, stroke 150ms ease" },
     onMouseEnter: () => onHover(entry.id),
     onMouseLeave: () => onHover(null),
     onFocus: () => onHover(entry.id),
@@ -172,7 +202,7 @@ function Region({
 
 function fallbackShape(entry: AtlasEntry): AtlasShape {
   const radius = (entry.radius ?? 0.045) * 100;
-  return { type: "ellipse", cx: entry.x * 100, cy: entry.y * 100, rx: radius, ry: radius };
+  return { type: "ellipse", cx: entry.x * 100, cy: entry.y * 100, rx: radius, ry: radius * 0.72 };
 }
 
 function shapeArea(shape: AtlasShape | undefined): number {

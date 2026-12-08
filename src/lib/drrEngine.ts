@@ -616,6 +616,16 @@ export function renderDrr(
       const wash = Math.min(0.34, (fluence - 4) / 30);
       v = v * (1 - wash) + 0.4 * wash;
     }
+    const di = 10 * Math.log(Math.max(fluence, 0.02)) / Math.LN10;
+    if (di > 2) {
+      const s = Math.min(1, (di - 2) / 8);
+      const thin = Math.max(0, Math.min(1, (0.55 - v) / 0.55));
+      v = v * (1 - 0.4 * s * thin) * (1 - 0.1 * s);
+    } else if (di < -2) {
+      const s = Math.min(1, (-di - 2) / 6);
+      v = v * (1 - 0.28 * s) + 0.5 * s;
+    }
+    v = Math.max(0.05, Math.min(0.9, v));
     const mono = (1230 + v * 2100) * edgeGain[i];
     pixels[i] = Math.max(0, Math.min(4095, mono));
   }

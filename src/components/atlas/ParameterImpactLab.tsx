@@ -15,6 +15,7 @@ import {
   type AtlasEntry,
   type AtlasProjection,
 } from "@/data/radiologicalAtlas";
+import { presetForDistrict } from "@/data/anatomyPresets";
 import { DEFAULT_TECHNIQUE } from "@/data/cases";
 import { armCasePlates } from "@/lib/imageStore";
 import { formatNum } from "@/lib/number";
@@ -44,6 +45,35 @@ function cloneTechnique(technique: Technique): Technique {
 
 function withGrid(technique: Technique, gridMode: GridMode): Technique {
   return { ...technique, gridMode, grid: gridMode !== "none" };
+}
+
+function spanMid(range: [number, number] | undefined, fallback: number): number {
+  return range ? (range[0] + range[1]) / 2 : fallback;
+}
+
+/** Tecnica di riferimento del distretto: fluenza vicina a EI_T, campo aperto per leggere l'anatomia. */
+function optimalTechnique(clinical: ClinicalCase): Technique {
+  const preset = presetForDistrict(clinical.district);
+  const slots = Object.keys(clinical.builtInImages ?? {});
+  const projection = slots.includes("PA") ? "PA" : slots.includes("AP") ? "AP" : slots.includes("LL") ? "LL" : preset.id === "chest-pa" ? "PA" : "AP";
+  const gridMode = clinical.builtInImages ? (clinical.requiresGrid ? "focused_100" : "none") : preset.gridMode;
+  return clampTechnique({
+    ...DEFAULT_TECHNIQUE,
+    projection,
+    respiration: clinical.breathTarget === "ESP" ? "ESP" : clinical.requiresBreathHold === false ? "LIBERO" : "INSP",
+    kvp: spanMid(clinical.targetKvpRange, preset.refKv),
+    mas: spanMid(clinical.targetMasRange, preset.refMas),
+    dff: spanMid(clinical.targetSidCm, preset.refSidCm),
+    gridMode,
+    patientRotationDeg: 0,
+    centeringOffsetXCm: 0,
+    centeringOffsetYCm: 0,
+    tubeAngulationCCDeg: 0,
+    tubeAngulationMLDeg: 0,
+    collW: 43,
+    collH: 43,
+    exposureMode: "manual",
+  });
 }
 
 function referenceTechnique(clinical: ClinicalCase): Technique {
@@ -83,8 +113,9 @@ export function ParameterImpactLab({
   const [weightKg, setWeightKg] = useState(clinical.weightKg);
   const [cooperation, setCooperation] = useState<Cooperation>(clinical.cooperation === "scarsa" ? "scarsa" : "collaborante");
   const [anatomy3d, setAnatomy3d] = useState(false);
-  const [drawStyle, setDrawStyle] = useState<AtlasDrawStyle>("contorni");
-  const [maskOpacity, setMaskOpacity] = useState(0.38);
+  const [drawStyle, setDrawStyle] = useState<AtlasDrawStyle>("etichette");
+  const [maskOpacity, setMaskOpacity] = useState(0.14);
+  const [plateView, setPlateView] = useState<"optimal" | "yours" | "custom">("yours");
   const [category, setCategory] = useState<AtlasFilter>("tutte");
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -241,9 +272,30 @@ export function ParameterImpactLab({
   }
 
   function patch(partial: Partial<Technique>) {
+    setPlateView("custom");
     setShowYours(false);
     setSandbox((current) => ({ ...current, ...partial, aecChambers: partial.aecChambers ?? current.aecChambers }));
   }
+
+  function showOptimal() {
+    setPlateView("optimal");
+    setShowYours(false);
+    setCompare(false);
+    setSandbox(optimalTechnique(clinical));
+  }
+
+  function showStudentShot() {
+    setPlateView("yours");
+    setShowYours(false);
+    setCompare(false);
+    setSandbox(cloneTechnique(origin));
+  }
+
+  const originDi = baseline?.di ?? null;
+  const exposureBanner =
+    originDi !== null && Math.abs(originDi) >= 3 && plateView !== "optimal"
+      ? `Scatto ${originDi > 0 ? "sovraesposto" : "sottoesposto"} (DI ${originDi > 0 ? "+" : ""}${formatNum(originDi, 1)}): passa a Tecnica ottimale per studiare l'anatomia sulla lastra nitida`
+      : null;
 
   return (
     <div className="fixed inset-0 z-[80] bg-[#101614]/55 p-2 sm:p-3" role="dialog" aria-modal="true" aria-label="Laboratorio parametri e atlante">
@@ -262,6 +314,14 @@ export function ParameterImpactLab({
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <div className="flex h-9 items-center rounded-full bg-[#f2f4f3] p-0.5" role="group" aria-label="Lastra del laboratorio">
+              <button type="button" aria-pressed={plateView === "optimal"} onClick={showOptimal} className={`h-8 rounded-full px-2.5 text-[12px] font-medium ${plateView === "optimal" ? "bg-[#1d5c4b] text-white" : "text-[#3b4743]"}`}>
+                Tecnica ottimale
+              </button>
+              <button type="button" aria-pressed={plateView === "yours"} onClick={showStudentShot} className={`h-8 rounded-full px-2.5 text-[12px] font-medium ${plateView === "yours" ? "bg-[#1d5c4b] text-white" : "text-[#3b4743]"}`}>
+                Tuo scatto
+              </button>
+            </div>
             <button
               type="button"
               className="h-9 rounded-full bg-[#141a18] px-3 text-[12px] font-medium text-white"
@@ -279,6 +339,15 @@ export function ParameterImpactLab({
             </button>
           </div>
         </header>
+
+        {exposureBanner ? (
+          <p className="flex shrink-0 items-center gap-2 border-b border-[#eadcc4] bg-[#fbf6ee] px-4 py-1 text-[12px] leading-none text-[#6d5424]">
+            <span className="min-w-0 truncate">{exposureBanner}</span>
+            <button type="button" className="shrink-0 font-semibold text-[#1d5c4b]" onClick={showOptimal}>
+              Tecnica ottimale
+            </button>
+          </p>
+        ) : null}
 
         <TelemetryBar baseline={baseline} current={telemetry} />
 
@@ -356,8 +425,8 @@ export function ParameterImpactLab({
             <div className="shrink-0 border-b border-[#e9edeb] px-3 py-2">
               <p className="text-[12px] font-semibold text-[#1d5c4b]">Atlante anatomico</p>
               <div className="mt-1.5 flex flex-wrap gap-1">
+                <FilterChip on={drawStyle === "etichette"} label="Etichette" onClick={() => setDrawStyle("etichette")} />
                 <FilterChip on={drawStyle === "contorni"} label="Contorni" onClick={() => setDrawStyle("contorni")} />
-                <FilterChip on={drawStyle === "pin"} label="Pin" onClick={() => setDrawStyle("pin")} />
                 <FilterChip on={drawStyle === "off"} label="Off" onClick={() => setDrawStyle("off")} />
               </div>
               <label className={`mt-1 block text-[10px] text-slate-500 ${drawStyle === "contorni" ? "" : "opacity-40"}`}>
@@ -368,8 +437,8 @@ export function ParameterImpactLab({
                 <input
                   className="mt-0.5 w-full accent-[#1d5c4b]"
                   type="range"
-                  min={10}
-                  max={85}
+                  min={0}
+                  max={45}
                   step={1}
                   value={Math.round(maskOpacity * 100)}
                   aria-label="Opacità dei contorni"
@@ -455,6 +524,7 @@ export function ParameterImpactLab({
                   label="Ripristina"
                   onClick={() => {
                     setSandbox(cloneTechnique(origin));
+                    setPlateView("yours");
                     setWeightKg(clinical.weightKg);
                     setCooperation(clinical.cooperation === "scarsa" ? "scarsa" : "collaborante");
                     setShowYours(false);
@@ -525,7 +595,7 @@ function Range({
 }
 
 function StructureCard({ entry }: { entry: AtlasEntry | null }) {
-  if (!entry) return <p className="shrink-0 px-3 py-2 text-[11px] text-slate-400">Passa su un contorno. Il click blocca la scheda.</p>;
+  if (!entry) return <p className="shrink-0 px-3 py-2 text-[11px] text-slate-400">Passa su un&apos;etichetta. Il click blocca la scheda.</p>;
   return (
     <div className="shrink-0 border-b border-[#e9edeb] px-3 py-2">
       <p className="text-[12px] font-semibold">{entry.label}</p>

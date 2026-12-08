@@ -18,43 +18,59 @@ const E = (cx: number, cy: number, rx: number, ry: number, rotation?: number): A
   rotation ? { type: "ellipse", cx, cy, rx, ry, rotation } : { type: "ellipse", cx, cy, rx, ry };
 const D = (d: string): AtlasShape => ({ type: "path", d });
 
-export const ATLAS_SHAPES: Record<string, AtlasShape> = {
-  "tx-pa-apici": D("M20,11 C28,7 40,8 44,16 C38,22 26,21 20,16 Z M56,11 C64,7 78,8 82,17 C74,23 62,21 56,15 Z"),
-  "tx-pa-clavicole": E(50, 23, 9, 3.5),
-  "tx-pa-scapole": E(14, 38, 6, 12),
-  "tx-pa-mediastino": E(50, 42, 7, 16),
-  "tx-pa-cuore": E(58, 58, 13, 13),
-  "tx-pa-diaframma": E(32, 74, 14, 4.5),
-  "tx-pa-seni": D("M14,70 L24,70 L20,80 Z M78,72 L90,72 L86,82 Z"),
-  "tx-ll-sterno": E(74, 34, 2.8, 16),
-  "tx-ll-colonna": E(36, 48, 6, 28),
-  "tx-ll-seni": E(52, 76, 11, 5),
-  "tx-ll-cuore": E(50, 58, 13, 11),
+function smoothClosed(pts: Array<[number, number]>): string {
+  const n = pts.length;
+  const f = (value: number) => value.toFixed(1);
+  let d = `M${f(pts[0][0])},${f(pts[0][1])}`;
+  for (let i = 0; i < n; i += 1) {
+    const p0 = pts[(i - 1 + n) % n];
+    const p1 = pts[i];
+    const p2 = pts[(i + 1) % n];
+    const p3 = pts[(i + 2) % n];
+    const c1x = p1[0] + (p2[0] - p0[0]) / 6;
+    const c1y = p1[1] + (p2[1] - p0[1]) / 6;
+    const c2x = p2[0] - (p3[0] - p1[0]) / 6;
+    const c2y = p2[1] - (p3[1] - p1[1]) / 6;
+    d += ` C${f(c1x)},${f(c1y)} ${f(c2x)},${f(c2y)} ${f(p2[0])},${f(p2[1])}`;
+  }
+  return `${d} Z`;
+}
 
-  "add-ap-diaframma": P([
-    [18, 28],
-    [30, 16],
-    [46, 18],
-    [62, 14],
-    [78, 22],
-    [84, 32],
-    [70, 30],
-    [52, 28],
-    [34, 30],
-    [20, 34],
-  ]),
-  "add-ap-gas": E(46, 48, 20, 14),
-  "add-ap-psoas": D("M38,40 L47,38 L45,70 L36,72 Z M54,38 L63,40 L66,72 L55,70 Z"),
-  "add-ap-creste": P([
-    [16, 80],
-    [30, 70],
-    [50, 74],
-    [70, 70],
-    [84, 80],
-    [72, 86],
-    [28, 86],
-  ]),
-  "add-ap-sinfisi": E(50, 91, 8, 3.5),
+/** Profilo chiuso irregolare: Bézier, non un'ellisse geometrica. */
+function blob(cx: number, cy: number, rx: number, ry: number, rotation = 0, wobble = 0.16): AtlasShape {
+  const rad = (rotation * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const count = 7;
+  const pts: Array<[number, number]> = [];
+  for (let i = 0; i < count; i += 1) {
+    const angle = (i / count) * Math.PI * 2 - Math.PI / 2;
+    const scale = 1 + wobble * Math.sin(i * 2.2 + cx * 0.07);
+    const x = Math.cos(angle) * rx * scale;
+    const y = Math.sin(angle) * ry * scale;
+    pts.push([cx + x * cos - y * sin, cy + x * sin + y * cos]);
+  }
+  return D(smoothClosed(pts));
+}
+
+export const ATLAS_SHAPES: Record<string, AtlasShape> = {
+  "tx-pa-apici": D("M18,14 C26,6 40,8 44,16 C36,22 24,20 18,16 Z M56,13 C66,6 80,8 82,16 C74,22 62,20 56,15 Z"),
+  "tx-pa-clavicole": blob(50, 23, 11, 3.2, -6, 0.2),
+  "tx-pa-scapole": blob(14, 38, 5.5, 13, 10, 0.18),
+  "tx-pa-mediastino": D("M46,28 C51,26 55,30 55,38 C56,50 53,58 49,60 C45,57 44,46 45,36 C45,31 45,29 46,28 Z"),
+  "tx-pa-cuore": D("M52,48 C62,46 72,52 72,62 C72,72 64,76 56,74 C48,72 46,64 49,56 C50,51 50,49 52,48 Z"),
+  "tx-pa-diaframma": D("M18,76 C24,68 32,67 40,69 C48,72 48,77 40,79 C30,80 22,79 18,76 Z"),
+  "tx-pa-seni": D("M12,70 C18,67 24,70 22,78 C18,82 13,80 12,75 Z M76,72 C84,69 92,73 89,81 C84,84 78,82 76,76 Z"),
+  "tx-ll-sterno": blob(74, 34, 2.6, 16, 0, 0.12),
+  "tx-ll-colonna": blob(36, 48, 5.5, 28, 0, 0.1),
+  "tx-ll-seni": D("M40,74 C48,70 60,72 64,78 C56,82 46,81 40,77 Z"),
+  "tx-ll-cuore": D("M42,50 C52,46 64,52 64,62 C64,72 54,76 46,72 C40,68 38,58 42,50 Z"),
+
+  "add-ap-diaframma": D("M18,32 C28,16 42,14 52,20 C64,14 78,18 84,32 C68,28 50,32 34,30 C24,32 18,34 18,32 Z"),
+  "add-ap-gas": blob(46, 48, 18, 12, -8, 0.2),
+  "add-ap-psoas": D("M40,40 C44,37 46,44 45,54 C44,66 42,72 37,72 C36,58 37,46 40,40 Z M57,38 C61,36 64,42 64,54 C63,66 61,72 56,71 C55,58 54,44 57,38 Z"),
+  "add-ap-creste": D("M16,82 C28,68 42,66 50,72 C60,66 74,68 84,82 C68,88 32,88 16,82 Z"),
+  "add-ap-sinfisi": blob(50, 91, 8, 3.2, 0, 0.14),
   "add-ll-aria": E(36, 30, 14, 8),
   "add-ll-livelli": E(48, 50, 18, 12),
 
@@ -96,26 +112,18 @@ export const ATLAS_SHAPES: Record<string, AtlasShape> = {
     [38, 96],
   ]),
 
-  "sp-ap-testa": E(76, 52, 11, 13),
-  "sp-ap-clavicola": P([
-    [22, 44],
-    [40, 34],
-    [62, 28],
-    [76, 30],
-    [72, 36],
-    [48, 40],
-    [24, 50],
-  ]),
-  "sp-ap-spazio": E(68, 50, 4, 6),
-  "sp-ap-acromion": E(64, 32, 9, 4),
-  "sp-ob-glena": E(58, 50, 7, 11),
-  "sp-ob-testa": E(74, 54, 12, 14),
+  "sp-ap-testa": blob(76, 52, 11, 13, 8, 0.12),
+  "sp-ap-clavicola": D("M24,46 C36,36 52,28 68,28 C76,28 80,32 78,36 C70,34 54,38 40,44 C30,48 24,50 24,46 Z"),
+  "sp-ap-spazio": blob(68, 50, 3.4, 6.5, -18, 0.18),
+  "sp-ap-acromion": D("M54,34 C60,26 70,26 76,30 C74,36 64,38 56,36 C54,35 54,34 54,34 Z"),
+  "sp-ob-glena": blob(58, 50, 6.5, 11, 4, 0.14),
+  "sp-ob-testa": blob(74, 54, 12, 14, 6, 0.12),
 
-  "po-pa-radio": E(58, 73, 8, 10),
-  "po-pa-ulna": E(43, 75, 6, 10),
-  "po-pa-scafoide": E(60, 63, 5, 4),
-  "po-pa-carpo": E(51, 62, 12, 6),
-  "po-pa-campo": E(50, 68, 22, 16),
+  "po-pa-radio": blob(58, 73, 8, 11, 6, 0.1),
+  "po-pa-ulna": blob(43, 75, 5.5, 11, -8, 0.12),
+  "po-pa-scafoide": D("M56,60 C61,57 66,59 66,63 C65,67 59,68 55,65 C53,63 54,61 56,60 Z"),
+  "po-pa-carpo": blob(51, 62, 12, 5.5, -4, 0.16),
+  "po-pa-campo": blob(50, 68, 20, 14, 0, 0.08),
   "po-ll-allineamento": E(48, 50, 7, 11, -18),
   "po-ll-semilunare": E(52, 46, 4.5, 4),
   "po-ob-scafoide": E(56, 62, 7, 4, -22),
@@ -153,11 +161,11 @@ export const ATLAS_SHAPES: Record<string, AtlasShape> = {
   "pi-ll-astragalo": E(56, 34, 8, 7),
   "pi-ll-calcagno": E(74, 50, 12, 10),
 
-  "ca-ap-mortaio": E(50, 55, 14, 8),
-  "ca-ap-malleoli": D("M30,48 L42,46 L44,64 L28,66 Z M58,46 L72,48 L74,66 L56,64 Z"),
-  "ca-ap-rima": E(50, 60, 12, 3),
-  "ca-ll-astragalo": E(46, 40, 9, 7),
-  "ca-ll-calcagno": E(64, 58, 14, 10),
+  "ca-ap-mortaio": D("M36,60 C38,48 44,46 50,48 C58,46 64,50 66,60 C58,56 42,56 36,60 Z"),
+  "ca-ap-malleoli": D("M32,48 C38,44 42,48 41,58 C40,66 34,68 30,64 C29,56 30,50 32,48 Z M60,46 C66,44 72,48 72,58 C71,66 64,68 60,62 C58,54 58,48 60,46 Z"),
+  "ca-ap-rima": D("M38,59 C44,56 56,56 62,59 C56,63 44,63 38,59 Z"),
+  "ca-ll-astragalo": blob(46, 40, 9, 7, -8, 0.14),
+  "ca-ll-calcagno": blob(64, 58, 14, 9, 8, 0.12),
   "ca-ob-seno": E(48, 54, 7, 5),
   "ca-ob-malleolo": E(36, 46, 6, 8),
 };
@@ -197,14 +205,18 @@ export function shapeAnchor(shape: AtlasShape): { x: number; y: number } {
     return { x: x / 100, y: y / 100 };
   }
   const nums = shape.d.match(/-?\d*\.?\d+/g)?.map(Number) ?? [];
-  let sx = 0;
-  let sy = 0;
+  let minX = 100;
+  let maxX = 0;
+  let minY = 100;
+  let maxY = 0;
   let count = 0;
   for (let i = 0; i + 1 < nums.length; i += 2) {
-    sx += nums[i];
-    sy += nums[i + 1];
+    minX = Math.min(minX, nums[i]);
+    maxX = Math.max(maxX, nums[i]);
+    minY = Math.min(minY, nums[i + 1]);
+    maxY = Math.max(maxY, nums[i + 1]);
     count += 1;
   }
   if (!count) return { x: 0.5, y: 0.5 };
-  return { x: sx / count / 100, y: sy / count / 100 };
+  return { x: (minX + maxX) / 200, y: (minY + maxY) / 200 };
 }

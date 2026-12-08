@@ -24,6 +24,17 @@ export function telemetryOf(dosimetry: Dosimetry, physics: ExposurePhysics): Stu
   };
 }
 
+function exposureReadout(di: number): string | null {
+  if (di > 3) {
+    const signed = `+${di.toFixed(1)}`;
+    return `DI ${signed}: sovraesposizione, rischio di saturazione dei tessuti molli periferici. Il contrasto cala e la lastra si scurisce un poco; corticale e trabecolatura restano visibili.`;
+  }
+  if (di < -3) {
+    return `DI ${di.toFixed(1)}: sottoesposizione. Sale il rumore quantico e la lastra diventa più chiara e slavata, senza schermo bianco.`;
+  }
+  return null;
+}
+
 function concerned(entries: AtlasEntry[], sensitivity: string): string {
   const hit = entries.find((item) => item.artifactSensitivity === sensitivity);
   return hit?.label ?? entries[0]?.label ?? "la struttura in esame";
@@ -37,6 +48,8 @@ export function describeParameterEffect(
   current: StudyTelemetry,
   district: BodyDistrict,
 ): string {
+  const exposure = exposureReadout(current.di);
+  if (exposure) return exposure;
   const entries = atlasEntries(district, atlasProjectionOf(technique));
   const scatterUp = current.scatter - baseline.scatter;
   const cutoffUp = current.gridCutoff - baseline.gridCutoff;
@@ -64,7 +77,7 @@ export function describeParameterEffect(
     return `La DFF a ${technique.dff} cm porta la penombra Ug a ${current.ugMm.toFixed(2)} mm. ${concerned(entries, "DFF")} perde il margine corticale.`;
   }
   if (Math.abs(technique.patientRotationDeg - baselineTechnique.patientRotationDeg) >= 8) {
-    return `L'obliquità di ${technique.patientRotationDeg}° sposta i reperi. ${concerned(entries, "rotazione")} non è più nella proiezione di partenza.`;
+    return `L'obliquità passa da ${baselineTechnique.patientRotationDeg}° a ${technique.patientRotationDeg}°: ${concerned(entries, "rotazione")} non è più nella proiezione di partenza.`;
   }
   if (weightHint && current.ei < baseline.ei - 30) {
     return `A parità di esposizione l'habitus più spesso abbassa l'EI a ${Math.round(current.ei)}. ${concerned(entries, "griglia")} resta, ma coperta dal rumore.`;

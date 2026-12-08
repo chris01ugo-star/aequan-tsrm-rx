@@ -78,7 +78,10 @@ vec4 pack(float v) {
 
 float sampleGray(vec2 uv) {
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 0.0;
-  return texture(uPlate, vec2(uv.x, 1.0 - uv.y)).r;
+  float a = texture(uPlate, vec2(uv.x, 1.0 - uv.y)).r;
+  float edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+  if (edge < 0.045 && a > 0.8) return 0.0;
+  return a;
 }
 
 float attenuate(vec2 uv) {
@@ -128,6 +131,34 @@ void main() {
   }
   outColor = pack(exp(-tau));
 }`;
+
+/**
+ * La curva a spalla `norm/(norm+0.11)` finiva sotto la finestra fissa 1230–3330
+ * appena il kVp abbassava il contrasto fotoelettrico: l'osso diventava #000
+ * e il colletto chiaro del JPEG restava #fff. Qui la trasmissione è riportata
+ * nella finestra, con saturazione morbida solo sui tessuti sottili.
+ */
+function displayPlateValue(norm: number, fluence: number, contrast: number, habitus: number, speck: number): number {
+  const tau = -Math.log(Math.max(norm, 1e-4));
+  const boneTau = Math.max(0.42, (0.62 + 1.15 * Math.min(contrast, 1.8)) * Math.max(habitus, 0.35));
+  const t = Math.max(0, Math.min(1.25, tau / boneTau));
+  let v = t <= 0 ? 0 : Math.pow(Math.min(1, t), 0.72);
+  const di = 10 * Math.log10(Math.max(fluence, 0.02));
+  if (di > 2) {
+    const s = Math.min(1, (di - 2) / 8);
+    const thin = Math.max(0, 1 - t * 1.35);
+    v = v * (1 - 0.62 * s * thin) + 0.05 * s * thin;
+    v = v * (1 - 0.22 * s) + 0.06 * s;
+    const flat = v * (1 - 0.28 * s) + 0.134 * s;
+    v = t > 0.72 ? v * (1 - 0.12 * s) + flat * 0.12 * s : flat;
+  } else if (di < -2) {
+    const s = Math.min(1, (-di - 2) / 6);
+    v = v * (1 - 0.4 * s) + 0.58 * s + speck * 0.04 * s;
+  }
+  if (t < 0.08) v = 0.045 + (0.1 * t) / 0.08;
+  v = Math.max(0.045, Math.min(0.9, v));
+  return 1230 + v * 2100;
+}
 
 function gridGain(mode: GridMode): number {
   if (mode === "none") return 2.15;
@@ -277,7 +308,10 @@ function sampleGray(plate: Uint8Array, width: number, height: number, u: number,
   if (u < 0 || v < 0 || u > 1 || v > 1) return 0;
   const x = Math.min(width - 1, Math.max(0, (u * (width - 1)) | 0));
   const y = Math.min(height - 1, Math.max(0, ((1 - v) * (height - 1)) | 0));
-  return plate[y * width + x] / 255;
+  const value = plate[y * width + x] / 255;
+  const edge = Math.min(u, 1 - u, v, 1 - v);
+  if (edge < 0.045 && value > 0.8) return 0;
+  return value;
 }
 
 function shadeCpu(
@@ -653,14 +687,8 @@ function renderWith(
       }
       shutter[i] = 1;
       const edge = outside > 0 ? 1 - outside / penumbra : 1;
-      const norm = (signal[i] * edge) / fluence;
-      const film = norm / (norm + 0.11);
-      let mono = (1 - film) * 4095;
-      if (fluence > 4) {
-        const wash = Math.min(0.34, (fluence - 4) / 30);
-        mono = mono * (1 - wash) + 2050 * wash;
-      }
-      pixels[i] = Math.max(0, Math.min(4095, mono));
+      const norm = Math.max(1e-4, (signal[i] * edge) / Math.max(fluence, 0.05));
+      pixels[i] = displayPlateValue(norm, fluence, contrast, habitus, grain(i, rng ^ 0x9e3779b9));
     }
   }
   if (delivered.markerSide === "DX" || delivered.markerSide === "SX") {

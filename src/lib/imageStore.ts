@@ -215,7 +215,77 @@ async function decodePlate(plate: StoredPlate): Promise<PlatePixels> {
     const o = i * 4;
     raw[i] = (image.data[o] * 0.2126 + image.data[o + 1] * 0.7152 + image.data[o + 2] * 0.0722 + 0.5) | 0;
   }
+  clearWhiteFrame(raw, width, height);
   return { width, height, raw };
+}
+
+/** Bordo quasi bianco attaccato al fotogramma (collare del JPEG): diventa nero radiografico. */
+function clearWhiteFrame(raw: Uint8Array, width: number, height: number): void {
+  const depth = 10;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < depth; x += 1) {
+      const here = raw[y * width + x];
+      const inner = raw[y * width + Math.min(width - 1, x + 12)];
+      if (here >= 200 && here > inner + 30) raw[y * width + x] = 0;
+      const xx = width - 1 - x;
+      const there = raw[y * width + xx];
+      const inward = raw[y * width + Math.max(0, xx - 12)];
+      if (there >= 200 && there > inward + 30) raw[y * width + xx] = 0;
+    }
+  }
+  for (let x = 0; x < width; x += 1) {
+    for (let y = 0; y < depth; y += 1) {
+      const here = raw[y * width + x];
+      const inner = raw[Math.min(height - 1, y + 12) * width + x];
+      if (here >= 200 && here > inner + 30) raw[y * width + x] = 0;
+      const yy = height - 1 - y;
+      const there = raw[yy * width + x];
+      const inward = raw[Math.max(0, yy - 12) * width + x];
+      if (there >= 200 && there > inward + 30) raw[yy * width + x] = 0;
+    }
+  }
+  const seen = new Uint8Array(raw.length);
+  const stack: number[] = [];
+  const consider = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x >= width || y >= height) return;
+    const i = y * width + x;
+    if (seen[i] || raw[i] < 246) return;
+    seen[i] = 1;
+    stack.push(i);
+  };
+  for (let x = 0; x < width; x += 1) {
+    consider(x, 0);
+    consider(x, height - 1);
+  }
+  for (let y = 0; y < height; y += 1) {
+    consider(0, y);
+    consider(width - 1, y);
+  }
+  const cleared: number[] = [];
+  while (stack.length > 0) {
+    const i = stack.pop() as number;
+    cleared.push(i);
+    const x = i % width;
+    const y = (i / width) | 0;
+    consider(x + 1, y);
+    consider(x - 1, y);
+    consider(x, y + 1);
+    consider(x, y - 1);
+  }
+  for (const i of cleared) raw[i] = 0;
+  for (const i of cleared) {
+    const x = i % width;
+    const y = (i / width) | 0;
+    for (let dy = -2; dy <= 2; dy += 1) {
+      for (let dx = -2; dx <= 2; dx += 1) {
+        const xx = x + dx;
+        const yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= width || yy >= height) continue;
+        const j = yy * width + xx;
+        if (raw[j] >= 228) raw[j] = 0;
+      }
+    }
+  }
 }
 
 function revokePreviews(): void {
