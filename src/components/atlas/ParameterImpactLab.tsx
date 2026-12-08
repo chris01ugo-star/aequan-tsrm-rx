@@ -86,6 +86,8 @@ export function ParameterImpactLab({
   const [anatomy3d, setAnatomy3d] = useState(false);
   const [category, setCategory] = useState<AtlasCategory | "tutte">("tutte");
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [focusSerial, setFocusSerial] = useState(0);
   const [compare, setCompare] = useState(false);
   const [showYours, setShowYours] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -227,6 +229,12 @@ export function ParameterImpactLab({
     ? describeParameterEffect(origin, sandbox, baseline, telemetry, district)
     : "Muovi un parametro: la frase segue il delta fisico, non il voto.";
 
+  function chooseLandmark(id: string) {
+    setActiveId(id);
+    setFocusId(id);
+    setFocusSerial((value) => value + 1);
+  }
+
   function patch(partial: Partial<Technique>) {
     setShowYours(false);
     setSandbox((current) => ({ ...current, ...partial, aecChambers: partial.aecChambers ?? current.aecChambers }));
@@ -305,7 +313,7 @@ export function ParameterImpactLab({
                 <img src={yourImageUrl || archivedUrl || ""} alt="Scatto consegnato" className={`absolute inset-0 h-full w-full object-contain ${compare || showYours ? "" : "invisible"}`} />
               ) : null}
               {atlasOn && !compare && !showYours ? (
-                <AnatomyAtlasOverlay entries={markers} activeId={activeId} onHover={setActiveId} onSelect={setActiveId} />
+                <AnatomyAtlasOverlay entries={markers} activeId={activeId} onHover={setActiveId} onSelect={chooseLandmark} />
               ) : null}
             </div>
             <p className="pointer-events-none absolute bottom-2 left-3 text-[11px] text-white/75">{status} · zoom {formatNum(zoom, 1)}×</p>
@@ -313,7 +321,16 @@ export function ParameterImpactLab({
 
           {anatomy3d ? (
             <div className="min-h-0 overflow-hidden border-t border-[#e9edeb] lg:border-t-0 lg:border-l">
-              <DistrictAnatomy3D pose={pose} onSelect={setActiveId} />
+              <DistrictAnatomy3D
+                pose={pose}
+                focusId={focusId}
+                focusSerial={focusSerial}
+                onSelect={(id) => {
+                  setActiveId(id);
+                  setFocusId(id);
+                  setFocusSerial((value) => value + 1);
+                }}
+              />
             </div>
           ) : null}
 
@@ -341,7 +358,7 @@ export function ParameterImpactLab({
                     className={`flex w-full items-baseline gap-2 rounded-lg px-2 py-1 text-left text-[12px] ${entry.id === activeId ? "bg-[#e6f1ec] text-[#1d5c4b]" : "hover:bg-[#f5f7f6]"}`}
                     onMouseEnter={() => setActiveId(entry.id)}
                     onMouseLeave={() => setActiveId(null)}
-                    onClick={() => setActiveId(entry.id)}
+                    onClick={() => chooseLandmark(entry.id)}
                   >
                     <span className="w-4 shrink-0 tabular-nums">{index + 1}</span>
                     <span className="font-medium">{entry.label}</span>

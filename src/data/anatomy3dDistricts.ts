@@ -1,322 +1,469 @@
-import type { BodyDistrict } from "@/types/rx";
+import { RADIOLOGICAL_ATLAS, type AtlasProjection } from "@/data/radiologicalAtlas";
+import type { BodyDistrict, Projection } from "@/types/rx";
 
 /**
- * Schema 3D didattico, pronto per un GLB futuro in `/models/anatomy/<distretto>.glb`.
- * I reperi usano gli stessi `id` di `radiologicalAtlas.ts`.
- * Unità: metri. +Y craniale, +Z verso il detettore (PA di fronte al piano).
+ * Catalogo dei modelli Z-Anatomy in `/models/anatomy/<distretto>.glb`.
+ * I nomi coincidono con le mesh del manifest. +Y craniale, +Z anteriore, metri.
  */
 
-export type AnatomyVec3 = [number, number, number];
-export type AnatomyLayer = "osso" | "parenchima" | "articolare" | "tessuto";
-export type AnatomyBreath = "cage" | "lung" | "diaphragm";
-
-export type AnatomyShape =
-  | { kind: "box"; size: AnatomyVec3 }
-  | { kind: "sphere"; r: number; scale?: AnatomyVec3 }
-  | { kind: "capsule"; r: number; len: number }
-  | { kind: "cylinder"; r: number; h: number }
-  | { kind: "torus"; r: number; tube: number; arc?: number };
-
-export type AnatomyPart = {
-  id: string;
-  layer: AnatomyLayer;
-  at: AnatomyVec3;
-  rot?: AnatomyVec3;
-  shape: AnatomyShape;
-  breath?: AnatomyBreath;
-  atlasIds?: string[];
-  tint?: string;
-  opacity?: number;
-};
-
-export type AnatomyLandmark3D = {
-  atlasId: string;
-  at: AnatomyVec3;
-};
+export type AnatomyLayerGroup = "bone" | "organ" | "muscle";
+export type BreathRole = "lung" | "cage" | "diaphragm";
+export type OrganTint = "lung" | "heart" | "liver" | "spleen" | "gut" | "airway" | "other";
 
 export type DistrictAnatomyModel = {
   district: BodyDistrict;
-  /** Asset opzionale. Se il file non c'è, resta lo schema procedurale. */
   glbUrl: string;
-  /** Distanza della camera clinica, in metri. */
+  /** Distanza iniziale della camera, in metri, prima del fit sul bounding box. */
   orbitRadius: number;
-  parts: AnatomyPart[];
-  landmarks: AnatomyLandmark3D[];
 };
 
-type Extra = {
-  rot?: AnatomyVec3;
-  breath?: AnatomyBreath;
-  atlasIds?: string[];
-  tint?: string;
-  opacity?: number;
-  scale?: AnatomyVec3;
+const ORBIT: Record<BodyDistrict, number> = {
+  torace: 0.85,
+  addome: 0.72,
+  rachide: 0.55,
+  spalla: 0.42,
+  polso: 0.22,
+  femore: 0.78,
+  piede: 0.28,
+  caviglia: 0.26,
 };
 
-function box(id: string, layer: AnatomyLayer, at: AnatomyVec3, size: AnatomyVec3, extra?: Extra): AnatomyPart {
-  return { id, layer, at, shape: { kind: "box", size }, ...extra };
-}
-function sphere(id: string, layer: AnatomyLayer, at: AnatomyVec3, r: number, extra?: Extra): AnatomyPart {
-  const { scale, ...rest } = extra ?? {};
-  return { id, layer, at, shape: { kind: "sphere", r, scale }, ...rest };
-}
-function capsule(id: string, layer: AnatomyLayer, at: AnatomyVec3, r: number, len: number, extra?: Extra): AnatomyPart {
-  return { id, layer, at, shape: { kind: "capsule", r, len }, ...extra };
-}
-function cyl(id: string, layer: AnatomyLayer, at: AnatomyVec3, r: number, h: number, extra?: Extra): AnatomyPart {
-  return { id, layer, at, shape: { kind: "cylinder", r, h }, ...extra };
-}
-function torus(id: string, layer: AnatomyLayer, at: AnatomyVec3, r: number, tube: number, extra?: Extra & { arc?: number }): AnatomyPart {
-  const { arc, ...rest } = extra ?? {};
-  return { id, layer, at, shape: { kind: "torus", r, tube, arc }, ...rest };
+const GROUPS: Record<BodyDistrict, AnatomyLayerGroup[]> = {
+  torace: ["bone", "organ", "muscle"],
+  addome: ["bone", "organ", "muscle"],
+  rachide: ["bone"],
+  spalla: ["bone"],
+  polso: ["bone"],
+  femore: ["bone"],
+  piede: ["bone"],
+  caviglia: ["bone"],
+};
+
+export const LAYER_GROUP_LABEL: Record<AnatomyLayerGroup, string> = {
+  bone: "Ossa",
+  organ: "Organi",
+  muscle: "Muscoli",
+};
+
+const NC_TERMS = [
+  "kidney",
+  "renal",
+  "cochlea",
+  "vestibul",
+  "semicircular",
+  "malleus",
+  "incus",
+  "stapes",
+  "tympanic",
+  "inner ear",
+  "brain",
+  "cerebr",
+  "gyrus",
+  "sulcus",
+  "white matter",
+  "fornix",
+  "hippocampus",
+  "amygdal",
+  "putamen",
+  "thalamus",
+  "cerebell",
+];
+
+const ORDINAL = ["", "First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth", "Eleventh", "Twelfth"] as const;
+const ORDINAL_F: Record<string, string> = {
+  first: "prima",
+  second: "seconda",
+  third: "terza",
+  fourth: "quarta",
+  fifth: "quinta",
+  sixth: "sesta",
+  seventh: "settima",
+  eighth: "ottava",
+  ninth: "nona",
+  tenth: "decima",
+  eleventh: "undicesima",
+  twelfth: "dodicesima",
+};
+const ORDINAL_M: Record<string, string> = {
+  first: "Primo",
+  second: "Secondo",
+  third: "Terzo",
+  fourth: "Quarto",
+  fifth: "Quinto",
+  sixth: "Sesto",
+  seventh: "Settimo",
+  eighth: "Ottavo",
+  ninth: "Nono",
+  tenth: "Decimo",
+  eleventh: "Undicesimo",
+  twelfth: "Dodicesimo",
+};
+
+const IT: Record<string, string> = {
+  "Body of sternum": "Corpo dello sterno",
+  "Manubrium of sternum": "Manubrio dello sterno",
+  "Xiphoid process": "Processo xifoideo",
+  Clavicle: "Clavicola",
+  Scapula: "Scapola",
+  Humerus: "Omero",
+  Radius: "Radio",
+  Ulna: "Ulna",
+  Femur: "Femore",
+  Patella: "Rotula",
+  Tibia: "Tibia",
+  Fibula: "Fibula",
+  "Hip bone": "Osso dell'anca",
+  Sacrum: "Sacro",
+  Coccyx: "Coccige",
+  Diaphragm: "Diaframma",
+  "Psoas major": "Muscolo psoas",
+  Trachea: "Trachea",
+  "Pulmonary trunk": "Tronco polmonare",
+  "Right atrium": "Atrio destro",
+  "Left atrium": "Atrio sinistro",
+  "Right ventricle": "Ventricolo destro",
+  "Left ventricle": "Ventricolo sinistro",
+  "Superior lobe of right lung": "Lobo superiore polmone dx",
+  "Superior lobe of left lung": "Lobo superiore polmone sx",
+  "Middle lobe of right lung": "Lobo medio polmone dx",
+  "Inferior lobe of right lung": "Lobo inferiore polmone dx",
+  "Inferior lobe of left lung": "Lobo inferiore polmone sx",
+  Stomach: "Stomaco",
+  Duodenum: "Duodeno",
+  "Ascending colon": "Colon ascendente",
+  "Transverse colon": "Colon trasverso",
+  "Descending colon": "Colon discendente",
+  "Sigmoid colon": "Colon sigmoideo",
+  Spleen: "Milza",
+  "Glenoid labrum": "Labbro glenoideo",
+  "Scaphoid bone": "Osso scafoide",
+  "Lunate bone": "Osso semilunare",
+  "Triquetrum bone": "Osso piramidale",
+  "Pisiform bone": "Osso pisiforme",
+  "Trapezium bone": "Osso trapezio",
+  "Trapezoid bone": "Osso trapezoide",
+  "Capitate bone": "Osso capitato",
+  "Hamate bone": "Osso uncinato",
+  Talus: "Astragalo",
+  Calcaneus: "Calcagno",
+  "Navicular bone": "Osso navicolare",
+  "Cuboid bone": "Osso cuboide",
+  "Medial cuneiform bone": "Cuneiforme mediale",
+  "Intermediate cuneiform bone": "Cuneiforme intermedio",
+  "Lateral cuneiform bone": "Cuneiforme laterale",
+  "Posterior segment of liver (I)": "Segmento I del fegato",
+  "Left posterior lateral segment of liver (II)": "Segmento II del fegato",
+  "Left anterior lateral segment of liver (III)": "Segmento III del fegato",
+  "Left medial segment of liver (IV)": "Segmento IV del fegato",
+  "Anterior medial segment of liver (V)": "Segmento V del fegato",
+  "Anterior lateral segment of liver (VI)": "Segmento VI del fegato",
+  "Posterior lateral segment of liver (VII)": "Segmento VII del fegato",
+  "Posterior medial segment of liver (VIII)": "Segmento VIII del fegato",
+};
+
+const CHAMBERS = ["Right atrium", "Left atrium", "Right ventricle", "Left ventricle"] as const;
+const HIPS = ["Hip bone.r", "Hip bone.l"] as const;
+const PSOAS = ["Psoas major.r", "Psoas major.l"] as const;
+const GUT = ["Stomach", "Duodenum", "Ascending colon", "Transverse colon", "Descending colon", "Sigmoid colon"] as const;
+const LIVER = [
+  "Posterior segment of liver (I)",
+  "Left posterior lateral segment of liver (II)",
+  "Left anterior lateral segment of liver (III)",
+  "Left medial segment of liver (IV)",
+  "Anterior medial segment of liver (V)",
+  "Anterior lateral segment of liver (VI)",
+  "Posterior lateral segment of liver (VII)",
+  "Posterior medial segment of liver (VIII)",
+] as const;
+const CARPALS = [
+  "Scaphoid bone.r",
+  "Lunate bone.r",
+  "Triquetrum bone.r",
+  "Pisiform bone.r",
+  "Trapezium bone.r",
+  "Trapezoid bone.r",
+  "Capitate bone.r",
+  "Hamate bone.r",
+] as const;
+const TARSUS = [
+  "Talus.r",
+  "Calcaneus.r",
+  "Navicular bone.r",
+  "Cuboid bone.r",
+  "Medial cuneiform bone.r",
+  "Intermediate cuneiform bone.r",
+  "Lateral cuneiform bone.r",
+] as const;
+
+function range(from: number, to: number): number[] {
+  const values: number[] = [];
+  for (let i = from; i <= to; i += 1) values.push(i);
+  return values;
 }
 
-function ribs(): AnatomyPart[] {
-  return [0, 1, 2, 3, 4, 5].map((i) =>
-    torus(`rib-${i}`, "osso", [0, 0.14 - i * 0.045, 0.01], 0.105 + i * 0.006, 0.005, {
-      rot: [80, 0, 0],
-      arc: Math.PI * 1.25,
-      breath: "cage",
-    }),
-  );
+function ribPair(level: number): string[] {
+  return [`${ORDINAL[level]} rib.r`, `${ORDINAL[level]} rib.l`];
 }
 
-function lumbar(): AnatomyPart[] {
-  const parts: AnatomyPart[] = [];
-  for (let i = 0; i < 5; i += 1) {
-    const y = 0.1 - i * 0.046;
-    const level = [`ra-ap-corpi`, `ra-ll-dischi`];
-    parts.push(box(`vb-${i}`, "osso", [0, y, 0.012], [0.052, 0.03, 0.038], { atlasIds: level }));
-    parts.push(box(`ped-r-${i}`, "osso", [-0.016, y, -0.01], [0.012, 0.016, 0.016], { atlasIds: ["ra-ap-peduncoli"] }));
-    parts.push(box(`ped-l-${i}`, "osso", [0.016, y, -0.01], [0.012, 0.016, 0.016], { atlasIds: ["ra-ap-peduncoli"] }));
-    parts.push(box(`spin-${i}`, "osso", [0, y, -0.028], [0.008, 0.018, 0.016], { atlasIds: ["ra-ll-forami"] }));
-    parts.push(box(`tr-r-${i}`, "osso", [-0.034, y, 0], [0.016, 0.008, 0.01], { atlasIds: ["ra-ap-trasversi"] }));
-    parts.push(box(`tr-l-${i}`, "osso", [0.034, y, 0], [0.016, 0.008, 0.01], { atlasIds: ["ra-ap-trasversi"] }));
-    if (i < 4) parts.push(box(`disc-${i}`, "articolare", [0, y - 0.023, 0.012], [0.046, 0.008, 0.032], { atlasIds: ["ra-ll-dischi"] }));
+function ribs(from: number, to: number): string[] {
+  return range(from, to).flatMap(ribPair);
+}
+
+function vertebrae(prefix: "T" | "L", from: number, to: number): string[] {
+  return range(from, to).map((level) => `Vertebra ${prefix}${level}`);
+}
+
+function metacarpals(): string[] {
+  return range(1, 5).map((level) => `${ORDINAL[level]} metacarpal bone.r`);
+}
+
+function metatarsals(): string[] {
+  return range(1, 5).map((level) => `${ORDINAL[level]} metatarsal bone.r`);
+}
+
+function footPhalanges(): string[] {
+  const toes = ["first", "second", "third", "fourth", "fifth"];
+  const kinds = ["Proximal", "Middle", "Distal"];
+  const names: string[] = [];
+  for (const kind of kinds) {
+    for (const toe of toes) {
+      if (kind === "Middle" && toe === "first") continue;
+      names.push(`${kind} phalanx of ${toe} finger of foot.r`);
+    }
   }
-  return parts;
+  return names;
 }
 
-function model(district: BodyDistrict, orbitRadius: number, parts: AnatomyPart[], landmarks: AnatomyLandmark3D[]): DistrictAnatomyModel {
-  return {
-    district,
-    glbUrl: `/models/anatomy/${district}.glb`,
-    orbitRadius,
-    parts: [sphere("envelope", "tessuto", [0, 0, 0], 0.12, { scale: [1.15, 1.7, 0.85], opacity: 0.14 }), ...parts],
-    landmarks,
-  };
-}
+const LUMBAR_DISCS = ["T12-L1", "L1-L2", "L2-L3", "L3-L4", "L4-L5", "L5-S1"].map((pair) => `Intervertebral disc ${pair}`);
+const FOOT = [...TARSUS, ...metatarsals(), ...footPhalanges()];
 
-const TORACE = model(
-  "torace",
-  1.05,
-  [
-    ...ribs(),
-    cyl("colonna", "osso", [0, 0.02, -0.06], 0.016, 0.4, { atlasIds: ["tx-ll-colonna"] }),
-    box("sterno", "osso", [0, 0.05, 0.1], [0.028, 0.16, 0.012], { atlasIds: ["tx-ll-sterno"], breath: "cage" }),
-    capsule("clav-r", "osso", [-0.08, 0.16, 0.06], 0.008, 0.1, { rot: [0, 0, 70], atlasIds: ["tx-pa-clavicole"] }),
-    capsule("clav-l", "osso", [0.08, 0.16, 0.06], 0.008, 0.1, { rot: [0, 0, -70], atlasIds: ["tx-pa-clavicole"] }),
-    box("scap-r", "osso", [-0.12, 0.05, -0.05], [0.07, 0.12, 0.008], { rot: [0, 20, 0], atlasIds: ["tx-pa-scapole"] }),
-    box("scap-l", "osso", [0.12, 0.05, -0.05], [0.07, 0.12, 0.008], { rot: [0, -20, 0], atlasIds: ["tx-pa-scapole"] }),
-    sphere("lung-r", "parenchima", [-0.06, 0.02, 0.03], 0.075, { scale: [0.85, 1.45, 0.72], breath: "lung", atlasIds: ["tx-pa-apici", "tx-pa-seni", "tx-ll-seni"], tint: "#8eb4c6" }),
-    sphere("lung-l", "parenchima", [0.065, 0.03, 0.03], 0.07, { scale: [0.8, 1.4, 0.7], breath: "lung", atlasIds: ["tx-pa-apici"], tint: "#8eb4c6" }),
-    sphere("heart", "parenchima", [0.03, -0.02, 0.055], 0.05, { scale: [1, 1.15, 0.85], atlasIds: ["tx-pa-cuore", "tx-ll-cuore"], tint: "#c47d88", opacity: 0.55 }),
-    torus("arco-aortico", "parenchima", [0.02, 0.07, 0.05], 0.026, 0.008, { rot: [20, 70, 0], arc: Math.PI * 0.85, atlasIds: ["tx-pa-mediastino"], tint: "#a85a64", opacity: 0.8 }),
-    sphere("diaframma", "parenchima", [0.01, -0.15, 0.03], 0.09, { scale: [1.3, 0.22, 0.8], breath: "diaphragm", atlasIds: ["tx-pa-diaframma"], tint: "#d7c4b0", opacity: 0.45 }),
-  ],
-  [
-    { atlasId: "tx-pa-apici", at: [-0.05, 0.16, 0.05] },
-    { atlasId: "tx-pa-clavicole", at: [0, 0.16, 0.08] },
-    { atlasId: "tx-pa-scapole", at: [-0.12, 0.06, -0.05] },
-    { atlasId: "tx-pa-mediastino", at: [0.02, 0.07, 0.06] },
-    { atlasId: "tx-pa-cuore", at: [0.035, -0.02, 0.08] },
-    { atlasId: "tx-pa-diaframma", at: [0.05, -0.15, 0.06] },
-    { atlasId: "tx-pa-seni", at: [0.1, -0.2, 0.05] },
-    { atlasId: "tx-ll-sterno", at: [0, 0.06, 0.11] },
-    { atlasId: "tx-ll-colonna", at: [0, 0.02, -0.06] },
-    { atlasId: "tx-ll-seni", at: [0.02, -0.19, 0.02] },
-    { atlasId: "tx-ll-cuore", at: [0.03, -0.01, 0.04] },
-  ],
-);
+/** Repere 2D → mesh reali del GLB. */
+export const ATLAS_MESHES: Record<string, readonly string[]> = {
+  "tx-pa-apici": ["Superior lobe of right lung", "Superior lobe of left lung"],
+  "tx-pa-clavicole": ["Clavicle.r", "Clavicle.l"],
+  "tx-pa-scapole": ["Scapula.r", "Scapula.l"],
+  "tx-pa-mediastino": ["Pulmonary trunk", "Trachea", ...CHAMBERS],
+  "tx-pa-cuore": [...CHAMBERS],
+  "tx-pa-diaframma": ["Diaphragm"],
+  "tx-pa-seni": ["Inferior lobe of right lung", "Inferior lobe of left lung", "Diaphragm", ...ribs(9, 12)],
+  "tx-ll-sterno": ["Manubrium of sternum", "Body of sternum", "Xiphoid process"],
+  "tx-ll-colonna": vertebrae("T", 1, 12),
+  "tx-ll-seni": ["Inferior lobe of right lung", "Inferior lobe of left lung", "Diaphragm", ...ribs(9, 12)],
+  "tx-ll-cuore": [...CHAMBERS],
 
-const ADDOME = model(
-  "addome",
-  0.95,
-  [
-    sphere("dia", "parenchima", [0, 0.16, 0.02], 0.1, { scale: [1.35, 0.28, 0.7], atlasIds: ["add-ap-diaframma", "add-ll-aria"], tint: "#d7c4b0", opacity: 0.4 }),
-    sphere("fegato", "parenchima", [-0.05, 0.06, 0.03], 0.07, { scale: [1.1, 0.8, 0.7], tint: "#b96a62", opacity: 0.4 }),
-    sphere("gas-1", "parenchima", [0.02, 0.0, 0.04], 0.03, { atlasIds: ["add-ap-gas", "add-ll-livelli"], tint: "#d9e4c8", opacity: 0.35 }),
-    sphere("gas-2", "parenchima", [-0.03, -0.05, 0.03], 0.025, { atlasIds: ["add-ap-gas"], tint: "#d9e4c8", opacity: 0.35 }),
-    capsule("psoas-r", "parenchima", [-0.04, -0.02, -0.01], 0.016, 0.16, { atlasIds: ["add-ap-psoas"], tint: "#c4a090", opacity: 0.55 }),
-    capsule("psoas-l", "parenchima", [0.04, -0.02, -0.01], 0.016, 0.16, { atlasIds: ["add-ap-psoas"], tint: "#c4a090", opacity: 0.55 }),
-    box("cresta-r", "osso", [-0.09, -0.12, 0], [0.06, 0.016, 0.04], { atlasIds: ["add-ap-creste"] }),
-    box("cresta-l", "osso", [0.09, -0.12, 0], [0.06, 0.016, 0.04], { atlasIds: ["add-ap-creste"] }),
-    sphere("sinfisi", "osso", [0, -0.2, 0.03], 0.018, { atlasIds: ["add-ap-sinfisi"] }),
-    cyl("rachide-add", "osso", [0, 0.02, -0.04], 0.018, 0.28),
-  ],
-  [
-    { atlasId: "add-ap-diaframma", at: [0, 0.16, 0.04] },
-    { atlasId: "add-ap-gas", at: [0.02, 0, 0.05] },
-    { atlasId: "add-ap-psoas", at: [-0.04, -0.02, 0] },
-    { atlasId: "add-ap-creste", at: [0, -0.12, 0.02] },
-    { atlasId: "add-ap-sinfisi", at: [0, -0.2, 0.04] },
-    { atlasId: "add-ll-aria", at: [-0.04, 0.12, 0.06] },
-    { atlasId: "add-ll-livelli", at: [0.02, -0.02, 0.05] },
-  ],
-);
+  "add-ap-diaframma": ["Diaphragm"],
+  "add-ap-gas": [...GUT],
+  "add-ap-psoas": [...PSOAS],
+  "add-ap-creste": [...HIPS],
+  "add-ap-sinfisi": [...HIPS],
+  "add-ll-aria": ["Diaphragm", ...LIVER],
+  "add-ll-livelli": [...GUT],
 
-const RACHIDE = model(
-  "rachide",
-  0.72,
-  [
-    ...lumbar(),
-    box("creste", "osso", [0, -0.16, 0.01], [0.2, 0.02, 0.06], { atlasIds: ["ra-ap-creste"] }),
-    box("sacro", "osso", [0, -0.2, -0.01], [0.09, 0.07, 0.04], { atlasIds: ["ra-ll-sacro"] }),
-    sphere("envelope-rachide", "tessuto", [0, -0.02, 0.02], 0.08, { scale: [1.4, 2.2, 0.9], opacity: 0.1 }),
-  ],
-  [
-    { atlasId: "ra-ap-peduncoli", at: [0.016, 0.008, -0.01] },
-    { atlasId: "ra-ap-corpi", at: [0, 0.008, 0.02] },
-    { atlasId: "ra-ap-trasversi", at: [-0.04, 0.008, 0] },
-    { atlasId: "ra-ap-creste", at: [0.08, -0.16, 0.02] },
-    { atlasId: "ra-ll-dischi", at: [0, -0.015, 0.02] },
-    { atlasId: "ra-ll-forami", at: [0.02, 0.03, -0.02] },
-    { atlasId: "ra-ll-sacro", at: [0, -0.2, 0] },
-  ],
-);
+  "ra-ap-peduncoli": vertebrae("L", 1, 5),
+  "ra-ap-corpi": ["Vertebra T12", ...vertebrae("L", 1, 5)],
+  "ra-ap-trasversi": vertebrae("L", 1, 5),
+  "ra-ap-creste": [...HIPS],
+  "ra-ll-dischi": LUMBAR_DISCS,
+  "ra-ll-forami": vertebrae("L", 1, 5),
+  "ra-ll-sacro": ["Sacrum", "Coccyx"],
 
-const SPALLA = model(
-  "spalla",
-  0.55,
-  [
-    sphere("testa", "osso", [0.02, 0.02, 0.02], 0.04, { atlasIds: ["sp-ap-testa", "sp-ob-testa"] }),
-    capsule("diafisi", "osso", [0.02, -0.08, 0.02], 0.016, 0.12, { atlasIds: ["sp-ap-testa"] }),
-    box("glena", "osso", [-0.03, 0.02, 0], [0.012, 0.04, 0.032], { atlasIds: ["sp-ob-glena", "sp-ap-spazio"] }),
-    box("rima", "articolare", [-0.008, 0.02, 0.01], [0.008, 0.036, 0.028], { atlasIds: ["sp-ap-spazio"] }),
-    capsule("clavicola", "osso", [-0.06, 0.08, 0.03], 0.008, 0.12, { rot: [0, 0, 24], atlasIds: ["sp-ap-clavicola"] }),
-    box("acromion", "osso", [-0.02, 0.075, 0.01], [0.05, 0.012, 0.028], { atlasIds: ["sp-ap-acromion"] }),
-    box("scapola", "osso", [-0.06, -0.01, -0.02], [0.08, 0.1, 0.008], { rot: [0, 25, 0] }),
-  ],
-  [
-    { atlasId: "sp-ap-testa", at: [0.02, 0.02, 0.05] },
-    { atlasId: "sp-ap-clavicola", at: [-0.05, 0.08, 0.04] },
-    { atlasId: "sp-ap-spazio", at: [-0.008, 0.02, 0.03] },
-    { atlasId: "sp-ap-acromion", at: [-0.02, 0.08, 0.03] },
-    { atlasId: "sp-ob-glena", at: [-0.03, 0.02, 0.02] },
-    { atlasId: "sp-ob-testa", at: [0.03, 0.01, 0.04] },
-  ],
-);
+  "sp-ap-testa": ["Humerus.r"],
+  "sp-ap-clavicola": ["Clavicle.r"],
+  "sp-ap-spazio": ["Glenoid labrum.r", "Humerus.r", "Scapula.r"],
+  "sp-ap-acromion": ["Scapula.r"],
+  "sp-ob-glena": ["Glenoid labrum.r", "Scapula.r"],
+  "sp-ob-testa": ["Humerus.r"],
 
-const POLSO = model(
-  "polso",
-  0.32,
-  [
-    capsule("radio", "osso", [-0.012, 0.04, 0], 0.012, 0.07, { atlasIds: ["po-pa-radio", "po-ll-allineamento"] }),
-    capsule("ulna", "osso", [0.016, 0.038, -0.004], 0.008, 0.07, { atlasIds: ["po-pa-ulna"] }),
-    sphere("scafoide", "osso", [-0.02, -0.01, 0.008], 0.011, { atlasIds: ["po-pa-scafoide", "po-ob-scafoide"], tint: "#f4ead8" }),
-    sphere("semilunare", "osso", [0.002, -0.012, 0.006], 0.009, { atlasIds: ["po-ll-semilunare", "po-pa-carpo"] }),
-    sphere("capitato", "osso", [0, -0.028, 0], 0.008, { atlasIds: ["po-pa-carpo"] }),
-    sphere("trapezio", "osso", [-0.022, -0.03, 0.01], 0.008, { atlasIds: ["po-ob-trapezio"] }),
-    sphere("uncinato", "osso", [0.016, -0.026, 0], 0.007, { atlasIds: ["po-pa-carpo"] }),
-    capsule("meta", "osso", [0, -0.06, 0], 0.008, 0.04, { atlasIds: ["po-pa-campo"] }),
-    box("rima-rc", "articolare", [-0.006, 0.0, 0.004], [0.03, 0.004, 0.02], { atlasIds: ["po-ll-allineamento"] }),
-  ],
-  [
-    { atlasId: "po-pa-radio", at: [-0.012, 0.03, 0.012] },
-    { atlasId: "po-pa-ulna", at: [0.016, 0.03, 0] },
-    { atlasId: "po-pa-scafoide", at: [-0.02, -0.01, 0.014] },
-    { atlasId: "po-pa-carpo", at: [0, -0.02, 0.01] },
-    { atlasId: "po-pa-campo", at: [0, -0.05, 0.01] },
-    { atlasId: "po-ll-allineamento", at: [-0.004, 0.01, 0.012] },
-    { atlasId: "po-ll-semilunare", at: [0.002, -0.012, 0.012] },
-    { atlasId: "po-ob-scafoide", at: [-0.02, -0.01, 0.016] },
-    { atlasId: "po-ob-trapezio", at: [-0.022, -0.03, 0.014] },
-  ],
-);
+  "po-pa-radio": ["Radius.r"],
+  "po-pa-ulna": ["Ulna.r"],
+  "po-pa-scafoide": ["Scaphoid bone.r"],
+  "po-pa-carpo": [...CARPALS],
+  "po-pa-campo": ["Radius.r", "Ulna.r", ...CARPALS, ...metacarpals()],
+  "po-ll-allineamento": ["Radius.r", "Lunate bone.r", "Capitate bone.r"],
+  "po-ll-semilunare": ["Lunate bone.r"],
+  "po-ob-scafoide": ["Scaphoid bone.r"],
+  "po-ob-trapezio": ["Trapezium bone.r"],
 
-const FEMORE = model(
-  "femore",
-  0.85,
-  [
-    sphere("testa-f", "osso", [0.02, 0.16, 0.02], 0.032, { atlasIds: ["fe-ap-testa", "fe-ll-collo"] }),
-    capsule("collo", "osso", [0.01, 0.1, 0.01], 0.014, 0.06, { rot: [0, 0, 50], atlasIds: ["fe-ap-testa", "fe-ll-collo"] }),
-    sphere("gt", "osso", [-0.03, 0.1, 0], 0.016, { atlasIds: ["fe-ap-trocanteri"] }),
-    sphere("lt", "osso", [0.02, 0.06, -0.02], 0.01, { atlasIds: ["fe-ap-trocanteri"] }),
-    capsule("shaft", "osso", [0, -0.06, 0], 0.016, 0.28, { atlasIds: ["fe-ap-diafisi", "fe-ll-corticali", "fe-ob-profilo"] }),
-    box("ginocchio", "osso", [0, -0.22, 0], [0.06, 0.03, 0.05], { atlasIds: ["fe-ap-inclusione"] }),
-  ],
-  [
-    { atlasId: "fe-ap-testa", at: [0.02, 0.16, 0.04] },
-    { atlasId: "fe-ap-trocanteri", at: [-0.03, 0.1, 0.01] },
-    { atlasId: "fe-ap-diafisi", at: [0, -0.04, 0.02] },
-    { atlasId: "fe-ap-inclusione", at: [0, -0.2, 0.02] },
-    { atlasId: "fe-ll-collo", at: [0.01, 0.12, 0.02] },
-    { atlasId: "fe-ll-corticali", at: [0.02, -0.06, 0] },
-    { atlasId: "fe-ob-profilo", at: [0.02, -0.02, 0.02] },
-  ],
-);
+  "fe-ap-testa": ["Femur.r", "Hip bone.r"],
+  "fe-ap-trocanteri": ["Femur.r"],
+  "fe-ap-diafisi": ["Femur.r"],
+  "fe-ap-inclusione": ["Femur.r", "Hip bone.r", "Patella.r"],
+  "fe-ll-collo": ["Femur.r", "Hip bone.r"],
+  "fe-ll-corticali": ["Femur.r"],
+  "fe-ob-profilo": ["Femur.r"],
 
-const PIEDE = model(
-  "piede",
-  0.42,
-  [
-    capsule("falangi", "osso", [0.01, 0.08, 0.02], 0.006, 0.05, { atlasIds: ["pi-ap-falangi"] }),
-    capsule("meta-1", "osso", [-0.02, 0.02, 0.015], 0.006, 0.07, { atlasIds: ["pi-ap-metatarsi"] }),
-    capsule("meta-5", "osso", [0.03, 0.01, 0.01], 0.006, 0.06, { atlasIds: ["pi-ap-metatarsi", "pi-ob-quinto"] }),
-    sphere("cuboide", "osso", [0.03, -0.04, 0], 0.014, { atlasIds: ["pi-ob-cuboide", "pi-ap-tarso"] }),
-    sphere("astragalo-p", "osso", [0, -0.02, 0.02], 0.016, { atlasIds: ["pi-ll-astragalo", "pi-ap-tarso"] }),
-    sphere("calcagno-p", "osso", [0, -0.07, -0.01], 0.022, { atlasIds: ["pi-ll-calcagno"] }),
-    box("campo-p", "articolare", [0, 0, 0.01], [0.08, 0.16, 0.004], { atlasIds: ["pi-ap-campo"], opacity: 0.18 }),
-  ],
-  [
-    { atlasId: "pi-ap-falangi", at: [0.01, 0.09, 0.03] },
-    { atlasId: "pi-ap-metatarsi", at: [0, 0.03, 0.02] },
-    { atlasId: "pi-ap-tarso", at: [0.01, -0.03, 0.02] },
-    { atlasId: "pi-ap-campo", at: [0, 0.02, 0.03] },
-    { atlasId: "pi-ob-quinto", at: [0.035, 0.0, 0.015] },
-    { atlasId: "pi-ob-cuboide", at: [0.03, -0.04, 0.01] },
-    { atlasId: "pi-ll-astragalo", at: [0, -0.02, 0.03] },
-    { atlasId: "pi-ll-calcagno", at: [0, -0.07, 0] },
-  ],
-);
+  "pi-ap-falangi": footPhalanges(),
+  "pi-ap-metatarsi": metatarsals(),
+  "pi-ap-tarso": [...TARSUS],
+  "pi-ap-campo": FOOT,
+  "pi-ob-quinto": ["Fifth metatarsal bone.r"],
+  "pi-ob-cuboide": ["Cuboid bone.r"],
+  "pi-ll-astragalo": ["Talus.r"],
+  "pi-ll-calcagno": ["Calcaneus.r"],
 
-const CAVIGLIA = model(
-  "caviglia",
-  0.38,
-  [
-    capsule("tibia", "osso", [0, 0.07, 0], 0.016, 0.1, { atlasIds: ["ca-ap-mortaio"] }),
-    capsule("perone", "osso", [0.02, 0.06, -0.008], 0.008, 0.09, { atlasIds: ["ca-ap-malleoli"] }),
-    sphere("mall-t", "osso", [-0.02, 0.01, 0.01], 0.01, { atlasIds: ["ca-ap-malleoli", "ca-ob-malleolo"] }),
-    sphere("mall-f", "osso", [0.024, 0.0, -0.004], 0.009, { atlasIds: ["ca-ap-malleoli"] }),
-    sphere("astragalo-c", "osso", [0, -0.02, 0.01], 0.016, { atlasIds: ["ca-ll-astragalo", "ca-ap-mortaio"] }),
-    box("rima-c", "articolare", [0, 0.0, 0.012], [0.04, 0.006, 0.02], { atlasIds: ["ca-ap-rima"] }),
-    sphere("calcagno-c", "osso", [0, -0.06, -0.01], 0.02, { atlasIds: ["ca-ll-calcagno"] }),
-    sphere("seno", "articolare", [0.01, -0.03, 0.02], 0.008, { atlasIds: ["ca-ob-seno"], opacity: 0.35 }),
-  ],
-  [
-    { atlasId: "ca-ap-mortaio", at: [0, 0.02, 0.02] },
-    { atlasId: "ca-ap-malleoli", at: [-0.02, 0.01, 0.016] },
-    { atlasId: "ca-ap-rima", at: [0, 0, 0.02] },
-    { atlasId: "ca-ll-astragalo", at: [0, -0.02, 0.02] },
-    { atlasId: "ca-ll-calcagno", at: [0, -0.06, 0] },
-    { atlasId: "ca-ob-seno", at: [0.01, -0.03, 0.024] },
-    { atlasId: "ca-ob-malleolo", at: [-0.02, 0.01, 0.02] },
-  ],
-);
+  "ca-ap-mortaio": ["Tibia.r", "Fibula.r", "Talus.r"],
+  "ca-ap-malleoli": ["Tibia.r", "Fibula.r"],
+  "ca-ap-rima": ["Tibia.r", "Talus.r"],
+  "ca-ll-astragalo": ["Talus.r"],
+  "ca-ll-calcagno": ["Calcaneus.r"],
+  "ca-ob-seno": ["Talus.r", "Calcaneus.r"],
+  "ca-ob-malleolo": ["Fibula.r"],
+};
 
-export const ANATOMY_3D: Record<BodyDistrict, DistrictAnatomyModel> = {
-  torace: TORACE,
-  addome: ADDOME,
-  rachide: RACHIDE,
-  spalla: SPALLA,
-  polso: POLSO,
-  femore: FEMORE,
-  piede: PIEDE,
-  caviglia: CAVIGLIA,
+const ATLAS_RANK: Record<string, number> = {
+  "tx-pa-mediastino": 3,
+  "tx-pa-seni": 4,
+  "tx-ll-seni": 4,
+  "add-ap-sinfisi": 2,
+  "add-ap-gas": 3,
+  "add-ll-livelli": 3,
+  "add-ll-aria": 3,
+  "ra-ap-corpi": 2,
+  "ra-ap-trasversi": 2,
+  "ra-ll-forami": 2,
+  "sp-ap-spazio": 2,
+  "po-pa-carpo": 4,
+  "po-pa-campo": 5,
+  "fe-ap-inclusione": 5,
+  "fe-ap-diafisi": 0,
+  "fe-ap-trocanteri": 2,
+  "fe-ll-collo": 0,
+  "fe-ll-corticali": 2,
+  "fe-ob-profilo": 2,
+  "pi-ap-campo": 5,
 };
 
 export function districtAnatomy(district: BodyDistrict): DistrictAnatomyModel {
-  return ANATOMY_3D[district];
+  return { district, glbUrl: `/models/anatomy/${district}.glb`, orbitRadius: ORBIT[district] };
+}
+
+export function districtLayerGroups(district: BodyDistrict): AnatomyLayerGroup[] {
+  return GROUPS[district];
+}
+
+export function meshesForAtlas(id: string): readonly string[] {
+  return ATLAS_MESHES[id] ?? [];
+}
+
+export function atlasViewOf(projection: Projection, obliquityDeg: number): AtlasProjection {
+  if (Math.abs(obliquityDeg) >= 10) return "OBLIQUA";
+  if (projection === "LL") return "LL";
+  if (projection === "AP") return "AP";
+  return "PA";
+}
+
+/** Repere 2D più specifico che contiene questa mesh, nella proiezione corrente. */
+export function atlasIdForMesh(district: BodyDistrict, meshName: string, projection: Projection, obliquityDeg: number): string | null {
+  const view = atlasViewOf(projection, obliquityDeg);
+  const matches = RADIOLOGICAL_ATLAS.filter((entry) => entry.district === district && ATLAS_MESHES[entry.id]?.includes(meshName));
+  if (matches.length === 0) return null;
+  const sameView = matches.filter((entry) => entry.projection === view);
+  const pool = sameView.length > 0 ? sameView : matches;
+  pool.sort((a, b) => {
+    const rank = (ATLAS_RANK[a.id] ?? 1) - (ATLAS_RANK[b.id] ?? 1);
+    if (rank !== 0) return rank;
+    return (ATLAS_MESHES[a.id]?.length ?? 0) - (ATLAS_MESHES[b.id]?.length ?? 0);
+  });
+  return pool[0]?.id ?? null;
+}
+
+export function isNcName(name: string): boolean {
+  const lower = name.toLowerCase();
+  return NC_TERMS.some((term) => lower.includes(term));
+}
+
+export function layerGroup(layer: string): AnatomyLayerGroup | null {
+  if (layer === "bone" || layer === "cartilage") return "bone";
+  if (layer === "organ" || layer === "vessel") return "organ";
+  if (layer === "muscle") return "muscle";
+  return null;
+}
+
+export function layerLabel(layer: string): string {
+  if (layer === "bone") return "Osso";
+  if (layer === "cartilage") return "Cartilagine";
+  if (layer === "organ") return "Organo";
+  if (layer === "muscle") return "Muscolo";
+  if (layer === "vessel") return "Vaso";
+  return "Struttura";
+}
+
+export function breathRole(name: string): BreathRole | null {
+  const lower = name.toLowerCase();
+  if (lower.includes("lobe of") && lower.includes("lung")) return "lung";
+  if (lower === "diaphragm") return "diaphragm";
+  if (lower.includes("rib") || lower.includes("sternum") || lower.includes("xiphoid") || lower.includes("manubrium")) return "cage";
+  return null;
+}
+
+export function organTint(name: string): OrganTint {
+  const lower = name.toLowerCase();
+  if (lower.includes("lung")) return "lung";
+  if (lower.includes("atrium") || lower.includes("ventricle") || lower.includes("pulmonary")) return "heart";
+  if (lower.includes("liver")) return "liver";
+  if (lower.includes("spleen")) return "spleen";
+  if (lower.includes("stomach") || lower.includes("colon") || lower.includes("duodenum")) return "gut";
+  if (lower.includes("trachea") || lower.includes("bronch")) return "airway";
+  return "other";
+}
+
+const SIDELESS = new Set([
+  "Scaphoid bone",
+  "Lunate bone",
+  "Triquetrum bone",
+  "Pisiform bone",
+  "Trapezium bone",
+  "Trapezoid bone",
+  "Capitate bone",
+  "Hamate bone",
+  "Talus",
+  "Calcaneus",
+  "Navicular bone",
+  "Cuboid bone",
+  "Medial cuneiform bone",
+  "Intermediate cuneiform bone",
+  "Lateral cuneiform bone",
+]);
+
+export function translateAnatomicalName(rawName: string): string {
+  const side = rawName.endsWith(".r") ? "dx" : rawName.endsWith(".l") ? "sx" : null;
+  const base = rawName.replace(/\.(r|l)$/, "");
+  const known = IT[base];
+  const phrase = known ?? patternedItalian(base);
+  const unilateral = SIDELESS.has(base) || /metacarpal bone$|metatarsal bone$|phalanx of /i.test(base);
+  if (!side || unilateral || phrase.includes(" dx") || phrase.includes(" sx")) return phrase;
+  return `${phrase} ${side}`;
+}
+
+export function internationalAnatomicalName(rawName: string): string {
+  const side = rawName.endsWith(".r") ? "right" : rawName.endsWith(".l") ? "left" : null;
+  const base = rawName.replace(/\.(r|l)$/, "");
+  return side ? `${base} (${side})` : base;
+}
+
+function patternedItalian(base: string): string {
+  if (/^Vertebra [CTL]\d+$/.test(base)) return base;
+  const disc = base.match(/^Intervertebral disc (.+)$/);
+  if (disc) return `Disco intervertebrale ${disc[1]}`;
+  const cartilage = base.match(/^Costal cartilage of (first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth) rib$/i);
+  if (cartilage) return `Cartilagine costale della ${ORDINAL_F[cartilage[1].toLowerCase()]} costa`;
+  const rib = base.match(/^(First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Eleventh|Twelfth) rib$/);
+  if (rib) {
+    const word = ORDINAL_F[rib[1].toLowerCase()];
+    return `${word.charAt(0).toUpperCase()}${word.slice(1)} costa`;
+  }
+  const phalanx = base.match(/^(Proximal|Middle|Distal) phalanx of (first|second|third|fourth|fifth) finger of foot$/i);
+  if (phalanx) {
+    const kind = phalanx[1].toLowerCase() === "proximal" ? "prossimale" : phalanx[1].toLowerCase() === "middle" ? "media" : "distale";
+    const toe = phalanx[2].toLowerCase();
+    const which = toe === "first" ? "dell'alluce" : toe === "second" ? "del secondo dito" : toe === "third" ? "del terzo dito" : toe === "fourth" ? "del quarto dito" : "del quinto dito";
+    return `Falange ${kind} ${which}`;
+  }
+  const metacarpal = base.match(/^(First|Second|Third|Fourth|Fifth) metacarpal bone$/);
+  if (metacarpal) return `${ORDINAL_M[metacarpal[1].toLowerCase()]} metacarpo`;
+  const metatarsal = base.match(/^(First|Second|Third|Fourth|Fifth) metatarsal bone$/);
+  if (metatarsal) return `${ORDINAL_M[metatarsal[1].toLowerCase()]} metatarso`;
+  return base;
 }
 
 /** Una o due frasi sulla geometria che la lastra sta registrando. */
