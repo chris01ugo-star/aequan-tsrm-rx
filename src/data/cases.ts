@@ -363,7 +363,8 @@ export const CASES: ClinicalCase[] = [
     drlEsd: 1.5,
     recommendedStation: "stativo",
     builtInImages: {
-      // 00001 AP extrarotata; 00003 glena en face (Grashey). 00002 e 00004 sono altre AP, non una LL.
+      // Ispezione Blocco 1B. 00001 AP extrarotata; 00003 Grashey (glena en face).
+      // 00002 è un'AP in intrarotazione e 00004 un'altra AP: non sono LL né Y-view, quindi restano fuori dagli slot.
       AP: plate("rx-spalla", "Image00001.jpg"),
       OBLIQUA: plate("rx-spalla", "Image00003.jpg"),
     },
@@ -597,7 +598,8 @@ export const CASES: ClinicalCase[] = [
     drlEsd: 3,
     recommendedStation: "tavolo",
     builtInImages: {
-      // 00001 AP prossimale (anca). 00002 è l'AP distale, stesso slot. 00003 LL, 00004 obliqua.
+      // Ispezione Blocco 1B. 00002 è l'AP del femore distale, con ginocchio e punta del chiodo.
+      // Non è una LL né un'obliqua: lo slot AP resta il segmento prossimale (00001). 00002 non si forza sugli slot già usati.
       AP: plate("rx-femore", "Image00001.jpg"),
       LL: plate("rx-femore", "Image00003.jpg"),
       OBLIQUA: plate("rx-femore", "Image00004.jpg"),

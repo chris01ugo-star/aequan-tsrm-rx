@@ -63,6 +63,7 @@ type Report = {
   savedAt: string;
   caseId: string;
   technique: Technique | null;
+  thumbnailId?: string;
 };
 
 export function RxConsole() {
@@ -309,6 +310,7 @@ export function RxConsole() {
       savedAt,
       caseId: clinical.id,
       technique: shot.technique,
+      thumbnailId: practice.finalSnapshotDataUrl?.startsWith("data:image/") ? sessionCode : undefined,
     };
     const stored: Evaluation = {
       ...evaluation,
@@ -326,6 +328,7 @@ export function RxConsole() {
       durationSec: elapsed,
       evaluation: stored,
       technique: shot.technique,
+      thumbnailId: practice.finalSnapshotDataUrl?.startsWith("data:image/") ? sessionCode : undefined,
       rejects: shots
         .filter((item) => item !== shot && item.rejectReason)
         .map((item) => ({ shot: item.index, reason: item.rejectReason as string })),
@@ -437,6 +440,7 @@ export function RxConsole() {
           caseTitle={report.caseTitle}
           sessionCode={report.sessionCode}
           savedAt={report.savedAt}
+          thumbnailId={report.thumbnailId}
           onLibrary={() => {
             resetExam();
             setDash("library");
@@ -485,6 +489,7 @@ export function RxConsole() {
               savedAt: session.savedAt,
               caseId: session.caseId || CASES[0].id,
               technique: session.technique ?? null,
+              thumbnailId: session.thumbnailId,
             });
             setScreen("report");
           }}

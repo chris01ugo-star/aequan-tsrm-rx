@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { AequanLogo } from "@/components/brand/AequanLogo";
 import { PillarRadarChart } from "@/components/report/PillarRadarChart";
+import { SessionPlate } from "@/components/report/SessionPlate";
 import { primaryBtn, secondaryBtn } from "@/components/ui/buttons";
 import { PROFILE_LABEL } from "@/lib/osceEvaluation";
 import { deterministicDebrief, type TutorDebrief, type TutorRequest } from "@/lib/tutorDebrief";
@@ -20,6 +21,7 @@ export function ReportView({
   caseTitle,
   sessionCode,
   savedAt,
+  thumbnailId,
   onLibrary,
   onRepeat,
 }: {
@@ -33,6 +35,7 @@ export function ReportView({
   caseTitle: string;
   sessionCode: string;
   savedAt: string;
+  thumbnailId?: string;
   onLibrary: () => void;
   onRepeat: () => void;
 }) {
@@ -148,14 +151,7 @@ export function ReportView({
 
           <div className="print-card rounded-[24px] border border-[#e9edeb] bg-white p-4">
             <h2 className="font-display text-[17px] font-semibold">Immagine acquisita</h2>
-            <div className="mt-3 overflow-hidden rounded-xl bg-[#000000]">
-              {snapshot ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={snapshot} alt="Radiografia prodotta nella sessione" className="mx-auto max-h-[280px] w-full object-contain" />
-              ) : (
-                <p className="px-4 py-16 text-center text-[13px] text-white/70">Nessuna lastra archiviata su questa sessione.</p>
-              )}
-            </div>
+            <SessionPlate inline={snapshot} thumbnailId={thumbnailId} />
             <dl className="mt-3 grid grid-cols-2 gap-2 text-[13px] sm:grid-cols-3">
               <Meta k="Proiezione" v={technique?.projection ?? "—"} />
               <Meta k="kVp" v={technique ? formatNum(technique.kvp, 0) : "—"} />
