@@ -1,0 +1,145 @@
+import type { BodyDistrict, Technique } from "@/types/rx";
+
+/** Vista dell'atlante. L'obliqua è una proiezione didattica, non un valore del generatore. */
+export type AtlasProjection = "PA" | "AP" | "LL" | "OBLIQUA";
+
+export type AtlasCategory = "osseo" | "parenchima_visceri" | "vascolare_mediastino" | "criterio_correttezza";
+
+export type AtlasEntry = {
+  id: string;
+  district: BodyDistrict;
+  projection: AtlasProjection;
+  label: string;
+  /** 0..1 dal bordo sinistro del frame. */
+  x: number;
+  /** 0..1 dal bordo superiore del frame. */
+  y: number;
+  /** Raggio normalizzato sull'asse maggiore del frame. */
+  radius?: number;
+  category: AtlasCategory;
+  clinicalNote: string;
+  /** Parametro che degrada per primo la lettura di questa struttura. */
+  artifactSensitivity: string;
+};
+
+export const ATLAS_CATEGORY_LABEL: Record<AtlasCategory, string> = {
+  osseo: "Osso",
+  parenchima_visceri: "Parenchima e visceri",
+  vascolare_mediastino: "Vasi e mediastino",
+  criterio_correttezza: "Criterio proiettivo",
+};
+
+type Row = [
+  id: string,
+  district: BodyDistrict,
+  projection: AtlasProjection,
+  label: string,
+  x: number,
+  y: number,
+  category: AtlasCategory,
+  clinicalNote: string,
+  artifactSensitivity: string,
+  radius?: number,
+];
+
+function entry(row: Row): AtlasEntry {
+  const [id, district, projection, label, x, y, category, clinicalNote, artifactSensitivity, radius] = row;
+  return { id, district, projection, label, x, y, category, clinicalNote, artifactSensitivity, radius };
+}
+
+const ROWS: Row[] = [
+  ["tx-pa-apici", "torace", "PA", "Apici polmonari", 0.36, 0.16, "parenchima_visceri", "Sopra le clavicole, simmetrici. Un apice tagliato non esclude un piccolo pneumotorace.", "collimazione", 0.06],
+  ["tx-pa-clavicole", "torace", "PA", "Capi mediali delle clavicole", 0.5, 0.24, "criterio_correttezza", "Equidistanti dai processi spinosi: è il criterio di rotazione del PA, entro ±3°.", "rotazione", 0.05],
+  ["tx-pa-scapole", "torace", "PA", "Scapole fuori dai campi", 0.22, 0.34, "criterio_correttezza", "Con le spalle ruotate in avanti i margini mediali escono dal polmone.", "rotazione", 0.045],
+  ["tx-pa-mediastino", "torace", "PA", "Mediastino", 0.5, 0.42, "vascolare_mediastino", "A 110–125 kVp la colonna e i vasi retrocardiaci restano leggibili, senza chiudere i campi.", "kVp", 0.07],
+  ["tx-pa-cuore", "torace", "PA", "Silhouette cardiaca", 0.58, 0.55, "vascolare_mediastino", "In PA il cuore è vicino al detettore. Una DFF corta o un'AP lo ingrandiscono.", "DFF", 0.08],
+  ["tx-pa-diaframma", "torace", "PA", "Emidiaframma destro", 0.62, 0.7, "parenchima_visceri", "In inspirio profondo scende e libera le basi. In espirio il cuore sembra più largo.", "respiro", 0.06],
+  ["tx-pa-seni", "torace", "PA", "Seni costo-frenici", 0.68, 0.78, "parenchima_visceri", "Angoli acuti e visibili fino in basso. Il respiro libero li sfoca e un campo stretto li taglia.", "respiro", 0.05],
+  ["tx-ll-sterno", "torace", "LL", "Sterno", 0.72, 0.32, "osseo", "Profilo anteriore. Se non è di taglio, il paziente è ruotato rispetto al laterale puro.", "rotazione", 0.04],
+  ["tx-ll-colonna", "torace", "LL", "Colonna dorsale", 0.36, 0.46, "osseo", "I corpi devono intravedersi dietro il cuore: serve il kVp del torace, non quello dell'osso.", "kVp", 0.06],
+  ["tx-ll-seni", "torace", "LL", "Seni posteriori", 0.55, 0.76, "parenchima_visceri", "Il piccolo versamento si legge qui. L'espirio li chiude e il mosso li cancella.", "respiro", 0.05],
+  ["tx-ll-cuore", "torace", "LL", "Profilo cardiaco posteriore", 0.48, 0.58, "vascolare_mediastino", "Si giudica solo se i seni posteriori e la colonna sono inclusi.", "DFF", 0.06],
+
+  ["add-ap-diaframma", "addome", "AP", "Cupole diaframmatiche", 0.5, 0.16, "parenchima_visceri", "Vanno incluse per cercare l'aria libera. In espirio il diaframma sale.", "respiro", 0.07],
+  ["add-ap-gas", "addome", "AP", "Distribuzione dei gas", 0.42, 0.46, "parenchima_visceri", "I livelli e le anse si leggono con contrasto dei tessuti molli, non con un kVp da torace.", "kVp", 0.08],
+  ["add-ap-psoas", "addome", "AP", "Margini dello psoas", 0.4, 0.58, "parenchima_visceri", "Scompaiono per primi se manca la griglia: lo scatter del ventre li annebbia.", "griglia", 0.05],
+  ["add-ap-creste", "addome", "AP", "Creste iliache", 0.5, 0.74, "osseo", "Repero caudale. Insieme al diaframma definiscono l'inclusione dell'addome diretto.", "collimazione", 0.06],
+  ["add-ap-sinfisi", "addome", "AP", "Sinfisi pubica", 0.5, 0.9, "criterio_correttezza", "Limite inferiore del campo. Tagliarla significa ripetere.", "collimazione", 0.04],
+  ["add-ll-aria", "addome", "LL", "Aria libera sotto il diaframma", 0.62, 0.2, "parenchima_visceri", "Si cerca tra diaframma e fegato, a paziente fermo. Il mosso la simula o la nasconde.", "respiro", 0.05],
+  ["add-ll-livelli", "addome", "LL", "Livelli idroaerei", 0.55, 0.48, "parenchima_visceri", "Interfacce orizzontali. Una rotazione le sovrappone alle anse piene.", "rotazione", 0.06],
+
+  ["ra-ap-peduncoli", "rachide", "AP", "Peduncoli L1–L5", 0.5, 0.42, "osseo", "Simmetrici rispetto alla linea mediana. L'asimmetria è rotazione, non scoliosi da sola.", "rotazione", 0.07],
+  ["ra-ap-corpi", "rachide", "AP", "Corpi vertebrali", 0.5, 0.5, "osseo", "Altezza e piatti si leggono se la griglia pulisce lo scatter del ventre.", "griglia", 0.06],
+  ["ra-ap-trasversi", "rachide", "AP", "Processi trasversi", 0.34, 0.48, "osseo", "Devono restare nel campo, senza aprirlo fino alle creste se il quesito è lombare.", "collimazione", 0.045],
+  ["ra-ap-creste", "rachide", "AP", "Creste iliache", 0.5, 0.78, "criterio_correttezza", "Repero per L4–L5. Servono incluse quando il tratto è lombosacrale.", "collimazione", 0.06],
+  ["ra-ll-dischi", "rachide", "LL", "Spazi discali", 0.48, 0.46, "osseo", "Si aprono se il fascio è parallelo al piatto. Un'angolazione sbagliata li chiude.", "rotazione", 0.05],
+  ["ra-ll-forami", "rachide", "LL", "Forami di coniugazione", 0.42, 0.4, "osseo", "Visibili solo sul laterale vero. Pochi gradi di obliquità li sovrappongono.", "rotazione", 0.045],
+  ["ra-ll-sacro", "rachide", "LL", "Sacro e promontorio", 0.58, 0.74, "osseo", "Spesso sottoesposti se i mAs sono quelli del torace o se manca la griglia.", "griglia", 0.05],
+
+  ["sp-ap-testa", "spalla", "AP", "Testa omerale e glenoide", 0.64, 0.48, "osseo", "La testa si proietta sulla glena. In extrarotazione il trochite esce di profilo.", "rotazione", 0.07],
+  ["sp-ap-clavicola", "spalla", "AP", "Clavicola distale", 0.46, 0.3, "osseo", "Va inclusa insieme all'acromion. Un kVp troppo alto la fonde col polmone.", "kVp", 0.05],
+  ["sp-ap-spazio", "spalla", "AP", "Spazio gleno-omerale", 0.6, 0.46, "criterio_correttezza", "Rima articolare leggibile, senza mosso. Lo spessore della spalla chiede la griglia.", "griglia", 0.04],
+  ["sp-ap-acromion", "spalla", "AP", "Acromion", 0.58, 0.26, "osseo", "Limite craniale del campo. Tagliarlo perde la articolazione acromion-claveare.", "collimazione", 0.04],
+  ["sp-ob-glena", "spalla", "OBLIQUA", "Glena en face", 0.55, 0.48, "osseo", "Nella Grashey la glena è di fronte e lo spazio articolare si apre.", "rotazione", 0.05],
+  ["sp-ob-testa", "spalla", "OBLIQUA", "Testa omerale in obliqua", 0.66, 0.5, "osseo", "Si giudica la centratura sulla cavità, non la sovrapposizione del PA.", "rotazione", 0.06],
+
+  ["po-pa-radio", "polso", "PA", "Radio distale", 0.46, 0.38, "osseo", "Corticali nette. Il fuoco grosso e una DFF corta le sdoppiano.", "penombra", 0.05],
+  ["po-pa-ulna", "polso", "PA", "Ulna distale", 0.6, 0.4, "osseo", "Stiloide inclusa. Non serve il campo del torace: la collimazione resta sul carpo.", "collimazione", 0.04],
+  ["po-pa-scafoide", "polso", "PA", "Scafoide", 0.42, 0.55, "osseo", "Osso sottile: si perde per primo con penombra, mosso o griglia inutile che alza il rumore.", "penombra", 0.04],
+  ["po-pa-carpo", "polso", "PA", "Fila del carpo", 0.5, 0.62, "osseo", "Interlinee visibili a 50–55 kVp. Un kVp alto le chiude.", "kVp", 0.05],
+  ["po-pa-campo", "polso", "PA", "Campo sul polso", 0.5, 0.7, "criterio_correttezza", "Radio, ulna e carpo dentro, dita non obbligatorie. Fuori griglia.", "griglia", 0.06],
+  ["po-ll-allineamento", "polso", "LL", "Allineamento radio-lunato", 0.5, 0.42, "criterio_correttezza", "Radio, semilunare e capitato sulla stessa linea. L'obliquità la rompe.", "rotazione", 0.045],
+  ["po-ll-semilunare", "polso", "LL", "Semilunare", 0.52, 0.55, "osseo", "Si legge di profilo. Il mosso dell'arto lo cancella prima del kVp.", "respiro", 0.035],
+  ["po-ob-scafoide", "polso", "OBLIQUA", "Scafoide in obliqua", 0.44, 0.52, "osseo", "L'obliqua lo allunga e lo stacca dal capitato. Pochi gradi in più lo sovrappongono.", "rotazione", 0.04],
+  ["po-ob-trapezio", "polso", "OBLIQUA", "Trapezio", 0.38, 0.64, "osseo", "Si cerca verso il primo metacarpo. Un campo largo lo perde nel rumore.", "collimazione", 0.035],
+
+  ["fe-ap-testa", "femore", "AP", "Testa e collo", 0.46, 0.22, "osseo", "Segmento prossimale. La rima e il collo si leggono supini, senza far caricare l'arto.", "rotazione", 0.06],
+  ["fe-ap-trocanteri", "femore", "AP", "Trocanteri", 0.36, 0.32, "osseo", "Il grande trocantere di profilo conferma l'AP. Una rotazione del piede lo nasconde.", "rotazione", 0.04],
+  ["fe-ap-diafisi", "femore", "AP", "Diafisi e corticali", 0.48, 0.58, "osseo", "Due corticali continue. Lo scatter della coscia le spegne se la griglia è fuori.", "griglia", 0.05],
+  ["fe-ap-inclusione", "femore", "AP", "Inclusione del segmento", 0.5, 0.78, "criterio_correttezza", "Anca o ginocchio nel campo secondo il tratto. Un campo da torace irradia il bacino intero.", "collimazione", 0.06],
+  ["fe-ll-collo", "femore", "LL", "Collo in laterale", 0.48, 0.26, "osseo", "Il collo si proietta senza l'obliquità dell'otturatore. È una vista a sé, non l'AP distale.", "rotazione", 0.05],
+  ["fe-ll-corticali", "femore", "LL", "Corticali laterali", 0.55, 0.55, "osseo", "Il mezzo di sintesi si giudica di profilo. Il mosso della coscia lo sdoppia.", "respiro", 0.045],
+  ["fe-ob-profilo", "femore", "OBLIQUA", "Profilo obliquo della diafisi", 0.5, 0.5, "osseo", "Mostra la corticale non vista sull'AP. Non sostituisce il laterale del collo.", "rotazione", 0.05],
+
+  ["pi-ap-falangi", "piede", "AP", "Falangi", 0.5, 0.22, "osseo", "Inclusione distale. Un kVp da scheletro spesso le brucia.", "kVp", 0.05],
+  ["pi-ap-metatarsi", "piede", "AP", "Metatarsi", 0.5, 0.52, "osseo", "Corticali e spazi intermetatarsali. Fuoco fine: la penombra li fonde.", "penombra", 0.05],
+  ["pi-ap-tarso", "piede", "AP", "Tarso", 0.5, 0.74, "osseo", "Più spesso delle dita: se i mAs sono quelli delle falangi resta rumoroso.", "dose", 0.05],
+  ["pi-ap-campo", "piede", "AP", "Collimazione del piede", 0.5, 0.62, "criterio_correttezza", "Fuori griglia, manuale. La griglia qui alza solo la dose.", "griglia", 0.07],
+  ["pi-ob-quinto", "piede", "OBLIQUA", "Base del quinto metatarso", 0.28, 0.6, "osseo", "Sede tipica di frattura da avulsione. L'AP la sovrappone.", "rotazione", 0.04],
+  ["pi-ob-cuboide", "piede", "OBLIQUA", "Cuboide", 0.36, 0.7, "osseo", "Si stacca dal tarso in obliqua. Troppa rotazione lo rimette sotto il calcagno.", "rotazione", 0.04],
+  ["pi-ll-astragalo", "piede", "LL", "Astragalo", 0.55, 0.46, "osseo", "Cupola di profilo. Un piede non di taglio la ovalizza.", "rotazione", 0.045],
+  ["pi-ll-calcagno", "piede", "LL", "Calcagno", 0.4, 0.72, "osseo", "Corticale plantare continua. Il mosso la interrompe in modo falso.", "respiro", 0.05],
+
+  ["ca-ap-mortaio", "caviglia", "AP", "Mortaio tibio-astragalico", 0.5, 0.52, "osseo", "Tibia, perone e astragalo. Lo spazio va simmetrico.", "rotazione", 0.055],
+  ["ca-ap-malleoli", "caviglia", "AP", "Malleoli", 0.36, 0.62, "osseo", "Entrambi nel campo. La penombra del fuoco grosso ne perde il margine.", "penombra", 0.04],
+  ["ca-ap-rima", "caviglia", "AP", "Rima articolare", 0.5, 0.58, "criterio_correttezza", "A 55–62 kVp resta aperta. kVp alti e griglia non servono.", "kVp", 0.04],
+  ["ca-ll-astragalo", "caviglia", "LL", "Cupola astragalica", 0.52, 0.5, "osseo", "Di profilo nel laterale vero. È il criterio per non chiamare obliqua un laterale.", "rotazione", 0.045],
+  ["ca-ll-calcagno", "caviglia", "LL", "Calcagno", 0.4, 0.74, "osseo", "Tuberosità inclusa. Un campo alto la taglia.", "collimazione", 0.05],
+  ["ca-ob-seno", "caviglia", "OBLIQUA", "Seno del tarso", 0.48, 0.6, "osseo", "Si apre nell'obliqua. Sull'AP è sovrapposto.", "rotazione", 0.04],
+  ["ca-ob-malleolo", "caviglia", "OBLIQUA", "Malleolo libero", 0.38, 0.56, "osseo", "L'obliqua stacca un malleolo dalla tibia. L'angolo giusto è quello che non lo rimette sopra.", "rotazione", 0.04],
+];
+
+export const RADIOLOGICAL_ATLAS: AtlasEntry[] = ROWS.map(entry);
+
+const ORDER: AtlasProjection[] = ["PA", "AP", "LL", "OBLIQUA"];
+
+export function atlasViews(district: BodyDistrict): AtlasProjection[] {
+  const present = new Set(RADIOLOGICAL_ATLAS.filter((item) => item.district === district).map((item) => item.projection));
+  return ORDER.filter((view) => present.has(view));
+}
+
+export function atlasProjectionOf(technique: Pick<Technique, "projection" | "patientRotationDeg">): AtlasProjection {
+  if (Math.abs(technique.patientRotationDeg) >= 10) return "OBLIQUA";
+  if (technique.projection === "LL") return "LL";
+  if (technique.projection === "AP") return "AP";
+  return "PA";
+}
+
+export function atlasEntries(district: BodyDistrict, projection: AtlasProjection): AtlasEntry[] {
+  const exact = RADIOLOGICAL_ATLAS.filter((item) => item.district === district && item.projection === projection);
+  if (exact.length > 0) return exact;
+  const views = atlasViews(district);
+  const fallback = views[0];
+  if (!fallback) return [];
+  return RADIOLOGICAL_ATLAS.filter((item) => item.district === district && item.projection === fallback);
+}

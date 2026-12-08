@@ -438,6 +438,7 @@ export function RxConsole() {
           cumulativeDap={report.cumulativeDap}
           durationSec={report.durationSec}
           caseTitle={report.caseTitle}
+          caseId={report.caseId}
           sessionCode={report.sessionCode}
           savedAt={report.savedAt}
           thumbnailId={report.thumbnailId}

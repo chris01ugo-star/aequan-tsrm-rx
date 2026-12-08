@@ -192,7 +192,7 @@ function ensure(): Engine | null {
     engine = { canvas, gl, program, vao, texture, loc };
     canvas.addEventListener("webglcontextlost", (event) => {
       event.preventDefault();
-      engine = null;
+      if (engine?.gl === gl) engine = null;
     });
     return engine;
   } catch {
@@ -204,10 +204,12 @@ function ensure(): Engine | null {
 
 export function disposeUniversalEngine(): void {
   if (!engine) return;
-  engine.gl.deleteProgram(engine.program);
-  engine.gl.deleteTexture(engine.texture);
-  engine.gl.deleteVertexArray(engine.vao);
+  const { gl } = engine;
+  gl.deleteProgram(engine.program);
+  gl.deleteTexture(engine.texture);
+  gl.deleteVertexArray(engine.vao);
   engine = null;
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
 }
 
 function unpack(packed: Uint8Array): Float32Array<ArrayBufferLike> {

@@ -244,6 +244,7 @@ export function SimulationScreen({
       ) : null}
       {station === 4 ? (
         <StationQuality
+          mode={mode}
           clinical={clinical}
           technique={technique}
           analysis={analysis}

@@ -1,12 +1,14 @@
 "use client";
 
+import { useState } from "react";
 import { ArrowLeft, Check, Send } from "lucide-react";
+import { ParameterImpactLab } from "@/components/atlas/ParameterImpactLab";
 import { ViewerPanel, type ViewerTool } from "@/components/console/ViewerPanel";
 import { ActionBar, Pick, Segmented, StationCard } from "@/components/sim/stations/controls";
 import { primaryBtn, secondaryBtn } from "@/components/ui/buttons";
 import { REJECT_OPTIONS } from "@/lib/rejectAnalysis";
 import type { QualityReview } from "@/components/sim/examSession";
-import type { Analysis, ClinicalCase, ExposureShot, GrayWindow, QualityGrade, RejectReason, Technique } from "@/types/rx";
+import type { Analysis, ClinicalCase, ExposureShot, GrayWindow, QualityGrade, RejectReason, SimMode, Technique } from "@/types/rx";
 
 const GRADES: [QualityGrade, string][] = [
   ["adeguato", "Adeguato"],
@@ -29,6 +31,7 @@ const ANATOMY: { key: "bone" | "visceral" | "landmarks" | "vascular"; label: str
 ];
 
 export function StationQuality({
+  mode,
   clinical,
   technique,
   analysis,
@@ -50,6 +53,7 @@ export function StationQuality({
   onBack,
   onDeliver,
 }: {
+  mode: SimMode;
   clinical: ClinicalCase;
   technique: Technique;
   analysis: Analysis;
@@ -72,6 +76,7 @@ export function StationQuality({
   onDeliver: () => void;
 }) {
   const shot = shots[selectedIndex] ?? null;
+  const [studyOpen, setStudyOpen] = useState(false);
   const axes = clinical.qualityAxes
     ? (Object.entries(clinical.qualityAxes) as [keyof typeof clinical.qualityAxes, string][]).map(([key, label]) => ({ key, label }))
     : AXES;
@@ -266,6 +271,18 @@ export function StationQuality({
             <ArrowLeft size={16} />
             Sala comandi
           </button>
+          {mode === "guided" ? (
+            <button type="button" onClick={() => setStudyOpen(true)} className={secondaryBtn}>
+              Studia anatomia & parametri
+            </button>
+          ) : (
+            <span
+              title="Studio anatomia e parametri disponibile nel report finale"
+              className="inline-flex min-h-11 max-w-[280px] items-center rounded-full bg-[#f2f4f3] px-3 text-[12px] leading-tight text-slate-600"
+            >
+              Studio anatomia e parametri disponibile nel report finale
+            </span>
+          )}
           <span className="flex items-center gap-3 text-[13px] text-slate-600">
             <span className="flex gap-1">
               {sections.map((ok, index) => (
@@ -280,6 +297,14 @@ export function StationQuality({
           Archivia su PACS e Genera Referto
         </button>
       </ActionBar>
+      {mode === "guided" && studyOpen ? (
+        <ParameterImpactLab
+          clinical={clinical}
+          technique={shot?.technique ?? technique}
+          shot={shot}
+          onClose={() => setStudyOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

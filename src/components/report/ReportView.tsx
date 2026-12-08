@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ParameterImpactLab } from "@/components/atlas/ParameterImpactLab";
 import { AequanLogo } from "@/components/brand/AequanLogo";
 import { PillarRadarChart } from "@/components/report/PillarRadarChart";
 import { SessionPlate } from "@/components/report/SessionPlate";
 import { primaryBtn, secondaryBtn } from "@/components/ui/buttons";
+import { getCase } from "@/data/cases";
 import { PROFILE_LABEL } from "@/lib/osceEvaluation";
 import { deterministicDebrief, type TutorDebrief, type TutorRequest } from "@/lib/tutorDebrief";
 import { formatNum } from "@/lib/number";
@@ -19,6 +21,7 @@ export function ReportView({
   cumulativeDap,
   durationSec,
   caseTitle,
+  caseId,
   sessionCode,
   savedAt,
   thumbnailId,
@@ -33,6 +36,7 @@ export function ReportView({
   cumulativeDap: number;
   durationSec: number;
   caseTitle: string;
+  caseId: string;
   sessionCode: string;
   savedAt: string;
   thumbnailId?: string;
@@ -50,6 +54,7 @@ export function ReportView({
   const snapshot = practice?.finalSnapshotDataUrl;
   const technique = shot?.technique ?? techniqueProp;
   const dose = shot?.dosimetry ?? doseProp;
+  const [studyOpen, setStudyOpen] = useState(false);
   const clock = `${String(Math.floor(durationSec / 60)).padStart(2, "0")}:${String(durationSec % 60).padStart(2, "0")}`;
   const di = dose?.di ?? 0;
   const tutorInput: TutorRequest = {
@@ -150,7 +155,12 @@ export function ReportView({
           </div>
 
           <div className="print-card rounded-[24px] border border-[#e9edeb] bg-white p-4">
-            <h2 className="font-display text-[17px] font-semibold">Immagine acquisita</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-[17px] font-semibold">Immagine acquisita</h2>
+              <button type="button" className={`${primaryBtn} no-print`} onClick={() => setStudyOpen(true)}>
+                Studia anatomia & simula parametri
+              </button>
+            </div>
             <SessionPlate inline={snapshot} thumbnailId={thumbnailId} />
             <dl className="mt-3 grid grid-cols-2 gap-2 text-[13px] sm:grid-cols-3">
               <Meta k="Proiezione" v={technique?.projection ?? "—"} />
@@ -266,6 +276,16 @@ export function ReportView({
           </button>
         </div>
       </article>
+      {studyOpen ? (
+        <ParameterImpactLab
+          clinical={getCase(caseId)}
+          technique={technique}
+          shot={shot}
+          yourImageUrl={snapshot}
+          thumbnailId={thumbnailId}
+          onClose={() => setStudyOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

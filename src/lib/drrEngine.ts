@@ -381,7 +381,7 @@ function ensure(volume: CtVolumeDescriptor): Engine | null {
   engine = { canvas, gl, program, vao, texture, volumeId: volume.id, loc };
   canvas.addEventListener("webglcontextlost", (event) => {
     event.preventDefault();
-    engine = null;
+    if (engine?.gl === gl) engine = null;
   });
   return engine;
 }
@@ -393,6 +393,7 @@ export function disposeDrrEngine(): void {
   gl.deleteTexture(texture);
   gl.deleteVertexArray(vao);
   engine = null;
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
 }
 
 export function warmupDrr(): void {

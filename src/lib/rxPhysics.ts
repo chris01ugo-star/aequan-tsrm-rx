@@ -82,7 +82,7 @@ export type PhysicsSubject = {
   district?: BodyDistrict;
   contextProfile?: ContextProfileId;
   mobility?: string;
-  cooperation?: "collaborante" | "scarsa";
+  cooperation?: "collaborante" | "parziale" | "scarsa";
   requiresBreathHold?: boolean;
 };
 
@@ -140,11 +140,13 @@ export function computePatientHabitusFactor(subject?: PhysicsSubject | null): Pa
   const sensitivity = districtSensitivity(subject?.district);
   const thicknessRatio = clamp(1 + (mass * frame - 1) * sensitivity, 0.72, 1.55);
   const equivalentThicknessCm = preset.thicknessCm * thicknessRatio;
+  const partial = subject?.cooperation === "parziale";
   const scarce =
-    subject?.cooperation === "scarsa" ||
-    (subject?.cooperation !== "collaborante" &&
-      (subject?.contextProfile === "paziente_fragile" ||
-        /fragil|fatica|incostant|dispn|affatic|\blenta\b|\blento\b/i.test(subject?.mobility ?? "")));
+    !partial &&
+    (subject?.cooperation === "scarsa" ||
+      (subject?.cooperation !== "collaborante" &&
+        (subject?.contextProfile === "paziente_fragile" ||
+          /fragil|fatica|incostant|dispn|affatic|\blenta\b|\blento\b/i.test(subject?.mobility ?? ""))));
   const habitus: Habitus = chest
     ? {
         apDiameterCm: DEFAULT_HABITUS.apDiameterCm * thicknessRatio,
@@ -160,7 +162,7 @@ export function computePatientHabitusFactor(subject?: PhysicsSubject | null): Pa
     equivalentThicknessCm,
     detectorTransmission: thicknessRatio ** -2,
     aecMas: thicknessRatio ** 2,
-    motionGain: scarce ? 1.85 : 1,
+    motionGain: scarce ? 1.85 : partial ? 1.35 : 1,
     habitus,
     chest,
   };
