@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { AnatomyAtlasOverlay } from "@/components/atlas/AnatomyAtlasOverlay";
+import { DistrictAnatomy3D, type AnatomyPose } from "@/components/atlas/DistrictAnatomy3D";
 import { describeParameterEffect, telemetryOf, type StudyTelemetry } from "@/components/atlas/parameterEffect";
 import {
   ATLAS_CATEGORY_LABEL,
+  RADIOLOGICAL_ATLAS,
   atlasEntries,
   atlasProjectionOf,
   atlasViews,
@@ -81,6 +83,7 @@ export function ParameterImpactLab({
   const [weightKg, setWeightKg] = useState(clinical.weightKg);
   const [cooperation, setCooperation] = useState<Cooperation>(clinical.cooperation === "scarsa" ? "scarsa" : "collaborante");
   const [atlasOn, setAtlasOn] = useState(true);
+  const [anatomy3d, setAnatomy3d] = useState(false);
   const [category, setCategory] = useState<AtlasCategory | "tutte">("tutte");
   const [activeId, setActiveId] = useState<string | null>(null);
   const [compare, setCompare] = useState(false);
@@ -102,7 +105,27 @@ export function ParameterImpactLab({
     const rows = atlasEntries(district, projection);
     return category === "tutte" ? rows : rows.filter((item) => item.category === category);
   }, [district, projection, category]);
-  const active = markers.find((item) => item.id === activeId) ?? null;
+  const active = useMemo(() => {
+    if (!activeId) return null;
+    return markers.find((item) => item.id === activeId) ?? RADIOLOGICAL_ATLAS.find((item) => item.id === activeId) ?? null;
+  }, [activeId, markers]);
+  const pose = useMemo<AnatomyPose>(
+    () => ({
+      district,
+      projection: sandbox.projection,
+      obliquityDeg: sandbox.patientRotationDeg,
+      angleCC: sandbox.tubeAngulationCCDeg,
+      angleML: sandbox.tubeAngulationMLDeg,
+      respiration: sandbox.respiration,
+      weightKg,
+      referenceKg: clinical.weightKg,
+      dffCm: sandbox.dff,
+      collW: sandbox.collW,
+      collH: sandbox.collH,
+      activeId,
+    }),
+    [district, sandbox, weightKg, clinical.weightKg, activeId],
+  );
 
   const onCloseRef = useRef(onClose);
   useEffect(() => {
@@ -216,6 +239,14 @@ export function ParameterImpactLab({
           <div className="min-w-0">
             <p className="text-[11px] font-semibold tracking-wide text-[#1d5c4b] uppercase">Laboratorio · non modifica lo scatto né il voto</p>
             <h2 className="truncate font-display text-[18px] leading-tight font-semibold">{clinical.id} — {clinical.title}</h2>
+            <div className="mt-1 flex h-8 w-fit items-center rounded-full bg-[#f2f4f3] p-0.5">
+              <button type="button" aria-pressed={!anatomy3d} onClick={() => setAnatomy3d(false)} className={`h-7 rounded-full px-3 text-[12px] font-medium ${anatomy3d ? "text-[#3b4743]" : "bg-[#1d5c4b] text-white"}`}>
+                Solo Lastra 2D
+              </button>
+              <button type="button" aria-pressed={anatomy3d} onClick={() => setAnatomy3d(true)} className={`h-7 rounded-full px-3 text-[12px] font-medium ${anatomy3d ? "bg-[#1d5c4b] text-white" : "text-[#3b4743]"}`}>
+                Affianca Anatomia 3D
+              </button>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -238,7 +269,7 @@ export function ParameterImpactLab({
 
         <TelemetryBar baseline={baseline} current={telemetry} />
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className={`grid min-h-0 flex-1 overflow-hidden ${anatomy3d ? "grid-rows-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,168px)] lg:grid-rows-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_300px]" : "lg:grid-cols-[minmax(0,1fr)_340px]"}`}>
           <div
             className="relative min-h-0 overflow-hidden bg-black"
             onWheel={(event) => {
@@ -279,6 +310,12 @@ export function ParameterImpactLab({
             </div>
             <p className="pointer-events-none absolute bottom-2 left-3 text-[11px] text-white/75">{status} · zoom {formatNum(zoom, 1)}×</p>
           </div>
+
+          {anatomy3d ? (
+            <div className="min-h-0 overflow-hidden border-t border-[#e9edeb] lg:border-t-0 lg:border-l">
+              <DistrictAnatomy3D pose={pose} onSelect={setActiveId} />
+            </div>
+          ) : null}
 
           <aside className="flex min-h-0 flex-col border-t border-[#e9edeb] bg-white lg:border-t-0 lg:border-l">
             <div className="shrink-0 border-b border-[#e9edeb] px-3 py-2">
