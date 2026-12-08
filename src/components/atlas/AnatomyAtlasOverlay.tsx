@@ -94,12 +94,16 @@ function Callouts({
     <g>
       {rows.map((row) => {
         const active = row.entry.id === highlight;
-        const x = row.side === "left" ? 2 : 98;
-        const anchor = row.side === "left" ? "start" : "end";
+        const chipW = Math.min(46, row.entry.label.length * 1.22 + 2.2);
+        const chipX = row.side === "left" ? 1.1 : 98.9 - chipW;
+        const chipY = row.ly - 1.85;
+        const open = (event: KeyboardEvent) => {
+          if (event.key === "Enter") onSelect(row.entry.id);
+        };
         return (
           <g key={row.entry.id}>
             <line
-              x1={row.side === "left" ? 16 : 84}
+              x1={row.side === "left" ? chipX + chipW : chipX}
               y1={row.ly}
               x2={row.ax}
               y2={row.ay}
@@ -110,16 +114,28 @@ function Callouts({
             />
             <circle cx={row.ax} cy={row.ay} r={0.95} fill="#06110e" fillOpacity={0.8} />
             <circle cx={row.ax} cy={row.ay} r={0.55} fill={active ? ACTIVE : "#f3fffb"} />
+            <rect
+              x={chipX}
+              y={chipY}
+              width={chipW}
+              height={3.7}
+              rx={0.55}
+              fill="rgba(8,12,14,0.82)"
+              stroke="rgba(226,240,236,0.42)"
+              strokeWidth={0.18}
+              data-atlas={row.entry.id}
+              className="pointer-events-auto cursor-pointer"
+              onMouseEnter={() => onHover(row.entry.id)}
+              onMouseLeave={() => onHover(null)}
+              onClick={() => onSelect(row.entry.id)}
+            />
             <text
-              x={x}
+              x={chipX + chipW / 2}
               y={row.ly}
-              textAnchor={anchor}
+              textAnchor="middle"
               dominantBaseline="middle"
               fill={active ? ACTIVE : "#f4fffb"}
-              stroke="#071410"
-              strokeWidth={0.45}
-              paintOrder="stroke"
-              fontSize={2.05}
+              fontSize={1.85}
               fontFamily="inherit"
               data-atlas={row.entry.id}
               role="button"
@@ -131,9 +147,7 @@ function Callouts({
               onMouseEnter={() => onHover(row.entry.id)}
               onMouseLeave={() => onHover(null)}
               onClick={() => onSelect(row.entry.id)}
-              onKeyDown={(event: KeyboardEvent) => {
-                if (event.key === "Enter") onSelect(row.entry.id);
-              }}
+              onKeyDown={open}
             >
               {row.entry.label}
             </text>

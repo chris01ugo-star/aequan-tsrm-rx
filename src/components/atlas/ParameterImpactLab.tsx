@@ -331,9 +331,6 @@ export function ParameterImpactLab({
             >
               Tieni premuto per confrontare con il tuo scatto
             </button>
-            <button type="button" className="h-9 rounded-full border border-[#dfe5e2] bg-white px-3 text-[12px] font-medium" onClick={() => setShowYours((value) => !value)}>
-              {showYours ? "Simulazione" : "Tuo scatto"}
-            </button>
             <button type="button" className="grid h-9 w-9 place-items-center rounded-full hover:bg-[#f2f4f3]" onClick={onClose} aria-label="Chiudi laboratorio">
               <X size={18} />
             </button>
@@ -375,13 +372,13 @@ export function ParameterImpactLab({
             }}
           >
             <div
-              className="absolute top-1/2 left-1/2 h-[92%] max-w-[96%]"
+              className="absolute top-1/2 left-1/2 h-[92%] max-w-[96%] bg-black"
               style={{
                 aspectRatio: "1",
                 transform: `translate(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px)) scale(${zoom})`,
               }}
             >
-              <canvas ref={simCanvas} className={`h-full w-full ${compare || showYours ? "invisible" : ""}`} />
+              <canvas ref={simCanvas} className={`h-full w-full bg-black ${compare || showYours ? "invisible" : ""}`} />
               {shot ? (
                 <canvas ref={baseCanvas} className={`absolute inset-0 h-full w-full ${compare || showYours ? "" : "invisible"}`} />
               ) : yourImageUrl || archivedUrl ? (
@@ -471,7 +468,7 @@ export function ParameterImpactLab({
               ))}
             </ul>
             <StructureCard entry={active} />
-            <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
+            <div className="min-h-[132px] min-w-0 flex-1 overflow-y-auto px-3 pt-2 pb-24">
               <p className="text-[12px] font-semibold">Paziente</p>
               <div className="mt-1 flex flex-wrap gap-1">
                 <FilterChip on={weightKg <= clinical.weightKg - 12} label="Esile" onClick={() => setWeightKg(Math.max(40, Math.round(clinical.weightKg * 0.75)))} />

@@ -625,10 +625,49 @@ export function renderDrr(
       const s = Math.min(1, (-di - 2) / 6);
       v = v * (1 - 0.28 * s) + 0.5 * s;
     }
-    v = Math.max(0.05, Math.min(0.9, v));
+    // Aria e raggi che mancano il volume: nero radiografico, non un riquadro chiaro.
+    if (logImg[i] < 0.07) {
+      pixels[i] = 0;
+      continue;
+    }
+    v = Math.min(0.9, Math.max(0, v));
     const mono = (1230 + v * 2100) * edgeGain[i];
     pixels[i] = Math.max(0, Math.min(4095, mono));
   }
+
+  // L'aria fuori dal corpo, anche dopo lo scatter, resta nera: niente riquadro chiaro intorno alla lastra.
+  const outsideAir = new Uint8Array(count);
+  const stack: number[] = [];
+  const markAir = (i: number) => {
+    if (outsideAir[i] || !shutter[i] || transmission[i] < 0.8) return;
+    outsideAir[i] = 1;
+    stack.push(i);
+  };
+  for (let y = 0; y < DRR_SIZE; y += 1) {
+    for (let x = 0; x < DRR_SIZE; x += 1) {
+      const i = y * DRR_SIZE + x;
+      if (!shutter[i] || transmission[i] < 0.8) continue;
+      const onFieldEdge =
+        x === 0 ||
+        y === 0 ||
+        x === DRR_SIZE - 1 ||
+        y === DRR_SIZE - 1 ||
+        !shutter[i - 1] ||
+        !shutter[i + 1] ||
+        (i >= DRR_SIZE && !shutter[i - DRR_SIZE]) ||
+        (i < count - DRR_SIZE && !shutter[i + DRR_SIZE]);
+      if (onFieldEdge) markAir(i);
+    }
+  }
+  while (stack.length > 0) {
+    const i = stack.pop() as number;
+    const x = i % DRR_SIZE;
+    if (x > 0) markAir(i - 1);
+    if (x < DRR_SIZE - 1) markAir(i + 1);
+    if (i >= DRR_SIZE) markAir(i - DRR_SIZE);
+    if (i < count - DRR_SIZE) markAir(i + DRR_SIZE);
+  }
+  for (let i = 0; i < count; i += 1) if (outsideAir[i]) pixels[i] = 0;
 
   if (technique.markerSide === "DX" || technique.markerSide === "SX") {
     stampMarker(pixels, shutter, technique.markerSide, technique.collW, technique.collH);

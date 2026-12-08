@@ -142,7 +142,8 @@ function displayPlateValue(norm: number, fluence: number, contrast: number, habi
   const tau = -Math.log(Math.max(norm, 1e-4));
   const boneTau = Math.max(0.42, (0.62 + 1.15 * Math.min(contrast, 1.8)) * Math.max(habitus, 0.35));
   const t = Math.max(0, Math.min(1.25, tau / boneTau));
-  let v = t <= 0 ? 0 : Math.pow(Math.min(1, t), 0.72);
+  if (t < 0.035) return 0;
+  let v = Math.pow(Math.min(1, t), 0.72);
   const di = 10 * Math.log10(Math.max(fluence, 0.02));
   if (di > 2) {
     const s = Math.min(1, (di - 2) / 8);
@@ -155,8 +156,7 @@ function displayPlateValue(norm: number, fluence: number, contrast: number, habi
     const s = Math.min(1, (-di - 2) / 6);
     v = v * (1 - 0.4 * s) + 0.58 * s + speck * 0.04 * s;
   }
-  if (t < 0.08) v = 0.045 + (0.1 * t) / 0.08;
-  v = Math.max(0.045, Math.min(0.9, v));
+  v = Math.max(0, Math.min(0.9, v));
   return 1230 + v * 2100;
 }
 
@@ -603,6 +603,51 @@ export function renderPlateExposure(
   return renderWith(technique, seed, resolved.plate, unremovedMetalArtifact, options, resolved);
 }
 
+/** Colletto chiaro e piatto della lastra, attaccato al bordo: nero radiografico. L'osso, che ha contrasto locale, resta. */
+function clearFlatSurround(pixels: Float32Array, shutter: Uint8Array, size: number): void {
+  const gray = new Float32Array(pixels.length);
+  const flat = new Uint8Array(pixels.length);
+  for (let i = 0; i < pixels.length; i += 1) {
+    gray[i] = pixels[i] <= 1230 ? 0 : ((pixels[i] - 1230) / 2100) * 255;
+  }
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const i = y * size + x;
+      if (!shutter[i] || gray[i] < 168) continue;
+      let span = 0;
+      if (x > 3) span = Math.max(span, Math.abs(gray[i] - gray[i - 3]));
+      if (x < size - 4) span = Math.max(span, Math.abs(gray[i] - gray[i + 3]));
+      if (y > 3) span = Math.max(span, Math.abs(gray[i] - gray[i - size * 3]));
+      if (y < size - 4) span = Math.max(span, Math.abs(gray[i] - gray[i + size * 3]));
+      if (span < 18) flat[i] = 1;
+    }
+  }
+  const seen = new Uint8Array(pixels.length);
+  const stack: number[] = [];
+  const push = (i: number) => {
+    if (i < 0 || i >= pixels.length || seen[i] || !flat[i]) return;
+    seen[i] = 1;
+    stack.push(i);
+  };
+  for (let x = 0; x < size; x += 1) {
+    push(x);
+    push((size - 1) * size + x);
+  }
+  for (let y = 0; y < size; y += 1) {
+    push(y * size);
+    push(y * size + size - 1);
+  }
+  while (stack.length > 0) {
+    const i = stack.pop() as number;
+    const x = i % size;
+    if (x > 0) push(i - 1);
+    if (x < size - 1) push(i + 1);
+    if (i >= size) push(i - size);
+    if (i < pixels.length - size) push(i + size);
+  }
+  for (let i = 0; i < pixels.length; i += 1) if (seen[i]) pixels[i] = 0;
+}
+
 function renderWith(
   technique: Technique,
   seed: number,
@@ -691,6 +736,40 @@ function renderWith(
       pixels[i] = displayPlateValue(norm, fluence, contrast, habitus, grain(i, rng ^ 0x9e3779b9));
     }
   }
+  // Fuori dalla lastra (letterbox, collimazione, aria oltre il profilo) il fill è nero puro.
+  const outsidePlate = new Uint8Array(transmission.length);
+  const plateStack: number[] = [];
+  const markPlate = (i: number) => {
+    if (outsidePlate[i] || !shutter[i] || transmission[i] < 0.92) return;
+    outsidePlate[i] = 1;
+    plateStack.push(i);
+  };
+  for (let y = 0; y < OUT; y += 1) {
+    for (let x = 0; x < OUT; x += 1) {
+      const i = y * OUT + x;
+      if (!shutter[i] || transmission[i] < 0.92) continue;
+      const onEdge =
+        x === 0 ||
+        y === 0 ||
+        x === OUT - 1 ||
+        y === OUT - 1 ||
+        !shutter[i - 1] ||
+        !shutter[i + 1] ||
+        (i >= OUT && !shutter[i - OUT]) ||
+        (i < transmission.length - OUT && !shutter[i + OUT]);
+      if (onEdge) markPlate(i);
+    }
+  }
+  while (plateStack.length > 0) {
+    const i = plateStack.pop() as number;
+    const x = i % OUT;
+    if (x > 0) markPlate(i - 1);
+    if (x < OUT - 1) markPlate(i + 1);
+    if (i >= OUT) markPlate(i - OUT);
+    if (i < transmission.length - OUT) markPlate(i + OUT);
+  }
+  for (let i = 0; i < transmission.length; i += 1) if (outsidePlate[i]) pixels[i] = 0;
+  clearFlatSurround(pixels, shutter, OUT);
   if (delivered.markerSide === "DX" || delivered.markerSide === "SX") {
     stampMarker(pixels, shutter, delivered.markerSide, delivered.collW, delivered.collH);
   }

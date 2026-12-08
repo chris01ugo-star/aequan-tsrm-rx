@@ -54,13 +54,13 @@ function blob(cx: number, cy: number, rx: number, ry: number, rotation = 0, wobb
 }
 
 export const ATLAS_SHAPES: Record<string, AtlasShape> = {
-  "tx-pa-apici": D("M18,14 C26,6 40,8 44,16 C36,22 24,20 18,16 Z M56,13 C66,6 80,8 82,16 C74,22 62,20 56,15 Z"),
+  "tx-pa-apici": D("M31,21 C33,14 39,12 44,16 C43,22 36,23 31,21 Z M56,16 C59,12 67,13 70,20 C66,23 58,22 56,16 Z"),
   "tx-pa-clavicole": blob(50, 23, 11, 3.2, -6, 0.2),
   "tx-pa-scapole": blob(14, 38, 5.5, 13, 10, 0.18),
   "tx-pa-mediastino": D("M46,28 C51,26 55,30 55,38 C56,50 53,58 49,60 C45,57 44,46 45,36 C45,31 45,29 46,28 Z"),
   "tx-pa-cuore": D("M52,48 C62,46 72,52 72,62 C72,72 64,76 56,74 C48,72 46,64 49,56 C50,51 50,49 52,48 Z"),
   "tx-pa-diaframma": D("M18,76 C24,68 32,67 40,69 C48,72 48,77 40,79 C30,80 22,79 18,76 Z"),
-  "tx-pa-seni": D("M12,70 C18,67 24,70 22,78 C18,82 13,80 12,75 Z M76,72 C84,69 92,73 89,81 C84,84 78,82 76,76 Z"),
+  "tx-pa-seni": D("M14,78 C17,72 24,75 22,83 C18,87 14,85 14,80 Z M78,78 C82,72 88,76 86,84 C82,88 78,85 78,80 Z"),
   "tx-ll-sterno": blob(74, 34, 2.6, 16, 0, 0.12),
   "tx-ll-colonna": blob(36, 48, 5.5, 28, 0, 0.1),
   "tx-ll-seni": D("M40,74 C48,70 60,72 64,78 C56,82 46,81 40,77 Z"),
@@ -204,7 +204,8 @@ export function shapeAnchor(shape: AtlasShape): { x: number; y: number } {
     const y = shape.points.reduce((sum, point) => sum + point[1], 0) / count;
     return { x: x / 100, y: y / 100 };
   }
-  const nums = shape.d.match(/-?\d*\.?\d+/g)?.map(Number) ?? [];
+  const first = shape.d.split(/[Mm]/).find((part) => /\d/.test(part)) ?? shape.d;
+  const nums = first.match(/-?\d*\.?\d+/g)?.map(Number) ?? [];
   let minX = 100;
   let maxX = 0;
   let minY = 100;
