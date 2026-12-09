@@ -1,100 +1,91 @@
 import { deterministicDebrief, type TutorRequest } from "@/lib/tutorDebrief";
+import { readSameOriginJson } from "@/lib/sameOriginJson";
+import type { KnowledgeCitation, NeverEvent, PillarScore } from "@/types/rx";
 
-const SYSTEM = `Sei un tutor senior TSRM. Ricevi una valutazione già calcolata e non modificabile.
-Non cambiare il voto, la fascia, il superamento né i never event.
-Spiega in italiano chiaro il nesso tra i gesti in sala o in consolle e la lastra.
-Cita i riferimenti normativi presenti nel contesto, senza inventarne altri.
-Rispondi solo con JSON:
-{
-  "summary": "3-4 frasi",
-  "strengths": ["punto", "punto"],
-  "priorityImprovements": ["azione", "azione"],
-  "clinicalTakeaway": "una frase",
-  "source": "ai"
-}`;
+const EMPTY: TutorRequest = {
+  caseTitle: "Sessione",
+  contextProfile: "ambulatoriale_standard",
+  grade30: 0,
+  overallScore100: 0,
+  passed: false,
+  vademecumBand: "1–17 · Non superato",
+  pillars: [],
+  neverEvents: [],
+  citations: [],
+  telemetry: { projection: "—", kvp: 0, mas: 0, sid: 0, di: 0, dap: 0, shots: 0, breathHeld: null, foreignMetal: null },
+};
 
-function isTutorRequest(value: unknown): value is TutorRequest {
-  if (!value || typeof value !== "object") return false;
+function text(value: unknown, max: number): string {
+  return typeof value === "string" ? value.slice(0, max) : "";
+}
+
+function num(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+/** Tiene solo i campi usati dal debrief, con lunghezze e conteggi limitati. */
+function boundedRequest(value: unknown): TutorRequest | null {
+  if (!value || typeof value !== "object") return null;
   const body = value as Partial<TutorRequest>;
-  return typeof body.caseTitle === "string" && Array.isArray(body.pillars) && typeof body.grade30 === "number";
-}
-
-async function fromOpenAI(input: TutorRequest): Promise<unknown | null> {
-  const key = process.env.OPENAI_API_KEY;
-  if (!key) return null;
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${key}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: "gpt-4o-mini",
-      temperature: 0.3,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: SYSTEM },
-        {
-          role: "user",
-          content: `Voto blindato ${input.grade30}/30, ${input.overallScore100}/100, superato=${input.passed}, fascia ${input.vademecumBand}. Non modificarlo.\n${JSON.stringify(input)}`,
-        },
-      ],
-    }),
+  if (typeof body.caseTitle !== "string" || !Array.isArray(body.pillars) || typeof body.grade30 !== "number") return null;
+  const pillars = body.pillars.slice(0, 8).map((item) => {
+    const pillar = item as Partial<PillarScore>;
+    return {
+      ...pillar,
+      id: text(pillar.id, 40),
+      label: text(pillar.label, 80),
+      shortLabel: text(pillar.shortLabel, 40),
+      score: num(pillar.score),
+      weight: num(pillar.weight),
+      keyFindings: Array.isArray(pillar.keyFindings) ? pillar.keyFindings.map((finding) => text(finding, 240)).slice(0, 4) : [],
+    } as PillarScore;
   });
-  if (!response.ok) return null;
-  const payload = (await response.json()) as { choices?: { message?: { content?: string } }[] };
-  const content = payload.choices?.[0]?.message?.content;
-  if (!content) return null;
-  try {
-    return JSON.parse(content) as unknown;
-  } catch {
-    return null;
-  }
-}
-
-function asDebrief(value: unknown, fallback: ReturnType<typeof deterministicDebrief>) {
-  if (!value || typeof value !== "object") return fallback;
-  const row = value as Partial<ReturnType<typeof deterministicDebrief>>;
-  if (typeof row.summary !== "string" || !Array.isArray(row.strengths) || !Array.isArray(row.priorityImprovements)) {
-    return fallback;
-  }
+  const neverEvents = Array.isArray(body.neverEvents)
+    ? body.neverEvents.slice(0, 8).map((item) => {
+        const event = item as Partial<NeverEvent>;
+        return { ...event, title: text(event.title, 160), reference: text(event.reference, 160) } as NeverEvent;
+      })
+    : [];
+  const citations = Array.isArray(body.citations)
+    ? body.citations.slice(0, 8).map((item) => {
+        const citation = item as Partial<KnowledgeCitation>;
+        return {
+          ...citation,
+          code: text(citation.code, 40),
+          reference: text(citation.reference, 160),
+          correctiveAction: text(citation.correctiveAction, 240),
+        } as KnowledgeCitation;
+      })
+    : [];
+  const telemetry = body.telemetry ?? EMPTY.telemetry;
   return {
-    summary: row.summary,
-    strengths: row.strengths.filter((item) => typeof item === "string").slice(0, 2),
-    priorityImprovements: row.priorityImprovements.filter((item) => typeof item === "string").slice(0, 3),
-    clinicalTakeaway: typeof row.clinicalTakeaway === "string" ? row.clinicalTakeaway : fallback.clinicalTakeaway,
-    source: "ai" as const,
+    caseTitle: text(body.caseTitle, 120),
+    contextProfile: body.contextProfile ?? EMPTY.contextProfile,
+    grade30: num(body.grade30),
+    overallScore100: num(body.overallScore100),
+    passed: body.passed === true,
+    vademecumBand: text(body.vademecumBand, 80),
+    pillars,
+    neverEvents,
+    citations,
+    telemetry: {
+      projection: text(telemetry.projection, 40),
+      kvp: num(telemetry.kvp),
+      mas: num(telemetry.mas),
+      sid: num(telemetry.sid),
+      di: num(telemetry.di),
+      dap: num(telemetry.dap),
+      shots: num(telemetry.shots),
+      breathHeld: typeof telemetry.breathHeld === "boolean" ? telemetry.breathHeld : null,
+      foreignMetal: typeof telemetry.foreignMetal === "boolean" ? telemetry.foreignMetal : null,
+    },
   };
 }
 
+/** Debriefing calcolato in locale. Nessuna chiamata a servizi esterni. */
 export async function POST(request: Request) {
-  let raw: unknown;
-  try {
-    raw = await request.json();
-  } catch {
-    raw = null;
-  }
-  if (!isTutorRequest(raw)) {
-    return Response.json(
-      deterministicDebrief({
-        caseTitle: "Sessione",
-        contextProfile: "ambulatoriale_standard",
-        grade30: 0,
-        overallScore100: 0,
-        passed: false,
-        vademecumBand: "1–17 · Non superato",
-        pillars: [],
-        neverEvents: [],
-        citations: [],
-        telemetry: { projection: "—", kvp: 0, mas: 0, sid: 0, di: 0, dap: 0, shots: 0, breathHeld: null, foreignMetal: null },
-      }),
-    );
-  }
-  const fallback = deterministicDebrief(raw);
-  try {
-    const ai = await fromOpenAI(raw);
-    return Response.json(ai ? asDebrief(ai, fallback) : fallback);
-  } catch {
-    return Response.json(fallback);
-  }
+  const raw = await readSameOriginJson(request, 48_000);
+  if (!raw.ok) return Response.json({ error: "Richiesta non valida" }, { status: raw.status });
+  const parsed = boundedRequest(raw.value);
+  return Response.json(deterministicDebrief(parsed ?? EMPTY));
 }
