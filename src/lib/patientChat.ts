@@ -56,16 +56,21 @@ export const EMPTY_MILESTONES: PatientMilestones = {
 const MILESTONE_KEYS = Object.keys(EMPTY_MILESTONES) as (keyof PatientMilestones)[];
 
 export function mentionsPriorStudies(text: string): boolean {
-  return /precedent|documentaz|archiv|lastre|refert|esami?\s+(fatt|precedent|vecch)|radiograf\w*\s+(vecch|precedent|di\s+\w+\s+ann)/i.test(text);
+  return /precedent|documentaz|documenti|archiv|lastre|refert|cartella|con sé|con se\b|portat[oi]|altri esami|già fatt|esami?\s+(fatt|precedent|vecch)|radiograf\w*\s+(vecch|precedent|di\s+\w+\s+ann)/i.test(
+    text,
+  );
 }
 
 function flagsFrom(text: string): PatientMilestones {
   return {
-    identityVerified: /nome|cognome|data di nascita|identit|braccialett|anagraf|si chiama|suoi dati|dati personali|è lei|e lei\b/i.test(text),
-    examExplained: /radiograf|raggi|in cosa consiste|cosa (faremo|facciamo|succede)|le spiego l.?esame/i.test(text),
-    pregnancyScreened: /gravidanz|incinta|controindic/i.test(text),
+    identityVerified:
+      /nome|cognome|nascita|identit|braccialett|anagraf|generalit|si chiama|chiami|chi è|chi e\b|è lei|e lei\b|lei è|suoi dati|dati personali|conferm\w*\s+(chi|l.?ident)/i.test(
+        text,
+      ),
+    examExplained: /radiograf|raggi|in cosa consiste|cosa (faremo|facciamo|succede)|le spiego l.?esame|l.?esame (è|e\b|di|del)/i.test(text),
+    pregnancyScreened: /gravidanz|incinta|controindic|mestruaz/i.test(text),
     consentObtained: /consenso|autoriz|d'accordo|possiamo procedere|le va bene/i.test(text),
-    mobilityAndPainChecked: /in piedi|ortostat|respiro|apnea|dolore|collabor|cammin|deambul|tratten/i.test(text),
+    mobilityAndPainChecked: /in piedi|ortostat|respiro|apnea|dolore|collabor|cammin|deambul|tratten|mobilit|stare fermo/i.test(text),
     metalAsked: /metall|collana|catenina|gioiell|orolog|botton|piercing|cerniera|protesi|fermaglio/i.test(text),
     instructionsGiven: /spall|mento|inspir|apnea|fermo|gomiti|mani sui fianchi|antivers/i.test(text),
   };

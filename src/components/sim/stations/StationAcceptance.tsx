@@ -19,8 +19,8 @@ import {
 } from "@/components/sim/examSession";
 import {
   EMPTY_MILESTONES,
+  localPatientResponse,
   mentionsPriorStudies,
-  type PatientChatResponse,
   type PatientMilestones,
   type PatientTurn,
 } from "@/lib/patientChat";
@@ -60,9 +60,14 @@ export function StationAcceptance({
   const metals = caseMetals(clinical);
   const removed = [...removedMetalIds(acceptance)];
   const gap = mode === "guided" ? guidedGap(acceptance) : examGap(acceptance);
+  const dialogueDone =
+    acceptance.identity &&
+    acceptance.documents &&
+    acceptance.tolerance &&
+    (acceptance.pregnancy || !pregnancyApplicable(clinical));
   const checks = [
     Boolean(acceptance.modality && acceptance.district),
-    acceptance.identity && acceptance.documents && acceptance.pregnancy && acceptance.tolerance,
+    dialogueDone,
     !metalStillOn(acceptance, clinical),
     Boolean(acceptance.risMatch && acceptance.sideChecked && acceptance.consentObtained && acceptance.pregnancyStatus),
     acceptance.protection !== null,
@@ -291,16 +296,12 @@ function StatusPill({ done }: { done: boolean }) {
   );
 }
 
-const GUIDED_TOPICS: { key: keyof PatientMilestones | "documents"; label: string }[] = [
-  { key: "identityVerified", label: "Identità" },
-  { key: "documents", label: "Documentazione" },
-  { key: "pregnancyScreened", label: "Controindicazioni" },
-  { key: "mobilityAndPainChecked", label: "Collaborazione" },
-  { key: "metalAsked", label: "Metalli" },
-  { key: "examExplained", label: "Esame spiegato" },
-  { key: "consentObtained", label: "Consenso" },
-  { key: "instructionsGiven", label: "Istruzioni" },
-];
+const DIALOGUE_PROMPTS = [
+  { id: "identity", label: "Identità", text: "Può confermarmi nome, cognome e data di nascita?" },
+  { id: "documents", label: "Documentazione", text: "Ha con sé lastre o esami precedenti?" },
+  { id: "tolerance", label: "Collaborazione", text: "Riesce a stare in piedi e a trattenere il respiro?" },
+  { id: "pregnancy", label: "Controindicazioni", text: "Devo escludere una gravidanza o altre controindicazioni?" },
+] as const;
 
 function PatientChat({
   clinical,
@@ -315,7 +316,6 @@ function PatientChat({
 }) {
   const [messages, setMessages] = useState<PatientTurn[]>([]);
   const [draft, setDraft] = useState("");
-  const [pending, setPending] = useState(false);
   const [milestones, setMilestones] = useState<PatientMilestones>({
     ...EMPTY_MILESTONES,
     identityVerified: acceptance.identity,
@@ -329,95 +329,86 @@ function PatientChat({
   const milestonesRef = useRef(milestones);
   const scoresRef = useRef<number[]>([]);
   const notesRef = useRef<string[]>([]);
+  const pregnancyNeeded = pregnancyApplicable(clinical);
+  const topics = DIALOGUE_PROMPTS.filter((topic) => topic.id !== "pregnancy" || pregnancyNeeded).map((topic) => ({
+    ...topic,
+    done:
+      topic.id === "identity"
+        ? acceptance.identity
+        : topic.id === "documents"
+          ? documents || acceptance.documents
+          : topic.id === "tolerance"
+            ? acceptance.tolerance
+            : acceptance.pregnancy,
+  }));
+  const missing = topics.filter((topic) => !topic.done).map((topic) => topic.label.toLowerCase());
 
   useEffect(() => {
     const node = threadRef.current;
     if (node) node.scrollTop = node.scrollHeight;
-  }, [messages, pending]);
+  }, [messages]);
 
-  const send = async () => {
-    const userMessage = draft.trim();
-    if (!userMessage || pending) return;
+  const send = (preset?: string) => {
+    const userMessage = (preset ?? draft).trim();
+    if (!userMessage) return;
     const history = historyRef.current;
-    const nextHistory: PatientTurn[] = [...history, { role: "user", text: userMessage }];
-    historyRef.current = nextHistory;
-    setMessages(nextHistory);
+    const data = localPatientResponse({
+      caseId: clinical.id,
+      patientProfile: {
+        pseudoId: clinical.pseudoId,
+        ageYears: clinical.ageYears,
+        sex: clinical.sex,
+        weightKg: clinical.weightKg,
+        heightCm: clinical.heightCm,
+        mobility: clinical.mobility,
+        history: clinical.history,
+        question: clinical.question,
+        indication: clinical.indication,
+        hiddenMetals: caseMetals(clinical).map((metal) => metal.label),
+      },
+      history,
+      userMessage,
+      currentMilestones: milestonesRef.current,
+    });
+    const spoken: PatientTurn[] = [
+      ...history,
+      { role: "user", text: userMessage },
+      { role: "patient", text: data.reply },
+    ];
+    historyRef.current = spoken;
+    setMessages(spoken);
     setDraft("");
-    setPending(true);
-    try {
-      const response = await fetch("/api/patient-chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          caseId: clinical.id,
-          patientProfile: {
-            pseudoId: clinical.pseudoId,
-            ageYears: clinical.ageYears,
-            sex: clinical.sex,
-            weightKg: clinical.weightKg,
-            heightCm: clinical.heightCm,
-            mobility: clinical.mobility,
-            history: clinical.history,
-            question: clinical.question,
-            indication: clinical.indication,
-            hiddenMetals: caseMetals(clinical).map((metal) => metal.label),
-          },
-          history,
-          userMessage,
-          currentMilestones: milestonesRef.current,
-        }),
-      });
-      const data = (await response.json()) as Partial<PatientChatResponse> & { error?: string };
-      if (!response.ok || typeof data.reply !== "string" || !data.detectedMilestones) {
-        throw new Error(data.error || "chat");
-      }
-      const spoken: PatientTurn[] = [...nextHistory, { role: "patient", text: data.reply }];
-      historyRef.current = spoken;
-      setMessages(spoken);
-      setMilestones(data.detectedMilestones);
-      milestonesRef.current = data.detectedMilestones;
-      const foundDocuments = mentionsPriorStudies(userMessage) || mentionsPriorStudies(data.reply);
-      if (foundDocuments) setDocuments(true);
-      const feedback = data.communicationFeedback;
-      if (mode === "guided" && feedback?.briefNote) setNote(feedback.briefNote);
-      if (typeof feedback?.clarityScore === "number") scoresRef.current.push(feedback.clarityScore);
-      if (feedback?.briefNote) notesRef.current = [...notesRef.current, feedback.briefNote].slice(-4);
-      const clarity = scoresRef.current.length
-        ? Math.round(scoresRef.current.reduce((sum, value) => sum + value, 0) / scoresRef.current.length)
-        : null;
-      const patch: Partial<Acceptance> = {
-        chatSummary: {
-          turns: spoken.length,
-          milestones: { ...data.detectedMilestones },
-          tone: feedback?.tone === "empatico" || feedback?.tone === "neutro" || feedback?.tone === "frettoloso" ? feedback.tone : null,
-          clarityScore: clarity,
-          notes: notesRef.current,
-        },
-      };
-      if (data.detectedMilestones.identityVerified) patch.identity = true;
-      if (foundDocuments) patch.documents = true;
-      if (data.detectedMilestones.pregnancyScreened) patch.pregnancy = true;
-      if (data.detectedMilestones.mobilityAndPainChecked) patch.tolerance = true;
-      onChange(patch);
-    } catch {
-      const spoken: PatientTurn[] = [...nextHistory, { role: "patient", text: "Mi scusi, non ho sentito. Può ripetere?" }];
-      historyRef.current = spoken;
-      setMessages(spoken);
-    } finally {
-      setPending(false);
-    }
+    setMilestones(data.detectedMilestones);
+    milestonesRef.current = data.detectedMilestones;
+    const foundDocuments = mentionsPriorStudies(userMessage);
+    if (foundDocuments) setDocuments(true);
+    const feedback = data.communicationFeedback;
+    if (mode === "guided" && feedback.briefNote) setNote(feedback.briefNote);
+    scoresRef.current.push(feedback.clarityScore);
+    notesRef.current = [...notesRef.current, feedback.briefNote].slice(-4);
+    const clarity = Math.round(scoresRef.current.reduce((sum, value) => sum + value, 0) / scoresRef.current.length);
+    const patch: Partial<Acceptance> = {
+      chatSummary: {
+        turns: spoken.length,
+        milestones: { ...data.detectedMilestones },
+        tone: feedback.tone,
+        clarityScore: clarity,
+        notes: notesRef.current,
+      },
+    };
+    if (data.detectedMilestones.identityVerified) patch.identity = true;
+    if (foundDocuments) patch.documents = true;
+    if (data.detectedMilestones.pregnancyScreened) patch.pregnancy = true;
+    if (data.detectedMilestones.mobilityAndPainChecked) patch.tolerance = true;
+    onChange(patch);
   };
-
-  const covered = (key: (typeof GUIDED_TOPICS)[number]["key"]) => (key === "documents" ? documents : milestones[key]);
 
   return (
     <div className="flex flex-col gap-3">
       <div ref={threadRef} className="flex h-[200px] flex-col gap-2 overflow-y-auto rounded-2xl bg-[#f5f7f6] p-3 rx-scroll" aria-live="polite">
         {messages.length === 0 ? (
           <p className="m-auto max-w-sm text-center text-[13px] leading-relaxed text-slate-500">
-            {mode === "guided"
-              ? "Il paziente è in accettazione. Una domanda alla volta: identità, esami precedenti, controindicazioni, collaborazione."
-              : "Il paziente è in accettazione. Parlagli come faresti in reparto."}
+            Chiedi identità, esami precedenti e collaborazione. Puoi scriverlo o toccare i temi qui sotto.
           </p>
         ) : (
           messages.map((turn, index) => (
@@ -433,28 +424,30 @@ function PatientChat({
             </p>
           ))
         )}
-        {pending ? <p className="mr-auto rounded-2xl bg-white px-3.5 py-2 text-[13px] text-slate-400">Il paziente sta rispondendo…</p> : null}
       </div>
-      {mode === "guided" ? (
-        <div className="flex flex-wrap gap-1.5">
-          {GUIDED_TOPICS.map((topic) => {
-            const on = covered(topic.key);
-            return (
-              <span
-                key={topic.key}
-                className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${on ? "bg-[#e6f1ec] text-[#1d5c4b]" : "bg-[#f2f4f3] text-slate-400"}`}
-              >
-                {topic.label}
-              </span>
-            );
-          })}
-        </div>
-      ) : null}
+      <div className="flex flex-wrap gap-1.5">
+        {topics.map((topic) =>
+          topic.done ? (
+            <span key={topic.id} className="rounded-full bg-[#e6f1ec] px-2.5 py-1 text-[11px] font-medium text-[#1d5c4b]">
+              {topic.label}
+            </span>
+          ) : (
+            <button
+              key={topic.id}
+              type="button"
+              onClick={() => send(topic.text)}
+              className="rounded-full bg-[#f2f4f3] px-2.5 py-1 text-[11px] font-medium text-[#1f3b33] hover:bg-[#e6f1ec]"
+            >
+              {topic.label}
+            </button>
+          ),
+        )}
+      </div>
       <form
         className="flex items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          void send();
+          send();
         }}
       >
         <label className="sr-only" htmlFor="patient-chat">
@@ -468,12 +461,16 @@ function PatientChat({
           maxLength={600}
           className="h-11 min-w-0 flex-1 rounded-full border border-[#e3e8e5] bg-white px-4 text-[14px] outline-none focus:border-[#1d5c4b]"
         />
-        <button type="submit" className={primaryBtn} disabled={pending || draft.trim().length === 0}>
+        <button type="submit" className={primaryBtn} disabled={draft.trim().length === 0}>
           <Send size={15} />
           Invia
         </button>
       </form>
-      {mode === "guided" && note ? <p className="text-[12px] leading-snug text-slate-500">{note}</p> : null}
+      <p className="text-[12px] leading-snug text-slate-500">
+        {missing.length === 0
+          ? "Dialogo registrato."
+          : `Per chiudere il dialogo manca: ${missing.join(", ")}.${mode === "guided" && note ? ` ${note}` : ""}`}
+      </p>
     </div>
   );
 }
