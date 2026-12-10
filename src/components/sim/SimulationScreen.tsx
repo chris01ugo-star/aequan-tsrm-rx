@@ -135,7 +135,7 @@ export function SimulationScreen({
   const initials = clinical.pseudoId.replace(/[^A-Z]/g, "").slice(0, 2) || "PT";
 
   return (
-    <div className="relative flex min-h-dvh flex-col gap-4 bg-[#eef1ef] p-3 text-[#141a18] sm:p-5 lg:h-dvh lg:overflow-hidden">
+    <div className="relative flex min-h-dvh flex-col gap-4 overflow-x-hidden bg-[#eef1ef] p-3 text-[#141a18] sm:p-5 lg:h-dvh lg:overflow-hidden">
       <header className="flex shrink-0 flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <p className="text-[13px] text-slate-500">

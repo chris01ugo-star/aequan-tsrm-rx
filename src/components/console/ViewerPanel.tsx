@@ -91,6 +91,7 @@ export function ViewerPanel({
   } | null>(null);
   const [gridOn, setGridOn] = useState(false);
   const [compare, setCompare] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [ruler, setRuler] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const compareRef = useRef<HTMLCanvasElement>(null);
 
@@ -203,65 +204,26 @@ export function ViewerPanel({
 
   return (
     <section className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[28px] bg-[#0d1211] text-white">
-      <div className="relative z-20 flex shrink-0 flex-wrap items-center gap-x-2 gap-y-2 border-b border-white/10 px-4 py-3">
-        <span className="text-[12px] text-white/50">W</span>
-        <input
-          className="rx-range w-16"
-          type="range"
-          min={200}
-          max={4095}
-          step={10}
-          value={gray.windowWidth}
-          aria-label="Window width"
-          onChange={(event) => onGray({ windowWidth: Number(event.target.value) })}
-        />
-        <span className="w-11 text-[12px] font-medium tabular-nums text-white">
-          {formatNum(gray.windowWidth, 0)}
-        </span>
-        <span className="text-[12px] text-white/50">L</span>
-        <input
-          className="rx-range w-16"
-          type="range"
-          min={0}
-          max={4095}
-          step={10}
-          value={gray.windowLevel}
-          aria-label="Window level"
-          onChange={(event) => onGray({ windowLevel: Number(event.target.value) })}
-        />
-        <span className="w-11 text-[12px] font-medium tabular-nums text-white">
-          {formatNum(gray.windowLevel, 0)}
-        </span>
-        {WINDOW_PRESETS.map((preset) => (
-          <button
-            key={preset.id}
-            type="button"
-            onClick={() => onGray({ windowWidth: preset.ww, windowLevel: preset.wl })}
-            className={`h-8 rounded-full px-3 text-[12px] capitalize transition ${
-              gray.windowWidth === preset.ww && gray.windowLevel === preset.wl
-                ? "bg-white font-medium text-[#141a18]"
-                : "bg-white/10 text-white/75 hover:bg-white/20"
-            }`}
-          >
-            {preset.id.toLowerCase()}
-          </button>
-        ))}
-        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
-          <ToolButton active={tool === "wl"} onClick={() => onView({ tool: "wl" })}>
-            W/L
-          </ToolButton>
-          <ToolButton active={tool === "pan"} onClick={() => onView({ tool: "pan" })}>
-            Sposta
-          </ToolButton>
-          <ToolButton onClick={() => onView({ zoom: clamp(Number((zoom / 1.15).toFixed(2)), 1, 5) })}>
-            Zoom −
-          </ToolButton>
-          <ToolButton onClick={() => onView({ zoom: clamp(Number((zoom * 1.15).toFixed(2)), 1, 5) })}>
-            Zoom +
-          </ToolButton>
-          <ToolButton active={tool === "ruler"} onClick={() => onView({ tool: "ruler" })}>
-            Righello
-          </ToolButton>
+      <div className="relative z-20 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-white/10 px-4 py-2.5">
+        <div className="flex rounded-full bg-white/10 p-0.5" role="radiogroup" aria-label="Finestra">
+          {WINDOW_PRESETS.map((preset) => {
+            const on = gray.windowWidth === preset.ww && gray.windowLevel === preset.wl;
+            const label = preset.id === "STD" ? "Standard" : preset.id === "POLMONE" ? "Polmone" : preset.id === "MEDIASTINO" ? "Mediastino" : "Osso";
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => onGray({ windowWidth: preset.ww, windowLevel: preset.wl })}
+                className={`h-8 rounded-full px-3 text-[13px] ${on ? "bg-white font-medium text-[#141a18]" : "text-white/70 hover:text-white"}`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+        <div className="ml-auto flex items-center gap-1">
           <ToolButton onClick={onReset}>Adatta</ToolButton>
           <ToolButton
             active={gray.invert}
@@ -272,33 +234,49 @@ export function ViewerPanel({
           >
             Inverti
           </ToolButton>
-          <ToolButton
-            active={gridOn}
-            onClick={() => {
-              notePacsTool("grid");
-              setGridOn((value) => !value);
-            }}
-          >
-            Griglia
-          </ToolButton>
-          <ToolButton
-            active={compare}
-            disabled={shots.length < 2}
-            onClick={() => {
-              notePacsTool("compare");
-              setCompare((value) => !value);
-            }}
-          >
-            Confronta
-          </ToolButton>
-          <ToolButton
-            active={overlay}
-            disabled={!shot}
-            onClick={() => onView({ overlay: !overlay })}
-          >
-            {overlay ? "Nascondi overlay" : "Overlay anatomico"}
+          <ToolButton active={toolsOpen} onClick={() => setToolsOpen((value) => !value)}>
+            Strumenti
           </ToolButton>
         </div>
+        {toolsOpen ? (
+          <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/10 pt-2">
+            <WindowSlider label="Contrasto" value={gray.windowWidth} min={200} max={4095} onChange={(windowWidth) => onGray({ windowWidth })} />
+            <WindowSlider label="Luminosità" value={gray.windowLevel} min={0} max={4095} onChange={(windowLevel) => onGray({ windowLevel })} />
+            <ToolButton active={tool === "wl"} onClick={() => onView({ tool: "wl" })}>
+              Trascina finestra
+            </ToolButton>
+            <ToolButton active={tool === "pan"} onClick={() => onView({ tool: "pan" })}>
+              Sposta
+            </ToolButton>
+            <ToolButton onClick={() => onView({ zoom: clamp(Number((zoom / 1.15).toFixed(2)), 1, 5) })}>Zoom −</ToolButton>
+            <ToolButton onClick={() => onView({ zoom: clamp(Number((zoom * 1.15).toFixed(2)), 1, 5) })}>Zoom +</ToolButton>
+            <ToolButton active={tool === "ruler"} onClick={() => onView({ tool: "ruler" })}>
+              Righello
+            </ToolButton>
+            <ToolButton
+              active={gridOn}
+              onClick={() => {
+                notePacsTool("grid");
+                setGridOn((value) => !value);
+              }}
+            >
+              Griglia
+            </ToolButton>
+            <ToolButton
+              active={compare}
+              disabled={shots.length < 2}
+              onClick={() => {
+                notePacsTool("compare");
+                setCompare((value) => !value);
+              }}
+            >
+              Confronta
+            </ToolButton>
+            <ToolButton active={overlay} disabled={!shot} onClick={() => onView({ overlay: !overlay })}>
+              Reperi
+            </ToolButton>
+          </div>
+        ) : null}
       </div>
 
       <div ref={stageRef} className="relative min-h-[260px] w-full flex-1 overflow-hidden bg-[#000000]">
@@ -396,13 +374,14 @@ export function ViewerPanel({
         </div>
 
         <div className="pointer-events-none absolute inset-0 z-10">
-          <Corner className="top-2 left-2" lines={topLeft(clinical, shot, sourceLine)} />
-          <Corner className="top-2 right-2 text-right" lines={topRight(shown)} />
-          <Corner className="bottom-2 left-2" lines={bottomLeft(shown, shot)} />
-          <Corner
-            className="right-2 bottom-2 text-right"
-            lines={bottomRight(gray, zoom, dose.ei, dose.di, Boolean(shot))}
-          />
+          {shot ? (
+            <>
+              <Corner className="top-2 left-2" lines={topLeft(clinical, shot, sourceLine)} />
+              <Corner className="top-2 right-2 text-right" lines={topRight(shown)} />
+              <Corner className="bottom-2 left-2" lines={bottomLeft(shown, shot)} />
+              <Corner className="right-2 bottom-2 text-right" lines={bottomRight(gray, zoom, dose.ei, dose.di, true)} />
+            </>
+          ) : null}
           {dirty && shot ? (
             <div className="absolute top-2 left-1/2 -translate-x-1/2 border border-[#8A5A12] bg-[#0B1320] px-2 py-1 font-mono text-[10px] tracking-[0.12em] text-[#F39C12]">
               GENERATORE MODIFICATO — IMMAGINE NON AGGIORNATA
@@ -618,6 +597,37 @@ function Corner({ className, lines }: { className: string; lines: string[] }) {
   );
 }
 
+function WindowSlider({
+  label,
+  value,
+  min,
+  max,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <label className="flex items-center gap-2 text-[12px] text-white/60">
+      {label}
+      <input
+        className="rx-range w-28"
+        type="range"
+        min={min}
+        max={max}
+        step={10}
+        value={value}
+        aria-label={label}
+        onChange={(event) => onChange(Number(event.target.value))}
+      />
+      <span className="w-10 tabular-nums text-white">{formatNum(value, 0)}</span>
+    </label>
+  );
+}
+
 function ToolButton({
   children,
   onClick,
@@ -634,8 +644,8 @@ function ToolButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`h-8 shrink-0 rounded-full px-3 text-[12px] transition disabled:opacity-35 ${
-        active ? "bg-white font-medium text-[#141a18]" : "bg-white/10 text-white/75 hover:bg-white/20"
+      className={`h-8 shrink-0 rounded-full px-3 text-[13px] transition disabled:opacity-35 ${
+        active ? "bg-white font-medium text-[#141a18]" : "text-white/70 hover:bg-white/10 hover:text-white"
       }`}
     >
       {children}
@@ -646,10 +656,6 @@ function ToolButton({
 function CenteringField({
   left,
   top,
-  shiftX,
-  shiftY,
-  rotation,
-  lateral,
 }: {
   left: number;
   top: number;
@@ -658,59 +664,19 @@ function CenteringField({
   rotation: number;
   lateral: boolean;
 }) {
-  const clip = `inset(${top}% ${left}% ${top}% ${left}%)`;
-  const guideShift = { transform: `translate(${shiftX}%, ${shiftY}%) rotate(${rotation * 0.35}deg)` };
   return (
-    <div className="absolute inset-0 bg-black">
-      <ChestGuide lateral={lateral} className="opacity-20" style={guideShift} />
+    <div className="absolute inset-0 grid place-items-center bg-black">
       <div
-        className="absolute border border-[#F39C12] bg-[rgba(243,156,18,0.08)]"
+        className="absolute border border-[#e8a33d]/80"
         style={{ left: `${left}%`, top: `${top}%`, right: `${left}%`, bottom: `${top}%` }}
       >
-        <div className="absolute top-1/2 right-0 left-0 h-px bg-[rgba(107,163,222,0.85)]" />
-        <div className="absolute top-0 bottom-0 left-1/2 w-px bg-[rgba(107,163,222,0.85)]" />
+        <div className="absolute top-1/2 right-0 left-0 h-px bg-white/25" />
+        <div className="absolute top-0 bottom-0 left-1/2 w-px bg-white/25" />
       </div>
-      <ChestGuide lateral={lateral} className="opacity-80" style={{ clipPath: clip, ...guideShift }} />
-      <div className="pointer-events-none absolute inset-x-0 top-8 flex justify-center px-6">
-        <div className="max-w-md border border-line bg-obsidian/95 px-3 py-1.5 text-center">
-          <p className="font-display text-[12px] leading-snug text-ice">
-            Sala pronta — Calibra posizionamento, geometria e parametri fisici prima di esporre
-          </p>
-          <p className="mt-0.5 font-mono text-[10px] tracking-[0.14em] text-amber-rx">
-            LUCE DI COLLIMAZIONE
-          </p>
-        </div>
-      </div>
+      <p className="relative max-w-xs px-6 text-center text-[14px] leading-snug text-white/80">
+        La lastra compare qui dopo lo scatto.
+      </p>
     </div>
-  );
-}
-
-function ChestGuide({
-  lateral,
-  className,
-  style,
-}: {
-  lateral: boolean;
-  className?: string;
-  style?: CSSProperties;
-}) {
-  return (
-    <svg
-      viewBox="0 0 100 116"
-      className={`pointer-events-none absolute inset-0 h-full w-full ${className ?? ""}`}
-      style={style}
-      aria-hidden="true"
-    >
-      {lateral ? (
-        <ellipse cx="50" cy="58" rx="22" ry="40" fill="none" stroke="#6BA3DE" strokeWidth="0.6" />
-      ) : (
-        <g fill="none" stroke="#6BA3DE" strokeWidth="0.6">
-          <path d="M50 8 C62 8 78 14 84 22 C90 32 88 48 86 70 C84 88 80 102 74 108 L26 108 C20 102 16 88 14 70 C12 48 10 32 16 22 C22 14 38 8 50 8 Z" />
-          <path d="M42 22 C32 24 24 34 22 52 C20 70 24 86 32 92 C40 86 44 70 44 52 C44 36 44 26 42 22 Z" />
-          <path d="M58 22 C68 24 76 34 78 52 C80 72 76 90 66 96 C58 88 56 70 56 54 C56 40 56 28 58 22 Z" />
-        </g>
-      )}
-    </svg>
   );
 }
 

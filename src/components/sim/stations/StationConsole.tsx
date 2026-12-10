@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, DoorClosed, DoorOpen, Video, Zap } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Zap } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ViewerPanel, type ViewerTool } from "@/components/console/ViewerPanel";
 import dynamic from "next/dynamic";
 import { warmupDrr } from "@/lib/drrEngine";
@@ -164,146 +164,124 @@ export function StationConsole({
           />
         </section>
 
-        <aside className="flex min-h-0 flex-col gap-2">
-          <section className={`rounded-[20px] px-3 py-2 ${doorClosed ? "bg-[#1d5c4b] text-white" : "bg-[#fdf3e3] text-[#7a4a0c]"}`}>
-            <div className="flex items-center gap-2">
-              <span className={`grid h-8 w-8 place-items-center rounded-full ${doorClosed ? "bg-white/15" : "bg-white"}`}>
-                {doorClosed ? <DoorClosed size={16} /> : <DoorOpen size={16} />}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-[13px] font-semibold leading-none">{doorClosed ? "Interlock porta chiuso" : "Interlock porta aperto"}</p>
-                <p className={`mt-1 text-[11px] leading-none ${doorClosed ? "text-white/75" : ""}`}>
-                  {doorClosed ? "Erogazione abilitata" : "Erogazione bloccata"}
-                </p>
-              </div>
-              {doorClosed ? null : (
-                <button type="button" onClick={onBack} className="h-8 rounded-full bg-[#141a18] px-3 text-[12px] font-medium text-white">
-                  Chiudi in sala
-                </button>
-              )}
-              {doorClosed ? null : (
-                <button type="button" onClick={() => onDoor(true)} className="h-8 rounded-full bg-white px-3 text-[12px] font-medium text-[#141a18]">
-                  Chiudi porta
-                </button>
-              )}
-              <button
-                type="button"
-                aria-pressed={camera}
-                title={camera ? "Nascondi telecamera" : "Telecamera sala"}
-                onClick={() => setCamera((value) => !value)}
-                className={`grid h-8 w-8 place-items-center rounded-full ${
-                  doorClosed ? "bg-white/15 text-white hover:bg-white/25" : "bg-white text-[#141a18]"
-                }`}
-              >
-                <Video size={14} />
-              </button>
+        <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto rx-scroll">
+          <section className="rounded-[24px] border border-[#e9edeb] bg-white px-4 py-3">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-[14px] font-medium">
+                {doorClosed ? "Porta chiusa" : "Porta aperta"}
+              </p>
+              <span className={`h-2 w-2 rounded-full ${doorClosed ? "bg-[#1d5c4b]" : "bg-[#e8a33d]"}`} />
             </div>
+            <p className="mt-1 text-[13px] text-slate-500">
+              {doorClosed ? "Puoi esporre da questa consolle." : "Chiudi la porta prima di esporre."}
+            </p>
+            {doorClosed ? null : (
+              <button type="button" onClick={() => onDoor(true)} className={`${primaryBtn} mt-3 w-full`}>
+                Chiudi la porta
+              </button>
+            )}
+            <button type="button" onClick={() => setCamera((value) => !value)} className="mt-3 text-[13px] text-slate-500 underline decoration-slate-300 underline-offset-2">
+              {camera ? "Nascondi la sala" : "Vedi la sala"}
+            </button>
             {camera ? (
-              <div className="mt-2 h-28 overflow-hidden rounded-xl">
+              <div className="mt-3 h-28 overflow-hidden rounded-2xl">
                 <Room3DViewport technique={technique} roomMode={mode === "guided" ? "training" : "exam"} variant="feed" />
               </div>
             ) : null}
           </section>
 
-          <section className="rounded-[20px] bg-[#101614] p-3 text-white">
-            <p className="text-[11px] tracking-wide text-white/55">Generatore DR</p>
-            <div className="mt-2 grid grid-cols-4 gap-1.5">
-              <Readout label="kVp" value={formatNum(technique.kvp, 0)} />
-              <Readout label="mAs" value={formatNum(technique.mas, 1)} />
-              <Readout label="ms" value={formatNum(analysis.dosimetry.exposureTimeMs, 0)} />
-              <Readout label="Anodo" value={`${heat}%`} />
+          <section className="rounded-[24px] border border-[#e9edeb] bg-white p-4">
+            <p className="text-[13px] text-slate-500">Generatore</p>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <Dial label="kVp" value={formatNum(technique.kvp, 0)} onDec={() => onTechnique({ kvp: Math.max(50, technique.kvp - 1) })} onInc={() => onTechnique({ kvp: Math.min(140, technique.kvp + 1) })} />
+              <Dial label="mAs" value={formatNum(technique.mas, 1)} onDec={() => onTechnique({ mas: Math.max(0.5, Math.round((technique.mas - 0.5) * 10) / 10) })} onInc={() => onTechnique({ mas: Math.min(40, Math.round((technique.mas + 0.5) * 10) / 10) })} />
             </div>
-            <div className="mt-2 grid grid-cols-2 gap-1.5">
-              <Stepper label="kVp" value={technique.kvp} digits={0} step={1} min={50} max={140} onChange={(kvp) => onTechnique({ kvp })} />
-              <Stepper label="mAs" value={technique.mas} digits={1} step={0.5} min={0.5} max={40} onChange={(mas) => onTechnique({ mas })} />
-            </div>
-            <div className="mt-2 grid grid-cols-3 gap-1.5">
-              <Segmented
-                label="Modalità"
-                value={technique.exposureMode}
-                options={[
-                  ["manual", "Manuale"],
-                  ["aec", "AEC"],
-                ]}
-                onChange={(exposureMode) => onTechnique({ exposureMode })}
-              />
-              <Segmented
-                label="Fuoco"
-                value={technique.focal}
-                options={[
-                  ["FINE", "Fine"],
-                  ["GROSSA", "Grosso"],
-                ] as [FocalSpot, string][]}
-                onChange={(focal) => onTechnique({ focal })}
-              />
-              <Segmented
-                label="Griglia"
-                value={technique.gridMode === "none" ? "none" : "in"}
-                options={[
-                  ["in", "Inserita"],
-                  ["none", "Fuori"],
-                ]}
-                onChange={(modeId) =>
-                  onTechnique(modeId === "none" ? { gridMode: "none", grid: false } : { gridMode: "focused_100", grid: true })
-                }
-              />
-            </div>
-            <div className="mt-2" aria-label="Camere AEC">
-              <div className="relative mx-auto h-11 w-24 rounded-md border border-white/25">
-                {(
-                  [
-                    ["left", "S", "left-1"],
-                    ["center", "C", "left-1/2 -translate-x-1/2"],
-                    ["right", "D", "right-1"],
-                  ] as const
-                ).map(([key, label, place]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={technique.aecChambers[key]}
-                    onClick={() => toggleChamber(key)}
-                    className={`absolute top-1/2 h-8 w-5 -translate-y-1/2 rounded-sm text-[10px] font-medium ${place} ${
-                      technique.aecChambers[key] ? "bg-[#e8a33d] text-[#141a18]" : "bg-white/10 text-white/70"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {aec ? (
-              <div className="mt-2">
+            <p className="mt-3 text-[13px] text-slate-500">
+              {formatNum(analysis.dosimetry.exposureTimeMs, 0)} ms · anodo {heat}%
+            </p>
+            <div className="mt-4 space-y-3">
+              <Labeled label="Esposizione">
                 <Segmented
-                  label="Densità AEC"
-                  value={technique.aecDensityStep}
-                  options={DENSITY.map((step) => [step, step > 0 ? `+${step}` : `${step}`] as [AecDensityStep, string])}
-                  onChange={(aecDensityStep) => onTechnique({ aecDensityStep })}
+                  label="Modalità"
+                  value={technique.exposureMode}
+                  options={[
+                    ["manual", "Manuale"],
+                    ["aec", "AEC"],
+                  ]}
+                  onChange={(exposureMode) => onTechnique({ exposureMode })}
                 />
-              </div>
-            ) : null}
+              </Labeled>
+              <Labeled label="Fuoco">
+                <Segmented
+                  label="Fuoco"
+                  value={technique.focal}
+                  options={[
+                    ["FINE", "Fine"],
+                    ["GROSSA", "Grosso"],
+                  ] as [FocalSpot, string][]}
+                  onChange={(focal) => onTechnique({ focal })}
+                />
+              </Labeled>
+              <Labeled label="Griglia">
+                <Segmented
+                  label="Griglia"
+                  value={technique.gridMode === "none" ? "none" : "in"}
+                  options={[
+                    ["in", "Inserita"],
+                    ["none", "Fuori"],
+                  ]}
+                  onChange={(modeId) =>
+                    onTechnique(modeId === "none" ? { gridMode: "none", grid: false } : { gridMode: "focused_100", grid: true })
+                  }
+                />
+              </Labeled>
+              <Labeled label="Camere">
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      ["left", "Sinistra"],
+                      ["center", "Centro"],
+                      ["right", "Destra"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={technique.aecChambers[key]}
+                      onClick={() => toggleChamber(key)}
+                      className={`h-9 rounded-full text-[13px] ${
+                        technique.aecChambers[key] ? "bg-[#e6f1ec] font-medium text-[#1d5c4b]" : "bg-[#f2f4f3] text-slate-600"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </Labeled>
+              {aec ? (
+                <Labeled label="Densità">
+                  <Segmented
+                    label="Densità AEC"
+                    value={technique.aecDensityStep}
+                    options={DENSITY.map((step) => [step, step > 0 ? `+${step}` : `${step}`] as [AecDensityStep, string])}
+                    onChange={(aecDensityStep) => onTechnique({ aecDensityStep })}
+                  />
+                </Labeled>
+              ) : null}
+            </div>
           </section>
 
-          <section className="rounded-[20px] border border-[#e9edeb] bg-white px-3 py-2">
-            <p className="text-[12px] font-medium text-[#141a18]">Interfono Sala RX</p>
-            <div className="mt-1.5 grid grid-cols-3 gap-1.5">
-              <VoiceButton label="Inspiri e trattenga" onClick={() => command("inspire")} />
-              <VoiceButton label="Rimanga immobile" onClick={() => command("still")} />
-              <VoiceButton label="Respiri normalmente" onClick={() => command("free")} />
+          <section className="rounded-[24px] border border-[#e9edeb] bg-white p-4">
+            <p className="text-[13px] text-slate-500">Dici al paziente</p>
+            <div className="mt-3 grid gap-2">
+              <VoiceButton on={breathHeld && breathKind === "inspire"} label="Inspira e trattieni" onClick={() => command("inspire")} />
+              <VoiceButton on={breathHeld && breathKind === "still"} label="Resta immobile" onClick={() => command("still")} />
+              <VoiceButton on={breathKind === "free"} label="Respira normalmente" onClick={() => command("free")} />
             </div>
-            <p className="mt-1.5 text-[11px] leading-snug text-slate-600">
-              {breathHeld
-                ? breathKind === "still"
-                  ? "Immobilità attiva — finestra ottimale 8s"
-                  : "Apnea inspiratoria attiva — finestra ottimale 8s"
-                : breathKind === "free"
-                  ? "Respiro libero: lo scatto resta senza apnea"
-                  : "Nessun comando vocale prima dello scatto"}
-            </p>
-            <div className="mt-1 h-1 overflow-hidden rounded-full bg-[#e9edeb]">
+            <div className="mt-3 h-1 overflow-hidden rounded-full bg-[#e9edeb]">
               <div className="h-full bg-[#1d5c4b]" style={{ width: breathHeld ? `${(remaining / 8000) * 100}%` : "0%" }} />
             </div>
           </section>
-
         </aside>
       </div>
 
@@ -358,7 +336,7 @@ export function StationConsole({
             {reason}
           </button>
           <button type="button" disabled={shots.length < 1 || phase !== "idle"} onClick={onNext} className={primaryBtn}>
-            Accetta e invia a Controllo Qualità
+            Valuta la lastra
             <ArrowRight size={16} />
           </button>
         </div>
@@ -367,60 +345,41 @@ export function StationConsole({
   );
 }
 
-function Readout({ label, value }: { label: string; value: string }) {
+function Dial({ label, value, onDec, onInc }: { label: string; value: string; onDec: () => void; onInc: () => void }) {
   return (
-    <div className="rounded-md bg-black px-1.5 py-1">
-      <p className="text-[9px] tracking-wide text-[#9fdfc4]">{label}</p>
-      <p className="font-mono text-[16px] leading-none font-semibold text-[#d8ffe8] tabular-nums">{value}</p>
+    <div className="rounded-2xl bg-[#f6f8f7] px-3 py-3">
+      <p className="text-[12px] text-slate-500">{label}</p>
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <button type="button" aria-label={`Diminuisci ${label}`} onClick={onDec} className="grid h-9 w-9 place-items-center rounded-full bg-white text-[18px] text-[#141a18] shadow-[0_0_0_1px_#e6eae8]">
+          −
+        </button>
+        <span className="font-display text-[28px] leading-none font-semibold tabular-nums">{value}</span>
+        <button type="button" aria-label={`Aumenta ${label}`} onClick={onInc} className="grid h-9 w-9 place-items-center rounded-full bg-white text-[18px] text-[#141a18] shadow-[0_0_0_1px_#e6eae8]">
+          +
+        </button>
+      </div>
     </div>
   );
 }
 
-function VoiceButton({ label, onClick }: { label: string; onClick: () => void }) {
+function Labeled({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="h-8 rounded-xl bg-[#f2f4f3] px-1.5 text-[10px] leading-tight text-[#141a18] hover:bg-[#e6eeea]">
+    <div>
+      <p className="mb-1.5 text-[12px] text-slate-500">{label}</p>
+      {children}
+    </div>
+  );
+}
+
+function VoiceButton({ label, on, onClick }: { label: string; on: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`h-11 rounded-full px-4 text-left text-[14px] ${on ? "bg-[#e6f1ec] font-medium text-[#1d5c4b]" : "bg-[#f6f8f7] text-[#141a18] hover:bg-[#eef2f0]"}`}
+    >
       {label}
     </button>
-  );
-}
-
-function Stepper({
-  label,
-  value,
-  digits,
-  step,
-  min,
-  max,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  digits: number;
-  step: number;
-  min: number;
-  max: number;
-  onChange: (value: number) => void;
-}) {
-  const next = (dir: number) => onChange(Math.min(max, Math.max(min, Math.round((value + dir * step) * 10) / 10)));
-  return (
-    <div className="flex items-center gap-1 rounded-md bg-white/10 px-1 py-0.5">
-      <button type="button" aria-label={`Diminuisci ${label}`} onClick={() => next(-1)} className="h-6 w-6 rounded text-[14px] text-white">
-        −
-      </button>
-      <input
-        type="range"
-        className="rx-slider min-w-0 flex-1"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        aria-label={label}
-        aria-valuetext={`${formatNum(value, digits)} ${label}`}
-        onChange={(event) => onChange(Math.min(max, Math.max(min, Number(event.target.value))))}
-      />
-      <button type="button" aria-label={`Aumenta ${label}`} onClick={() => next(1)} className="h-6 w-6 rounded text-[14px] text-white">
-        +
-      </button>
-    </div>
   );
 }

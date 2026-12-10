@@ -181,7 +181,7 @@ export function FieldStep({
         </div>
         <div className="mt-0.5 flex items-center gap-0.5">
           <HoldButton small icon={<Minus size={12} strokeWidth={2.2} />} title={`Diminuisci ${label}`} onStep={() => next(-1)} />
-          <div className="relative h-5 min-w-0 flex-1">
+          <div className="rx-track relative h-5 min-w-0 flex-1">
             <span className="absolute inset-x-[10px] top-1/2 h-1 -translate-y-1/2 rounded-full bg-[#e3e9e6]" />
             <span
               className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full"
@@ -247,7 +247,7 @@ export function FieldStep({
           <HoldButton icon={<Plus size={14} strokeWidth={2.2} />} title={`Aumenta ${label}`} onStep={() => next(1)} />
         </div>
       </div>
-      <div className={dense ? "relative mt-0.5 h-5" : "relative mt-2 h-6"}>
+      <div className={dense ? "rx-track relative mt-0.5 h-5" : "rx-track relative mt-2 h-6"}>
         <span className="absolute inset-x-[10px] top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-[#e3e9e6]" />
         <span
           className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full transition-[background-color]"
