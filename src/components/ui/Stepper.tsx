@@ -11,13 +11,13 @@ export function Stepper({ steps, current }: { steps: string[]; current: number }
             <li
               key={label}
               aria-current={on ? "step" : undefined}
-              className={`flex h-10 items-center gap-2 rounded-full px-4 text-[13px] transition sm:text-[14px] ${
-                on ? "bg-[#141a18] font-medium text-white" : done ? "text-[#141a18]" : "text-slate-500"
+              className={`flex h-10 items-center gap-2 rounded-full px-3 text-[13px] transition sm:px-4 sm:text-[14px] ${
+                on ? "bg-[#e6f1ec] font-medium text-[#1d5c4b]" : done ? "text-[#141a18]" : "text-slate-400"
               }`}
             >
               <span
                 className={`grid h-5 w-5 place-items-center rounded-full text-[11px] font-semibold ${
-                  on ? "bg-white/15 text-white" : done ? "bg-[#1d5c4b] text-white" : "bg-[#eef1ef] text-slate-500"
+                  on || done ? "bg-[#1d5c4b] text-white" : "bg-[#eef1ef] text-slate-400"
                 }`}
               >
                 {done ? <Check size={12} strokeWidth={3} /> : index + 1}

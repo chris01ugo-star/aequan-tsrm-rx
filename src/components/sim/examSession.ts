@@ -184,6 +184,6 @@ export function resetPacsTools(): void {
 }
 
 export const MODE_LABEL: Record<SimMode, string> = {
-  guided: "Guidata · vedi il perché",
-  exam: "Esame · senza aiuti",
+  guided: "Modalità guidata",
+  exam: "Modalità esame",
 };

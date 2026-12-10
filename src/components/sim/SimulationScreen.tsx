@@ -9,9 +9,8 @@ import { StationConsole } from "@/components/sim/stations/StationConsole";
 import { StationQuality } from "@/components/sim/stations/StationQuality";
 import { StationRoom } from "@/components/sim/stations/StationRoom";
 import { CircleHelp, LogOut, Pause, Play, Timer, Volume2, VolumeX } from "lucide-react";
-import { ghostBtn, primaryBtn, secondaryBtn } from "@/components/ui/buttons";
+import { ghostBtn, primaryBtn } from "@/components/ui/buttons";
 import { Stepper } from "@/components/ui/Stepper";
-import { warmupDrr } from "@/lib/drrEngine";
 import { isRxAudioEnabled, setRxAudioEnabled, subscribeRxAudio } from "@/lib/rxAudio";
 import type { Analysis, ClinicalCase, ExposureShot, GrayWindow, RejectReason, SimMode, Technique } from "@/types/rx";
 
@@ -94,11 +93,6 @@ export function SimulationScreen({
   onPauseChange: (paused: boolean) => void;
   onExit: () => void;
 }) {
-  useEffect(() => {
-    const id = window.setTimeout(() => warmupDrr(), 60);
-    return () => window.clearTimeout(id);
-  }, []);
-
   const [guide, setGuide] = useState(false);
   const [paused, setPaused] = useState(false);
   const pausedRef = useRef(false);
@@ -148,49 +142,47 @@ export function SimulationScreen({
             {clinical.id} <span className="mx-1 text-slate-300">/</span> {clinical.title}
             <span className="mx-1 text-slate-300">/</span> Stazione {station} di {STEPS.length}
           </p>
-          <h1 className="mt-1 font-display text-[28px] leading-none font-semibold tracking-[-0.02em] sm:text-[36px]">{STEPS[station - 1]}</h1>
-          <p className="mt-2 max-w-2xl text-[14px] leading-snug text-slate-600">{STATION_AIM[station]}</p>
+          <h1 className="mt-1 font-display text-[28px] leading-none font-semibold tracking-[-0.02em] sm:text-[34px]">{STEPS[station - 1]}</h1>
+          {mode === "exam" ? <p className="mt-2 max-w-xl text-[14px] leading-snug text-slate-500">{STATION_AIM[station]}</p> : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-3 rounded-full border border-[#e9edeb] bg-white py-1 pr-4 pl-1">
+          <span className="flex items-center gap-3 rounded-full bg-white py-1 pr-4 pl-1 shadow-[0_0_0_1px_#e6eae8]">
             <span className="grid h-9 w-9 place-items-center rounded-full bg-[#e6f1ec] text-[12px] font-semibold text-[#1d5c4b]">{initials}</span>
             <span className="leading-tight">
               <span className="block text-[13px] font-semibold">{clinical.pseudoId}</span>
               <span className="block text-[12px] text-slate-500">
-                {clinical.ageYears} anni · {clinical.sex} · {clinical.indication}
+                {clinical.ageYears} anni · {clinical.sex}
               </span>
             </span>
           </span>
           <span
-            className={`flex h-11 items-center gap-2 rounded-full border px-4 text-[14px] font-semibold tabular-nums ${
-              mode === "exam" && seconds < 60 ? "border-rose-200 bg-rose-50 text-rose-700" : "border-[#e9edeb] bg-white"
+            className={`flex h-11 items-center gap-2 rounded-full px-4 text-[14px] font-semibold tabular-nums shadow-[0_0_0_1px_#e6eae8] ${
+              mode === "exam" && seconds < 60 ? "bg-rose-50 text-rose-700" : "bg-white"
             }`}
             title={mode === "exam" ? "Tempo residuo" : "Tempo trascorso"}
           >
-            <Timer size={16} strokeWidth={1.8} className="text-slate-500" />
+            <Timer size={16} strokeWidth={1.8} className="text-slate-400" />
             {mode === "exam" && seconds === 0 ? "Tempo scaduto" : clock}
           </span>
-          <div className="flex h-11 items-center rounded-full border border-[#e9edeb] bg-white px-1">
+          <div className="flex h-11 items-center rounded-full bg-white px-1 shadow-[0_0_0_1px_#e6eae8]">
             <IconPill label={audioOn ? "Disattiva audio" : "Attiva audio"} pressed={audioOn} onClick={() => setRxAudioEnabled(!audioOn)}>
               {audioOn ? <Volume2 size={17} /> : <VolumeX size={17} />}
             </IconPill>
-            <IconPill label="Guida rapida" onClick={() => setGuide(true)}>
+            <IconPill label="Guida" onClick={() => setGuide(true)}>
               <CircleHelp size={17} />
             </IconPill>
+            <IconPill label="Pausa" onClick={() => setPause(true)}>
+              <Pause size={17} />
+            </IconPill>
+            <IconPill label="Esci" onClick={onExit}>
+              <LogOut size={17} />
+            </IconPill>
           </div>
-          <button type="button" onClick={() => setPause(true)} className={secondaryBtn} title="Pausa (P)">
-            <Pause size={16} />
-            Pausa
-          </button>
-          <button type="button" onClick={onExit} className={secondaryBtn}>
-            <LogOut size={16} />
-            Esci
-          </button>
         </div>
       </header>
       <div className="flex shrink-0 flex-wrap items-center gap-3">
         <Stepper steps={STEPS} current={station - 1} />
-        <span className="rounded-full bg-[#e6f1ec] px-3 py-1.5 text-[12px] font-medium text-[#1d5c4b]">{MODE_LABEL[mode]}</span>
+        <span className="text-[13px] text-slate-500">{MODE_LABEL[mode]}</span>
       </div>
       <div className={stationBody}>
       {station === 1 ? (

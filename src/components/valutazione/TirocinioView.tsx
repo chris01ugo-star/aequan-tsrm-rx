@@ -236,13 +236,7 @@ export function TirocinioView({
                   </li>
                 ))}
               </ol>
-              <div className="mt-4 flex flex-col gap-3 rounded-xl border border-[#e6eae8] p-4 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-sm text-slate-600">Il caso di oggi è un adulto con tosse, febbre e sospetta polmonite destra.</p>
-                <button type="button" onClick={onStartPractical} className={primaryBtn}>
-                  Entra nel caso guidato
-                  <ArrowRight size={16} />
-                </button>
-              </div>
+              <p className="mt-4 text-sm text-slate-500">Il caso di oggi è un adulto con tosse, febbre e sospetta polmonite destra. Il pulsante verde qui sopra ti porta in accettazione.</p>
               <Footer onNext={() => patch({ step: 1 })} />
             </Section>
           ) : null}

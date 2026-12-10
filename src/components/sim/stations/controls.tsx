@@ -22,8 +22,8 @@ export function Pick({
       title={title}
       aria-pressed={on}
       onClick={onClick}
-      className={`min-h-10 px-4 py-2 text-left text-[13px] leading-snug transition ${long ? "rounded-2xl" : "rounded-full"} ${
-        on ? "bg-[#141a18] font-medium text-white" : "bg-[#f2f4f3] text-[#3b4743] hover:bg-[#e8ece9]"
+      className={`min-h-10 border px-4 py-2 text-left text-[13px] leading-snug transition ${long ? "rounded-2xl" : "rounded-full"} ${
+        on ? "border-[#1d5c4b] bg-[#e6f1ec] font-medium text-[#1d5c4b]" : "border-transparent bg-white text-[#3d4743] shadow-[0_0_0_1px_#e3e8e5] hover:border-[#c5d5ce]"
       }`}
     >
       {children}
@@ -54,7 +54,7 @@ export function Segmented<T extends string | number | boolean>({
             aria-checked={on}
             onClick={() => onChange(id)}
             className={`h-8 flex-1 rounded-full px-2 text-[12px] whitespace-nowrap transition sm:text-[13px] ${
-              on ? "bg-[#141a18] font-medium text-white" : "text-slate-600 hover:text-[#141a18]"
+              on ? "bg-white font-medium text-[#1d5c4b] shadow-[0_1px_2px_rgba(20,26,24,0.06)]" : "text-slate-500 hover:text-[#141a18]"
             }`}
           >
             {text}
@@ -106,13 +106,11 @@ export function StationCard({
 }
 
 export function Status({ done }: { done: boolean }) {
+  if (!done) return null;
   return (
-    <span
-      className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${
-        done ? "bg-[#e6f1ec] text-[#1d5c4b]" : "bg-[#fdf3e3] text-[#9a5b0b]"
-      }`}
-    >
-      {done ? "Completato" : "Da completare"}
+    <span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-[#1d5c4b]">
+      <Check size={13} strokeWidth={2.5} />
+      Fatto
     </span>
   );
 }

@@ -2,18 +2,13 @@ import { metalStillOn, type Acceptance } from "@/components/sim/examSession";
 import type { ClinicalCase, Technique } from "@/types/rx";
 
 export function Teach({ tone = "now", text }: { tone?: "now" | "watch" | "ready"; text: string }) {
-  const kicker = tone === "watch" ? "Se lasci così" : tone === "ready" ? "Puoi cambiare stazione" : "Perché lo fai";
-  const skin =
-    tone === "watch"
-      ? "border-[#f0dfc4] bg-[#fdf3e3] text-[#7a4a0c]"
-      : tone === "ready"
-        ? "border-[#cfe0d8] bg-[#e6f1ec] text-[#1f3b33]"
-        : "border-[#d5e4dc] bg-[#f4faf7] text-[#1f3b33]";
+  const mark = tone === "watch" ? "bg-[#e8a33d]" : "bg-[#1d5c4b]";
+  const color = tone === "watch" ? "text-[#7a4a0c]" : "text-[#24312c]";
   return (
-    <div className={`shrink-0 rounded-[20px] border px-4 py-3 ${skin}`}>
-      <p className="text-[11px] font-semibold tracking-[0.06em] uppercase">{kicker}</p>
-      <p className="mt-1 text-[13px] leading-relaxed">{text}</p>
-    </div>
+    <p className={`flex shrink-0 items-start gap-3 text-[14px] leading-snug ${color}`}>
+      <span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${mark}`} />
+      <span>{text}</span>
+    </p>
   );
 }
 

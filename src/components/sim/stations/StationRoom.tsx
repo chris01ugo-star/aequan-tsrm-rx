@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowRight, Check, DoorClosed, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Room3DViewport } from "@/components/sim/Room3DViewport";
 import { ActionBar, FieldStep, Segmented } from "@/components/sim/stations/controls";
 import { Teach, roomLesson } from "@/components/sim/stations/lesson";
 import { primaryBtn } from "@/components/ui/buttons";
@@ -23,6 +23,13 @@ import {
   TUBE_ML_MIN_DEG,
 } from "@/lib/rxGeometry";
 import type { MarkerSide, Projection, Respiration, SimMode, Technique } from "@/types/rx";
+
+const Room3DViewport = dynamic(() => import("@/components/sim/Room3DViewport").then((mod) => mod.Room3DViewport), {
+  ssr: false,
+  loading: () => (
+    <div className="grid h-full min-h-[280px] place-items-center bg-[#e7eeea] text-[14px] text-[#5b6661]">Apro la sala…</div>
+  ),
+});
 
 export function StationRoom({
   mode,
@@ -57,6 +64,9 @@ export function StationRoom({
   const [fallbackFs, setFallbackFs] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(true);
   const fullscreen = nativeFs || fallbackFs;
+  const suggested = !posture ? "patient" : !geometry ? "beam" : "marker";
+  const [panel, setPanel] = useState<"patient" | "beam" | "marker" | null>(null);
+  const openPanel = panel ?? suggested;
 
   useEffect(() => {
     const sync = () => setNativeFs(document.fullscreenElement === stageRef.current);
@@ -92,14 +102,6 @@ export function StationRoom({
     }
   };
 
-  const sentence = !posture
-    ? "Scegli postura, proiezione e apnea. In PA eretta porta le spalle in avanti."
-    : !geometry
-      ? "Centra il raggio sul torace e tieni il tubo allineato al detettore."
-      : !collimation
-        ? "Collima sul campo utile del torace e applica il marker."
-        : "Sala pronta: esci e chiudi la porta piombata.";
-
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       {hint ? <Teach text={roomLesson(technique)} /> : null}
@@ -127,17 +129,10 @@ export function StationRoom({
               onToggle={() => setDrawerOpen((open) => !open)}
             />
           ) : null}
-          {hint ? (
-            <div className="pointer-events-none absolute right-4 bottom-16 left-4 flex justify-center sm:right-auto sm:left-1/2 sm:-translate-x-1/2">
-              <p className="rounded-full bg-white/95 px-4 py-2 text-[13px] text-[#141a18] shadow-lg backdrop-blur">{sentence}</p>
-            </div>
-          ) : null}
         </section>
 
-        <aside className="flex min-h-0 flex-col overflow-hidden rounded-[24px] border border-[#e9edeb] bg-white px-3 py-2">
-          <div className="flex min-h-0 flex-col gap-1.5 overflow-hidden">
-            <div className="space-y-1">
-              <h3 className="text-[11px] font-semibold leading-none tracking-[0.04em] text-[#141a18] uppercase">1 · Posizionamento paziente</h3>
+        <aside className="flex min-h-0 flex-col overflow-y-auto rounded-[24px] border border-[#e9edeb] bg-white px-4 rx-scroll">
+          <Panel label="Paziente" open={openPanel === "patient"} onOpen={() => setPanel("patient")}>
               <Row label="Decubito">
                 <Segmented
                   label="Decubito"
@@ -200,9 +195,8 @@ export function StationRoom({
                   />
                 </span>
               </button>
-            </div>
-            <div className="space-y-1">
-              <h3 className="text-[11px] font-semibold leading-none tracking-[0.04em] text-[#141a18] uppercase">2 · Tubo e fascio</h3>
+          </Panel>
+          <Panel label="Tubo e fascio" open={openPanel === "beam"} onOpen={() => setPanel("beam")}>
             <div className="grid grid-cols-3 gap-1">
               <FieldStep dense
                 label="Centratura orizzontale"
@@ -269,8 +263,12 @@ export function StationRoom({
                 resetLabel="Angolo ML a zero"
                 onReset={() => onTechnique({ tubeAngulationMLDeg: 0 })}
               />
+            </div>
+          </Panel>
+          <Panel label="Campo e lato" open={openPanel === "marker"} onOpen={() => setPanel("marker")}>
+              <div className="grid grid-cols-2 gap-1">
               <FieldStep dense
-                label="Collimazione L"
+                label="Larghezza campo"
                 value={technique.collW}
                 unit="cm"
                 digits={0}
@@ -280,7 +278,7 @@ export function StationRoom({
                 onChange={(collW) => onTechnique({ collW })}
               />
               <FieldStep dense
-                label="Collimazione H"
+                label="Altezza campo"
                 value={technique.collH}
                 unit="cm"
                 digits={0}
@@ -289,10 +287,7 @@ export function StationRoom({
                 max={COLL_MAX_CM}
                 onChange={(collH) => onTechnique({ collH })}
               />
-            </div>
-            </div>
-            <div className="space-y-1">
-              <h3 className="text-[11px] font-semibold leading-none tracking-[0.04em] text-[#141a18] uppercase">3 · Marker e sicurezza</h3>
+              </div>
               <Row label="Marker piombato">
                 <Segmented
                   label="Marker"
@@ -307,8 +302,7 @@ export function StationRoom({
                   onChange={(markerSide) => onTechnique({ markerSide })}
                 />
               </Row>
-            </div>
-          </div>
+          </Panel>
         </aside>
       </div>
 
@@ -319,12 +313,23 @@ export function StationRoom({
           <Chip on={collimation} label="Campo e lato" />
         </div>
         <button type="button" onClick={onNext} className={primaryBtn}>
-          <DoorClosed size={16} />
-          Esci e chiudi la porta piombata
+          Alla consolle
           <ArrowRight size={16} />
         </button>
       </ActionBar>
     </div>
+  );
+}
+
+function Panel({ label, open, onOpen, children }: { label: string; open: boolean; onOpen: () => void; children: ReactNode }) {
+  return (
+    <section className="border-b border-[#eef1ef] last:border-b-0">
+      <button type="button" onClick={onOpen} aria-expanded={open} className="flex w-full items-center justify-between py-3 text-left">
+        <span className={`text-[14px] ${open ? "font-semibold text-[#1d5c4b]" : "font-medium text-[#141a18]"}`}>{label}</span>
+        <ChevronDown size={16} className={`text-slate-400 transition ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open ? <div className="space-y-2 pb-4">{children}</div> : null}
+    </section>
   );
 }
 

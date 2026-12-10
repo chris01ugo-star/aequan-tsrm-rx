@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Box, Columns2, LocateFixed, Maximize2, Minimize2, Minus, Plus, Radiation, RotateCcw, RotateCw, Ruler, ScanLine, User } from "lucide-react";
+import { Box, LocateFixed, Maximize2, Minimize2, Radiation, Ruler, User } from "lucide-react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { formatNum } from "@/lib/number";
@@ -31,7 +31,7 @@ type RoomFrames = {
 /** Rettangoli in coordinate CSS (y dall'alto). La conversione WebGL avviene al momento del disegno. */
 function layoutOf(width: number, height: number, requested: ViewMode | null, feed: boolean): RoomFrames {
   const compact = width < 640 || height < 380;
-  const view: ViewMode = feed ? "3d" : (requested ?? (compact ? "3d" : "split"));
+  const view: ViewMode = feed ? "3d" : (requested ?? "3d");
   const pad = feed ? 0 : PAD;
   const innerW = Math.max(1, width - pad * 2);
   const innerH = Math.max(1, height - pad * 2);
@@ -216,12 +216,10 @@ export function Room3DViewport({
   const landmarksRef = useRef(true);
   const fieldLightRef = useRef(true);
   const [landmarksOn, setLandmarksOn] = useState(true);
-  const [fieldLight, setFieldLight] = useState(true);
   const commandsRef = useRef<CameraCommand[]>([]);
   const [activePreset, setActivePreset] = useState<CameraPreset | null>("patient");
-  const [touched, setTouched] = useState(false);
   const chooseCamera = (preset: CameraPreset) => {
-    setRequestedView(preset === "room" ? "3d" : "split");
+    setRequestedView("3d");
     send({ kind: "preset", preset });
   };
   const send = (command: CameraCommand) => {
@@ -229,8 +227,8 @@ export function Room3DViewport({
     setActivePreset(command.kind === "preset" ? command.preset : null);
   };
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
-  const [requestedView, setRequestedView] = useState<ViewMode | null>(null);
-  const [localMode, setLocalMode] = useState<RoomMode>("training");
+  const [requestedView, setRequestedView] = useState<ViewMode | null>("3d");
+  const [localMode] = useState<RoomMode>("training");
   const [failed, setFailed] = useState(false);
   const mode = roomMode ?? localMode;
 
@@ -273,7 +271,11 @@ export function Room3DViewport({
     let renderer: THREE.WebGLRenderer;
     let room: ReturnType<typeof createRoomScene>;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+      renderer = new THREE.WebGLRenderer({
+        antialias: (window.devicePixelRatio || 1) < 1.5,
+        alpha: false,
+        powerPreference: "high-performance",
+      });
       room = createRoomScene(renderer);
     } catch {
       document.removeEventListener("fullscreenchange", onFullscreen);
@@ -286,11 +288,11 @@ export function Room3DViewport({
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = !feed;
+    renderer.shadowMap.type = THREE.BasicShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.autoClear = false;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, feed ? 1.25 : 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, feed ? 1 : 1.25));
     renderer.domElement.className = "absolute inset-0 block h-full w-full";
     renderer.domElement.style.touchAction = "none";
     host.prepend(renderer.domElement);
@@ -347,7 +349,6 @@ export function Room3DViewport({
     controls.addEventListener("start", () => {
       tween = null;
       setActivePreset(null);
-      setTouched(true);
     });
 
     const raycaster = new THREE.Raycaster();
@@ -365,7 +366,6 @@ export function Room3DViewport({
       const offset = main.position.clone().sub(controls.target).multiplyScalar(0.75);
       startTween({ position: hit.point.clone().add(offset), target: hit.point.clone() });
       setActivePreset(null);
-      setTouched(true);
     };
     renderer.domElement.addEventListener("dblclick", focusAt);
     const gate = (event: PointerEvent | WheelEvent) => {
@@ -506,44 +506,27 @@ export function Room3DViewport({
   return (
     <div className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-[#e9eeeb]">
       {!feed ? (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-2.5 pt-2.5">
-          <div className="flex rounded-full bg-white p-1 shadow-[0_1px_2px_rgba(20,26,24,0.05)]">
-            <ViewButton active={view === "split"} onClick={() => setRequestedView("split")} icon={<Columns2 size={14} />}>
-              Combinata
-            </ViewButton>
+        <div className="flex shrink-0 items-center justify-between gap-2 px-3 pt-3">
+          <div className="flex rounded-full bg-white p-1 shadow-[0_1px_2px_rgba(20,26,24,0.04)]">
             <ViewButton active={view === "3d"} onClick={() => setRequestedView("3d")} icon={<Box size={14} />}>
-              3D
+              Sala
             </ViewButton>
             <ViewButton active={view === "plan"} onClick={() => setRequestedView("plan")} icon={<Ruler size={14} />}>
-              Planning
+              Piani
             </ViewButton>
           </div>
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-            {roomMode ? (
-              <span className="hidden items-center gap-2 rounded-full bg-white px-3 py-1.5 text-[12px] font-medium text-[#141a18] shadow-[0_1px_2px_rgba(20,26,24,0.05)] sm:inline-flex">
-                <span className={`h-2 w-2 rounded-full ${roomMode === "training" ? "bg-[#1d5c4b]" : "bg-[#e8a33d]"}`} />
-                {roomMode === "training" ? "Fantoccio didattico · anatomia visibile" : "Paziente in sala · reperi di superficie"}
-              </span>
-            ) : (
-              <div className="flex rounded-full bg-white p-1">
-                <ViewButton active={mode === "training"} onClick={() => setLocalMode("training")}>Training</ViewButton>
-                <ViewButton active={mode === "exam"} onClick={() => setLocalMode("exam")}>Esame</ViewButton>
-              </div>
-            )}
-            {onToggleFullscreen ? (
-              <button
-                type="button"
-                onClick={onToggleFullscreen}
-                aria-pressed={fullscreen}
-                aria-label={fullscreen ? "Esci da schermo intero" : "Schermo intero"}
-                title={fullscreen ? "Esci da schermo intero (Esc)" : "Schermo intero"}
-                className="flex h-8 items-center gap-1.5 rounded-full bg-white px-3 text-[12px] font-medium text-[#141a18] shadow-[0_1px_2px_rgba(20,26,24,0.05)]"
-              >
-                {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-                Schermo intero
-              </button>
-            ) : null}
-          </div>
+          {onToggleFullscreen ? (
+            <button
+              type="button"
+              onClick={onToggleFullscreen}
+              aria-pressed={fullscreen}
+              aria-label={fullscreen ? "Esci da schermo intero" : "Schermo intero"}
+              title={fullscreen ? "Esci da schermo intero" : "Schermo intero"}
+              className="grid h-8 w-8 place-items-center rounded-full bg-white text-[#141a18] shadow-[0_1px_2px_rgba(20,26,24,0.04)]"
+            >
+              {fullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+            </button>
+          ) : null}
         </div>
       ) : null}
       <div
@@ -603,38 +586,13 @@ export function Room3DViewport({
             className="pointer-events-none absolute rounded-[22px] ring-1 ring-black/5"
             style={{ left: frames.main.x, top: frames.main.y, width: frames.main.w, height: frames.main.h }}
           >
-            {!touched ? (
-              <p className="absolute top-3 left-3 max-w-[calc(100%-80px)] rounded-full bg-white/90 px-3 py-1.5 text-[11.5px] text-[#5b6661] shadow-[0_2px_10px_rgba(20,26,24,0.06)] backdrop-blur">
-                {frames.compact
-                  ? "Un dito ruota · due dita per zoom e spostamento"
-                  : "Trascina per ruotare · rotella per lo zoom · tasto destro sposta · doppio clic centra"}
-              </p>
-            ) : null}
-            <div className={`pointer-events-auto absolute right-3 flex flex-col ${frames.compact ? "top-3" : "top-1/2 -translate-y-1/2"} items-center gap-0.5 rounded-full bg-white/92 p-1 shadow-[0_4px_18px_rgba(20,26,24,0.1)] backdrop-blur`}>
-              <NavButton label="Avvicina" onClick={() => send({ kind: "zoom", factor: 0.72 })}><Plus size={16} /></NavButton>
-              <NavButton label="Allontana" onClick={() => send({ kind: "zoom", factor: 1.38 })}><Minus size={16} /></NavButton>
-              <span className="my-0.5 h-px w-5 bg-[#e3e8e5]" />
-              <NavButton label="Ruota a sinistra" onClick={() => send({ kind: "orbit", angle: -Math.PI / 8 })}><RotateCcw size={15} /></NavButton>
-              <NavButton label="Ruota a destra" onClick={() => send({ kind: "orbit", angle: Math.PI / 8 })}><RotateCw size={15} /></NavButton>
-              <span className="my-0.5 h-px w-5 bg-[#e3e8e5]" />
-              <NavButton label="Centra sul paziente" onClick={() => send({ kind: "center" })}><LocateFixed size={15} /></NavButton>
-            </div>
-            <p className={`pointer-events-none absolute left-1/2 z-10 max-w-[calc(100%-9rem)] -translate-x-1/2 truncate rounded-full bg-[#141a18]/82 px-3 py-1 text-[11px] font-medium text-white tabular-nums ${touched ? "top-3" : "top-12"}`}>
-              SID {formatNum(technique.dff, 0)} cm · Campo {formatNum(technique.collW, 0)}×{formatNum(technique.collH, 0)} cm · CC {cc}° ML {formatNum(technique.tubeAngulationMLDeg, 0)}° · {technique.projection}
-            </p>
-            <div className="pointer-events-none absolute bottom-3 left-3 flex max-w-[calc(100%-72px)]">
-              <div className="pointer-events-auto flex max-w-full flex-wrap gap-1 rounded-2xl bg-white/92 p-1 shadow-[0_4px_18px_rgba(20,26,24,0.1)] backdrop-blur">
-                <PresetButton active={activePreset === "clinical"} onClick={() => chooseCamera("clinical")}>3/4</PresetButton>
-                <PresetButton active={activePreset === "patient"} onClick={() => chooseCamera("patient")} icon={<User size={14} />}>Paziente</PresetButton>
-                <PresetButton active={activePreset === "tube"} onClick={() => chooseCamera("tube")} icon={<Radiation size={14} />}>Tubo</PresetButton>
-                <PresetButton active={activePreset === "detector"} onClick={() => chooseCamera("detector")} icon={<ScanLine size={14} />}>Stativo</PresetButton>
-                <PresetButton active={requestedView === "plan"} onClick={() => setRequestedView("plan")}>Top / Side</PresetButton>
-                <PresetButton active={false} onClick={() => chooseCamera("patient")}>Reset</PresetButton>
-                <PresetButton active={fieldLight} onClick={() => { const next = !fieldLightRef.current; fieldLightRef.current = next; setFieldLight(next); }}>Luce campo</PresetButton>
-                {mode === "training" ? (
-                  <PresetButton active={landmarksOn} onClick={() => { const next = !landmarksRef.current; landmarksRef.current = next; setLandmarksOn(next); }}>Reperi</PresetButton>
-                ) : null}
-              </div>
+            <div className="pointer-events-auto absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-white/95 p-1 shadow-[0_8px_24px_rgba(20,26,24,0.08)]">
+              <PresetButton active={activePreset === "patient"} onClick={() => chooseCamera("patient")} icon={<User size={14} />}>Paziente</PresetButton>
+              <PresetButton active={activePreset === "tube"} onClick={() => chooseCamera("tube")} icon={<Radiation size={14} />}>Tubo</PresetButton>
+              <PresetButton active={false} onClick={() => send({ kind: "center" })} icon={<LocateFixed size={14} />}>Centra</PresetButton>
+              {mode === "training" ? (
+                <PresetButton active={landmarksOn} onClick={() => { const next = !landmarksRef.current; landmarksRef.current = next; setLandmarksOn(next); }}>Reperi</PresetButton>
+              ) : null}
             </div>
           </div>
         ) : null}
@@ -668,7 +626,7 @@ function ViewButton({
       onClick={onClick}
       aria-pressed={active}
       className={`flex h-8 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-colors ${
-        active ? "bg-[#141a18] text-white" : "text-[#5b6661] hover:text-[#141a18]"
+        active ? "bg-[#e6f1ec] text-[#1d5c4b]" : "text-[#5b6661] hover:text-[#141a18]"
       }`}
     >
       {icon}
@@ -755,25 +713,11 @@ function PresetButton({
       aria-label={children}
       title={children}
       className={`flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium transition-colors sm:px-3 ${
-        active ? "bg-[#141a18] text-white" : "text-[#3d4743] hover:bg-[#eef2f0]"
+        active ? "bg-[#e6f1ec] text-[#1d5c4b]" : "text-[#3d4743] hover:bg-[#eef2f0]"
       }`}
     >
       {icon}
       <span className="hidden sm:inline">{children}</span>
-    </button>
-  );
-}
-
-function NavButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      title={label}
-      className="grid h-8 w-8 place-items-center rounded-full text-[#3d4743] transition-colors hover:bg-[#141a18] hover:text-white"
-    >
-      {children}
     </button>
   );
 }

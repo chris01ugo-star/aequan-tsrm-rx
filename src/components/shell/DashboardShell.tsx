@@ -2,7 +2,6 @@
 
 import {
   BarChart3,
-  Bell,
   CircleHelp,
   Database,
   Folder,
@@ -58,7 +57,7 @@ export function DashboardShell({
   children: ReactNode;
 }) {
   const [menu, setMenu] = useState(false);
-  const [popover, setPopover] = useState<"bell" | "help" | null>(null);
+  const [help, setHelp] = useState(false);
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[#eef1ef] text-[#141a18]">
@@ -73,10 +72,7 @@ export function DashboardShell({
         </button>
         <Brand />
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
-          <IconButton label="Notifiche" onClick={() => setPopover(popover === "bell" ? null : "bell")}>
-            <Bell size={19} />
-          </IconButton>
-          <IconButton label="Supporto" onClick={() => setPopover(popover === "help" ? null : "help")}>
+          <IconButton label="Cos’è AEQUAN" onClick={() => setHelp((value) => !value)}>
             <CircleHelp size={19} />
           </IconButton>
           {onGuide ? (
@@ -95,11 +91,9 @@ export function DashboardShell({
             </span>
           </div>
         </div>
-        {popover ? (
+        {help ? (
           <div className="absolute top-[64px] right-4 z-40 w-72 rounded-xl border border-[#e6eae8] bg-white p-4 text-sm leading-relaxed text-slate-600 shadow-lg sm:right-8">
-            {popover === "bell"
-              ? "Nessuna nuova notifica. Quando chiudi una simulazione, il referto compare in Cosa hai imparato."
-              : "AEQUAN ti fa eseguire un torace e poi ti mostra l’effetto di ogni gesto. Non è un dispositivo medico: si valuta la tecnica, non si fa diagnosi sul paziente vero."}
+            AEQUAN ti fa eseguire un torace e poi ti mostra l’effetto di ogni gesto. Non è un dispositivo medico: si valuta la tecnica, non si fa diagnosi sul paziente vero.
           </div>
         ) : null}
       </header>

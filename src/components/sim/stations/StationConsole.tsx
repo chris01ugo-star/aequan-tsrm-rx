@@ -3,7 +3,8 @@
 import { ArrowLeft, ArrowRight, DoorClosed, DoorOpen, Video, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ViewerPanel, type ViewerTool } from "@/components/console/ViewerPanel";
-import { Room3DViewport } from "@/components/sim/Room3DViewport";
+import dynamic from "next/dynamic";
+import { warmupDrr } from "@/lib/drrEngine";
 import { ActionBar, Segmented } from "@/components/sim/stations/controls";
 import { Teach, consoleLesson } from "@/components/sim/stations/lesson";
 import { exposeBtn, primaryBtn, secondaryBtn } from "@/components/ui/buttons";
@@ -20,6 +21,10 @@ import type {
   SimMode,
   Technique,
 } from "@/types/rx";
+
+const Room3DViewport = dynamic(() => import("@/components/sim/Room3DViewport").then((mod) => mod.Room3DViewport), {
+  ssr: false,
+});
 
 const DENSITY: AecDensityStep[] = [-2, -1, 0, 1, 2];
 
@@ -83,6 +88,10 @@ export function StationConsole({
   useEffect(() => {
     const pending = timers.current;
     return () => pending.forEach((id) => window.clearTimeout(id));
+  }, []);
+  useEffect(() => {
+    const id = window.setTimeout(() => warmupDrr(), 80);
+    return () => window.clearTimeout(id);
   }, []);
   useEffect(() => {
     if (!breathKind || breathUntil <= Date.now()) return;
