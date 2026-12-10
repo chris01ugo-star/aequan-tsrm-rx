@@ -3,10 +3,11 @@
 import { ArrowLeft, Check, Send } from "lucide-react";
 import { ViewerPanel, type ViewerTool } from "@/components/console/ViewerPanel";
 import { ActionBar, Pick, Segmented, StationCard } from "@/components/sim/stations/controls";
+import { Teach } from "@/components/sim/stations/lesson";
 import { primaryBtn, secondaryBtn } from "@/components/ui/buttons";
 import { REJECT_OPTIONS } from "@/lib/rejectAnalysis";
 import type { QualityReview } from "@/components/sim/examSession";
-import type { Analysis, ClinicalCase, ExposureShot, GrayWindow, QualityGrade, RejectReason, Technique } from "@/types/rx";
+import type { Analysis, ClinicalCase, ExposureShot, GrayWindow, QualityGrade, RejectReason, SimMode, Technique } from "@/types/rx";
 
 const GRADES: [QualityGrade, string][] = [
   ["adeguato", "Adeguato"],
@@ -14,21 +15,29 @@ const GRADES: [QualityGrade, string][] = [
   ["inadeguato", "Inadeguato"],
 ];
 
-const AXES: { key: "density" | "contrast" | "sharpness" | "artifacts"; label: string }[] = [
-  { key: "sharpness", label: "Inclusione anatomica" },
-  { key: "density", label: "Simmetria, rotazione e penetrazione" },
-  { key: "contrast", label: "Inspirazione e contrasto" },
-  { key: "artifacts", label: "Assenza di artefatti" },
+const AXES: { key: "density" | "contrast" | "sharpness" | "artifacts"; label: string; look: string }[] = [
+  { key: "sharpness", label: "Inclusione anatomica", look: "Apici, seni costofrenici e pareti laterali devono stare nel campo. Se ne manca uno, non puoi dire dove finisce l’addensamento." },
+  { key: "density", label: "Simmetria, rotazione e penetrazione", look: "Le estremità mediali delle clavicole equidistanti dalle spinose. Se un lato è più vicino, il paziente era ruotato e l’opacità sembra falsa." },
+  { key: "contrast", label: "Inspirazione e contrasto", look: "Conta le coste posteriori sopra il diaframma: sotto le nove o dieci l’inspirazione è scarsa e la base destra resta nascosta." },
+  { key: "artifacts", label: "Assenza di artefatti", look: "Cerca catenina, bottoni, orologio e doppi contorni da movimento. Un metallo nel campo può coprire proprio la polmonite." },
 ];
 
 const ANATOMY: { key: "bone" | "visceral" | "landmarks" | "vascular"; label: string }[] = [
-  { key: "bone", label: "Ossea" },
-  { key: "visceral", label: "Viscerale" },
-  { key: "landmarks", label: "Reperi" },
-  { key: "vascular", label: "Vascolare" },
+  { key: "bone", label: "Osso: coste, clavicole, scapole" },
+  { key: "visceral", label: "Polmone e diaframma" },
+  { key: "landmarks", label: "Reperi: trachea, ili, seni" },
+  { key: "vascular", label: "Ilo e ombra cardiaca" },
 ];
 
+const QUIZ_WHY: Record<string, string> = {
+  rule15: "Alzare il kV del 15% mantiene l’annerimento dimezzando circa i mAs: stessa lettura, meno dose. È il senso di ALARA su questo esame.",
+  dff: "Avvicinare il tubo non dimezza la dose in modo innocuo: ingrandisce il cuore e peggiora la penombra. La DFF del torace PA resta 180 cm.",
+  grid: "Togliere la griglia sul PA vela il polmone di radiazione diffusa. La griglia sta su entrambe le proiezioni dell’adulto.",
+  test: "Questo paziente non richiede un test di gravidanza. Lo screening si registra quando è applicabile, non si prescrive per chiudere la scheda.",
+};
+
 export function StationQuality({
+  mode,
   clinical,
   technique,
   analysis,
@@ -50,6 +59,7 @@ export function StationQuality({
   onBack,
   onDeliver,
 }: {
+  mode: SimMode;
   clinical: ClinicalCase;
   technique: Technique;
   analysis: Analysis;
@@ -79,8 +89,13 @@ export function StationQuality({
     gradesReady && quality.acceptable !== null && quality.pathology !== null && quality.quiz !== null && (shots.length < 2 || rejectsReady);
   const sections = [gradesReady && quality.acceptable !== null, anatomyDone, quality.quiz !== null, ...(shots.length > 1 ? [rejectsReady] : [])];
 
+  const guided = mode === "guided";
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
+      {guided ? (
+        <Teach text="Non spuntare per chiudere. Ogni voce è un giudizio sulla lastra: se non sai indicarla sull’immagine, non è ancora riconosciuta." />
+      ) : null}
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_420px]">
         <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <ViewerPanel
@@ -110,7 +125,8 @@ export function StationQuality({
             <div className="space-y-3">
               {AXES.map((axis) => (
                 <div key={axis.key}>
-                  <p className="mb-1.5 text-[13px] text-slate-600">{axis.label}</p>
+                  <p className="mb-1 text-[13px] text-slate-600">{axis.label}</p>
+                  {guided ? <p className="mb-1.5 text-[12px] leading-snug text-slate-500">{axis.look}</p> : null}
                   <Segmented label={axis.label} value={quality[axis.key]} options={GRADES} onChange={(grade) => onQuality({ [axis.key]: grade })} />
                 </div>
               ))}
@@ -175,7 +191,11 @@ export function StationQuality({
           </StationCard>
 
           <StationCard className="p-3 [&_header]:mb-2" step="F" title="Riconoscimento anatomico" subtitle="Item F" done={anatomyDone}>
-            <p className="mb-2 text-[12px] font-medium text-slate-500">Strutture riconosciute</p>
+            <p className="mb-2 text-[12px] leading-snug text-slate-500">
+              {guided
+                ? "Segna solo le strutture che sai indicare sulla lastra. I nomi vaghi non contano: costa, diaframma, ilo, cuore."
+                : "Strutture riconosciute"}
+            </p>
             <div className="flex flex-wrap gap-2">
               {ANATOMY.map((item) => {
                 const on = quality[item.key];
@@ -198,6 +218,11 @@ export function StationQuality({
               })}
             </div>
             <p className="mt-4 mb-2 text-[12px] font-medium text-slate-500">Quadro radiologico</p>
+            {guided ? (
+              <p className="mb-2 text-[12px] leading-snug text-slate-500">
+                Il quesito chiede un addensamento a destra. Scegli ciò che vedi, non la diagnosi che ti aspetti dal titolo del caso.
+              </p>
+            ) : null}
             <div className="grid gap-2">
               {(
                 [
@@ -218,6 +243,11 @@ export function StationQuality({
             <p className="mb-3 text-[14px] leading-relaxed">
               Sul torace PA dell’adulto, aumentare il kVp del 15% a parità di annerimento permette di:
             </p>
+            {guided ? (
+              <p className="mb-3 text-[12px] leading-snug text-slate-500">
+                È la stessa scelta che hai fatto in consolle: qui dici se ne hai capito l’effetto sulla dose.
+              </p>
+            ) : null}
             <div className="grid gap-2">
               <Pick on={quality.quiz === "rule15"} onClick={() => onQuality({ quiz: "rule15" })}>
                 Dimezzare circa i mAs
@@ -232,6 +262,11 @@ export function StationQuality({
                 Prescrivere un test di gravidanza a questo paziente
               </Pick>
             </div>
+            {guided && quality.quiz && QUIZ_WHY[quality.quiz] ? (
+              <p className={`mt-3 text-[12px] leading-snug ${quality.quiz === "rule15" ? "text-[#1d5c4b]" : "text-[#7a4a0c]"}`}>
+                {QUIZ_WHY[quality.quiz]}
+              </p>
+            ) : null}
           </StationCard>
         </aside>
       </div>

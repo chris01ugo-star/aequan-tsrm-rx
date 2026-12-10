@@ -53,7 +53,7 @@ export function CaseLibrary({
         <div>
           <h1 className="font-display text-[30px] font-semibold text-[#141a18]">Scenari clinici</h1>
           <p className="mt-1 max-w-xl text-[15px] text-slate-500">
-            Radiologia tradizionale. Leggi la richiesta clinica, completa le verifiche di sicurezza ed esegui l’esame in sala simulata.
+            Apri la richiesta, leggi il quesito, poi esegui l’esame. In modalità guidata ogni gesto ti dice cosa cambia sulla lastra.
           </p>
         </div>
         <button type="button" onClick={() => setDrl(true)} className={secondaryBtn}>

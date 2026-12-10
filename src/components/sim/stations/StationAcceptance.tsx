@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { RisSummary } from "@/components/library/RisSummary";
 import { primaryBtn } from "@/components/ui/buttons";
 import { MetalInspectionPanel } from "@/components/sim/stations/MetalInspectionPanel";
-import { ActionBar, Guide, Pick, StationCard } from "@/components/sim/stations/controls";
+import { ActionBar, Pick, StationCard } from "@/components/sim/stations/controls";
+import { Teach, acceptanceLesson } from "@/components/sim/stations/lesson";
 import {
   caseMetals,
   examGap,
@@ -77,9 +78,7 @@ export function StationAcceptance({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      {mode === "guided" ? (
-        <Guide text="Verifica la richiesta, parla con il paziente, ispeziona i metalli e registra consenso e radioprotezione." />
-      ) : null}
+      {mode === "guided" ? <Teach {...acceptanceLesson(acceptance, clinical)} /> : null}
       <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,0.96fr)_minmax(0,1.04fr)]">
         <div className="flex min-h-0 flex-col gap-3 overflow-y-auto rx-scroll">
           <section className="rounded-[24px] border border-[#e9edeb] bg-white p-5 sm:p-6">

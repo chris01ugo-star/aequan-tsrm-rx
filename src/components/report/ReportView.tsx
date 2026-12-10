@@ -128,7 +128,8 @@ export function ReportView({
 
         <section className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div className="print-card rounded-[24px] border border-[#e9edeb] bg-white p-4">
-            <h2 className="font-display text-[17px] font-semibold">Sei pilastri</h2>
+            <h2 className="font-display text-[17px] font-semibold">Dove il gesto ha retto</h2>
+            <p className="mt-1 text-[13px] leading-snug text-slate-500">Ogni barra è una competenza. La frase sotto è il gesto che l’ha alzata o abbassata, non un’etichetta.</p>
             {pillars.length > 0 ? <PillarRadarChart pillars={pillars} /> : <p className="mt-3 text-sm text-slate-500">Radar non archiviato su questa sessione.</p>}
             <ul className="mt-2 space-y-2">
               {pillars.map((pillar) => (
@@ -301,9 +302,9 @@ function TutorCard({ input }: { input: TutorRequest }) {
   return (
     <section className="print-card mt-3 rounded-[24px] border border-[#e9edeb] bg-white p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-display text-[17px] font-semibold">Debriefing del tutor</h2>
+        <h2 className="font-display text-[17px] font-semibold">Cosa rifare al prossimo turno</h2>
         <span className="rounded-full bg-[#f2f4f3] px-2 py-0.5 text-[11px] text-slate-600">
-          {debrief?.source === "ai" ? "Tutor Clinico AI" : "Analisi Clinica Deterministica"}
+          {debrief?.source === "ai" ? "Tutor clinico" : "Lettura sul tuo esame"}
         </span>
       </div>
       {debrief ? (

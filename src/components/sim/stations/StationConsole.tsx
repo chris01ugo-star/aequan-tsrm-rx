@@ -4,7 +4,8 @@ import { ArrowLeft, ArrowRight, DoorClosed, DoorOpen, Video, Zap } from "lucide-
 import { useEffect, useRef, useState } from "react";
 import { ViewerPanel, type ViewerTool } from "@/components/console/ViewerPanel";
 import { Room3DViewport } from "@/components/sim/Room3DViewport";
-import { ActionBar, Guide, Segmented } from "@/components/sim/stations/controls";
+import { ActionBar, Segmented } from "@/components/sim/stations/controls";
+import { Teach, consoleLesson } from "@/components/sim/stations/lesson";
 import { exposeBtn, primaryBtn, secondaryBtn } from "@/components/ui/buttons";
 import { formatNum } from "@/lib/number";
 import { playExposureCue, playVoiceCue } from "@/lib/rxAudio";
@@ -120,9 +121,7 @@ export function StationConsole({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      {mode === "guided" ? (
-        <Guide text="Regola del 15%: +15% di kVp permette di dimezzare circa i mAs. Ogni 5 cm di spessore in più chiedono un aggiustamento dell’esposizione." />
-      ) : null}
+      {mode === "guided" ? <Teach {...consoleLesson(technique, doorClosed, breathHeld, shots.length)} /> : null}
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <section className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           {phase !== "idle" ? (

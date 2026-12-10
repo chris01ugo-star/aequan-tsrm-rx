@@ -4,6 +4,7 @@ import { ArrowRight, Check, DoorClosed, PanelLeftClose, PanelLeftOpen } from "lu
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Room3DViewport } from "@/components/sim/Room3DViewport";
 import { ActionBar, FieldStep, Segmented } from "@/components/sim/stations/controls";
+import { Teach, roomLesson } from "@/components/sim/stations/lesson";
 import { primaryBtn } from "@/components/ui/buttons";
 import {
   CENTER_X_MAX_CM,
@@ -101,6 +102,7 @@ export function StationRoom({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
+      {hint ? <Teach text={roomLesson(technique)} /> : null}
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
         <section
           ref={stageRef}
@@ -312,9 +314,9 @@ export function StationRoom({
 
       <ActionBar>
         <div className="flex flex-wrap items-center gap-2">
-          <Chip on={posture} label="Postura" />
-          <Chip on={geometry} label="Geometria" />
-          <Chip on={collimation} label="Collimazione" />
+          <Chip on={posture} label="Paziente in posizione" />
+          <Chip on={geometry} label="Tubo allineato" />
+          <Chip on={collimation} label="Campo e lato" />
         </div>
         <button type="button" onClick={onNext} className={primaryBtn}>
           <DoorClosed size={16} />

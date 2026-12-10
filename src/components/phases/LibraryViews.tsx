@@ -17,11 +17,11 @@ export function ArchiveView({
     <div className="mx-auto max-w-[1180px] px-4 py-6 sm:px-8 sm:py-8">
       <h2 className="font-display text-[30px] font-semibold text-[#141a18]">Archivio sessioni</h2>
       <p className="mt-1 max-w-2xl text-sm text-slate-500">
-        Le simulazioni concluse restano su questo browser, senza nomi reali. Ogni scheda riporta voto, scatti, dose e orario.
+        Ogni scheda è un esame che hai chiuso su questo browser. Il referto non è solo il voto: dice quale gesto ha cambiato la lastra.
       </p>
       {sessions.length === 0 ? (
         <p className="mt-6 rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-8 text-sm text-slate-500">
-          Nessuna simulazione conclusa. Completa review e debriefing per salvarla in locale.
+          Nessun esame chiuso. Quando archivi la lastra, qui resta il referto con ciò che è successo in sala.
         </p>
       ) : (
         <ul className="mt-4 grid gap-3">
@@ -63,9 +63,9 @@ const BANK = CASES.map((item) => ({
 export function CaseBankView() {
   return (
     <div className="mx-auto max-w-[1180px] px-4 py-6 sm:px-8 sm:py-8">
-      <h2 className="font-display text-[30px] font-semibold text-[#141a18]">Banca dati casi</h2>
+      <h2 className="font-display text-[30px] font-semibold text-[#141a18]">Casi del corso</h2>
       <p className="mt-1 max-w-2xl text-sm text-slate-500">
-        Pilota di radiologia tradizionale. In questa versione si esegue il torace PA.
+        Per ora si impara un solo esame, fatto bene: il torace PA dell’adulto con sospetta polmonite. Gli altri distretti arrivano dopo questo gesto.
       </p>
       <ul className="mt-4 grid gap-3 md:grid-cols-3">
         {BANK.map((item) => (
@@ -95,9 +95,9 @@ export function ReportHub({
     sessions.length === 0 ? 0 : sessions.reduce((sum, item) => sum + item.score, 0) / sessions.length;
   return (
     <div className="mx-auto max-w-[1180px] px-4 py-6 sm:px-8 sm:py-8">
-      <h2 className="font-display text-[30px] font-semibold text-[#141a18]">Report</h2>
+      <h2 className="font-display text-[30px] font-semibold text-[#141a18]">Cosa hai imparato</h2>
       <p className="mt-1 max-w-2xl text-sm text-slate-500">
-        Sintesi delle sessioni salvate su questo browser. Il referto completo compare al termine della review.
+        Il voto arriva dopo la lastra. Apri una sessione per vedere quale scelta ha retto e quale va rifatta al turno dopo.
       </p>
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
         <Stat label="Sessioni" value={String(sessions.length)} />
@@ -118,7 +118,7 @@ export function ReportHub({
         </article>
       ) : (
         <article className="mt-4 rounded-2xl border border-dashed border-slate-200 bg-white p-6 text-sm text-slate-500">
-          Nessun report ancora. Avvia lo scenario del torace e consegna la review.
+          Ancora nessun esame chiuso. Esegui il torace e archivia la lastra: qui compare cosa hai fatto, non una pagella vuota.
           <button type="button" onClick={onOpenPractical} className={`${primaryBtn} mt-4`}>
             Apri simulazione
           </button>

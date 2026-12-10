@@ -9,9 +9,9 @@ const TABS = [
     label: "Accettazione",
     title: "Accettazione e paziente",
     points: [
-      "Confronta identità e richiesta RIS prima di entrare in sala.",
-      "Togli collane, bottoni e orologi dal campo del torace.",
-      "Spiega postura e apnea: il paziente deve sapere cosa fare.",
+      "Identità e richiesta si confermano a voce: la lastra altrimenti finisce sul fascicolo sbagliato.",
+      "Metalli nel campo coprono la base polmonare. Si tolgono prima di posizionare, non dopo lo scatto.",
+      "Spalle avanti e apnea inspiratoria si spiegano ora. Allo scatto il paziente deve già sapere cosa fare.",
     ],
   },
   {
@@ -19,9 +19,9 @@ const TABS = [
     label: "Sala e consolle",
     title: "Sala 3D e consolle",
     points: [
-      "Posiziona, centra e collima. La croce laser indica il punto di centratura.",
-      "Esci e chiudi la porta piombata: a porta aperta l'erogazione resta bloccata.",
-      "Scegli tecnica manuale oppure AEC, poi premi Eroga RX.",
+      "In piedi e in PA il cuore non si ingrandisce. Il supino, anche con la scritta PA, è un AP.",
+      "180 cm, campo sul torace, marker DX. Poi esci: a porta aperta il fascio non parte, e non deve partire.",
+      "110–125 kV, camere laterali, griglia inserita, un solo scatto durante l’apnea.",
     ],
   },
   {
@@ -29,9 +29,9 @@ const TABS = [
     label: "PACS e referto",
     title: "Controllo PACS e referto",
     points: [
-      "Leggi la lastra con i preset Polmone, Mediastino e Osso.",
-      "Compila qualità immagine, anatomia e radioprotezione.",
-      "Archivia solo quando i criteri Item A–G sono compilati.",
+      "Guarda apici, seni, clavicole e diaframma prima di dare un voto. Il preset cambia la finestra, non la geometria.",
+      "Il quesito è un addensamento a destra. Segna ciò che vedi, non il titolo del caso.",
+      "Archivia quando sai dire se la lastra risponde. Uno scatto in più senza motivo è dose.",
     ],
   },
 ] as const;

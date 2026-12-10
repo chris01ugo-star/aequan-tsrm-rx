@@ -17,6 +17,14 @@ import type { Analysis, ClinicalCase, ExposureShot, GrayWindow, RejectReason, Si
 
 const STEPS = ["Accettazione", "Sala RX", "Sala comandi", "Qualità e PACS"];
 
+const STATION_AIM = [
+  "",
+  "Confermi chi è il paziente e se questa richiesta si può eseguire senza esporre la persona o il distretto sbagliati.",
+  "Sistemi corpo e tubo così che la lastra mostri i polmoni, non un cuore ingrandito o un campo tagliato.",
+  "Da fuori sala dai il comando di apnea e scegli una tecnica che penetri il torace senza rifare lo scatto.",
+  "Sulla lastra decidi se risponde al quesito di polmonite, e dici perché.",
+];
+
 export function SimulationScreen({
   clinical,
   mode,
@@ -141,6 +149,7 @@ export function SimulationScreen({
             <span className="mx-1 text-slate-300">/</span> Stazione {station} di {STEPS.length}
           </p>
           <h1 className="mt-1 font-display text-[28px] leading-none font-semibold tracking-[-0.02em] sm:text-[36px]">{STEPS[station - 1]}</h1>
+          <p className="mt-2 max-w-2xl text-[14px] leading-snug text-slate-600">{STATION_AIM[station]}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="flex items-center gap-3 rounded-full border border-[#e9edeb] bg-white py-1 pr-4 pl-1">
@@ -234,6 +243,7 @@ export function SimulationScreen({
       ) : null}
       {station === 4 ? (
         <StationQuality
+          mode={mode}
           clinical={clinical}
           technique={technique}
           analysis={analysis}
@@ -263,6 +273,7 @@ export function SimulationScreen({
             <h2 className="mt-2 font-display text-[32px] leading-none font-semibold tracking-[-0.02em]">Simulazione in pausa</h2>
             <p className="mt-5 font-display text-[44px] leading-none font-semibold tabular-nums">{clock}</p>
             <p className="mt-2 text-[13px] text-slate-500">{mode === "exam" ? "Tempo residuo" : "Tempo trascorso"}</p>
+            <p className="mt-3 text-[13px] leading-relaxed text-slate-600">Il timer è fermo. Quando riprendi sei ancora in questa stazione, con le scelte già fatte.</p>
             <button type="button" className={`${primaryBtn} mt-6 w-full`} onClick={() => setPause(false)}>
               <Play size={16} />
               Riprendi simulazione

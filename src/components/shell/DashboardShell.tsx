@@ -21,21 +21,21 @@ const NAV: { group: string; items: { id: DashView; label: string; icon: typeof H
   {
     group: "Formazione",
     items: [
-      { id: "dashboard", label: "Valutazione tirocinio", icon: Home },
+      { id: "dashboard", label: "Il percorso", icon: Home },
       { id: "library", label: "Scenari clinici", icon: Layers },
     ],
   },
   {
     group: "Risultati",
     items: [
-      { id: "archive", label: "Sessioni svolte", icon: Folder },
-      { id: "report", label: "Report", icon: BarChart3 },
+      { id: "archive", label: "Le tue sessioni", icon: Folder },
+      { id: "report", label: "Cosa hai imparato", icon: BarChart3 },
     ],
   },
   {
     group: "Materiali",
     items: [
-      { id: "bank", label: "Banca dati casi", icon: Database },
+      { id: "bank", label: "Casi del corso", icon: Database },
       { id: "settings", label: "Impostazioni", icon: Settings },
     ],
   },
@@ -98,8 +98,8 @@ export function DashboardShell({
         {popover ? (
           <div className="absolute top-[64px] right-4 z-40 w-72 rounded-xl border border-[#e6eae8] bg-white p-4 text-sm leading-relaxed text-slate-600 shadow-lg sm:right-8">
             {popover === "bell"
-              ? "Nessuna nuova notifica."
-              : "AEQUAN è un simulatore didattico: non è un dispositivo medico e la valutazione riguarda la tecnica di esecuzione, non la diagnosi."}
+              ? "Nessuna nuova notifica. Quando chiudi una simulazione, il referto compare in Cosa hai imparato."
+              : "AEQUAN ti fa eseguire un torace e poi ti mostra l’effetto di ogni gesto. Non è un dispositivo medico: si valuta la tecnica, non si fa diagnosi sul paziente vero."}
           </div>
         ) : null}
       </header>

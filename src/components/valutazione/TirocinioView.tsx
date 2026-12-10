@@ -16,26 +16,25 @@ type Question = {
 const QUESTIONS: Question[] = [
   {
     id: "q1",
-    prompt: "Qual è la principale indicazione clinica per l’esecuzione di una TC del torace senza mezzo di contrasto?",
+    prompt: "Prima di accompagnare il paziente in sala, farsi dire nome e data di nascita serve a:",
     options: [
-      "Valutazione della dissezione aortica",
-      "Ricerca di noduli polmonari",
-      "Studio delle arterie polmonari",
-      "Caratterizzazione di masse mediastiniche",
+      "Essere certi che la lastra finisca nel fascicolo della persona giusta",
+      "Calcolare i mAs in base al peso",
+      "Decidere se inserire la griglia",
+      "Scegliere il lato del marker a caso",
     ],
-    answer: 1,
-    image: true,
+    answer: 0,
   },
   {
     id: "q2",
-    prompt: "Osserva l’immagine e seleziona la descrizione corretta.",
+    prompt: "Nello schema PA qui sotto, l’opacità rispetto al paziente sta:",
     options: [
-      "Opacità a vetro smerigliato nel lobo superiore destro",
-      "Nodulo solido nel lobo inferiore sinistro",
-      "Atelettasia del lobo medio",
-      "Versamento pleurico bilaterale",
+      "Alla base del polmone destro, dal lato del marker DX",
+      "Alla base del polmone sinistro, sotto il cuore",
+      "Nel mediastino, al centro",
+      "Fuori dal torace: è solo il marker",
     ],
-    answer: 1,
+    answer: 0,
     image: true,
   },
   {
@@ -93,6 +92,19 @@ const QUESTIONS: Question[] = [
   },
 ];
 
+const WHY: Record<string, string> = {
+  q1: "Il peso serve dopo, per la tecnica. L’identità serve prima: senza la conferma a voce puoi esporre o archiviare l’esame sulla persona sbagliata.",
+  q2: "In PA il paziente guarda il detettore, quindi il suo destro sta a sinistra della lastra, dov’è il marker DX. L’opacità è sopra il diaframma di quel lato: base destra, come nel quesito di polmonite.",
+  q3: "Il deambulante sta in piedi, detettore davanti al petto. Il cuore non si ingrandisce come in AP e i polmoni si espandono.",
+  q4: "A 180 cm l’ingrandimento del cuore è minimo. A 100 cm un cuore normale può sembrare malato.",
+  q5: "110–125 kV penetrano il mediastino e lasciano contrasto nel polmone. Sotto i 90 kV l’immagine è bianca e, se compensi con i mAs, la dose sale.",
+  q6: "L’inspirazione abbassa il diaframma e scopre le basi, dove in questo caso cerchi l’addensamento. L’apnea ferma il movimento.",
+  q7: "A 120 kV la diffusione vela il polmone. La griglia la toglie. Rimuoverla per «risparmiare dose» spesso obbliga a ripetere lo scatto.",
+  q8: "La macchia focale piccola riduce la penombra sui vasi. Il fuoco grosso serve a parti spesse che chiedono carico, non al dettaglio polmonare.",
+  q9: "Se il paziente è disteso il tubo è sopra e il detettore sotto: è un AP, qualunque etichetta tu abbia premuto. Il cuore si ingrandisce.",
+  q10: "ALARA non è la lastra più chiara possibile. È la dose più bassa con cui si vede ancora ciò che il clinico ha chiesto.",
+};
+
 const COMPETENCES = [
   "Posizionamento del paziente",
   "Scelta dei parametri di esposizione",
@@ -117,7 +129,7 @@ type Saved = {
 };
 
 const KEY = "aequan.tirocinio.v2";
-const EMPTY: Saved = { step: 1, index: 0, answers: {}, self: [0, 0, 0, 0], submitted: false };
+const EMPTY: Saved = { step: 0, index: 0, answers: {}, self: [0, 0, 0, 0], submitted: false };
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void) {
@@ -156,7 +168,7 @@ export function TirocinioView({
 
   return (
     <div className="mx-auto flex max-w-[1180px] flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
-      <Hero done={completed.filter(Boolean).length} />
+      <Hero done={completed.filter(Boolean).length} onStart={onStartPractical} />
 
       <div className="grid items-start gap-6 lg:grid-cols-[250px_minmax(0,1fr)]">
         <aside className={`${card} p-5`}>
@@ -205,13 +217,31 @@ export function TirocinioView({
 
         <section className={`${card} min-w-0 p-5 sm:p-7`}>
           {state.step === 0 ? (
-            <Section step={0} title="Accesso" subtitle="Il codice di tirocinio è stato verificato.">
-              <div className="rounded-xl border border-[#e6eae8] bg-[#f8fafd] p-5">
-                <dl className="grid gap-4 text-sm sm:grid-cols-3">
-                  <Field k="Codice tirocinio" v="RAD-TSRM-2026-014" />
-                  <Field k="Sede" v="Radiologia · Polo didattico" />
-                  <Field k="Tutor" v="Dott. D. Barbagallo" />
-                </dl>
+            <Section
+              step={0}
+              title="Da dove si parte"
+              subtitle="Non è una scheda da compilare. Prima capisci il caso, poi lo esegui, poi rileggi cosa è successo sulla lastra."
+            >
+              <ol className="grid gap-3 sm:grid-cols-2">
+                {[
+                  ["Accettazione", "Chi è, cosa è stato chiesto, se può collaborare, cosa ha addosso."],
+                  ["Sala", "In piedi, PA, spalle avanti, 180 cm, campo sul torace, marker del lato giusto."],
+                  ["Consolle", "Porta chiusa, apnea inspiratoria, kV e camere che non rifanno lo scatto."],
+                  ["Lastra", "Giudichi se risponde alla polmonite. Uno scatto in più senza motivo è dose."],
+                ].map(([title, text], index) => (
+                  <li key={title} className="rounded-xl border border-[#e6eae8] bg-[#f8fafd] p-4">
+                    <p className="text-[12px] font-semibold text-[#1d5c4b]">{index + 1}</p>
+                    <p className="mt-1 font-medium">{title}</p>
+                    <p className="mt-1 text-sm leading-relaxed text-slate-600">{text}</p>
+                  </li>
+                ))}
+              </ol>
+              <div className="mt-4 flex flex-col gap-3 rounded-xl border border-[#e6eae8] p-4 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm text-slate-600">Il caso di oggi è un adulto con tosse, febbre e sospetta polmonite destra.</p>
+                <button type="button" onClick={onStartPractical} className={primaryBtn}>
+                  Entra nel caso guidato
+                  <ArrowRight size={16} />
+                </button>
               </div>
               <Footer onNext={() => patch({ step: 1 })} />
             </Section>
@@ -229,7 +259,7 @@ export function TirocinioView({
           ) : null}
 
           {state.step === 2 ? (
-            <Section step={2} title="Valutazione pratica" subtitle="Esegui il caso clinico in simulazione. Il punteggio viene acquisito al termine del debriefing.">
+            <Section step={2} title="Esegui il caso" subtitle="Entri in accettazione come TSRM. In modalità guidata ogni stazione ti dice perché quel gesto cambia la lastra. Il voto arriva solo alla fine.">
               <div className="flex flex-col gap-4 rounded-xl border border-[#e6eae8] p-5 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <p className="font-display text-[18px] font-semibold">Caso 01 — Torace PA</p>
@@ -257,7 +287,7 @@ export function TirocinioView({
           ) : null}
 
           {state.step === 3 ? (
-            <Section step={3} title="Autovalutazione" subtitle="Indica il livello di autonomia raggiunto per ciascuna competenza (1 = guidato, 5 = autonomo).">
+            <Section step={3} title="Quanto lo faresti da solo" subtitle="1 il tutor deve starti accanto. 3 lo esegui ma controlli. 5 lo faresti in reparto senza chiedere. Non è un voto: è dove ti senti.">
               <ul className="divide-y divide-[#e6eae8] rounded-xl border border-[#e6eae8]">
                 {COMPETENCES.map((label, index) => (
                   <li key={label} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -333,8 +363,8 @@ function Theory({
             {answeredCount} di {QUESTIONS.length} risposte date
           </p>
         </div>
-        <h2 className="mt-1 font-display text-[24px] font-semibold text-[#141a18]">Valutazione teorica</h2>
-        <p className="mt-1 text-[15px] text-slate-600">Dieci domande sugli argomenti del tirocinio. Puoi tornare indietro e cambiare risposta fino all’invio finale.</p>
+        <h2 className="mt-1 font-display text-[24px] font-semibold text-[#141a18]">Prima di entrare in sala</h2>
+        <p className="mt-1 text-[15px] text-slate-600">Dieci domande sullo stesso torace che eseguirai. Dopo la risposta leggi perché: puoi tornare indietro e cambiare idea fino all’invio.</p>
         <div className="mt-4 flex flex-wrap gap-1.5" aria-label="Domande">
           {QUESTIONS.map((item, i) => {
             const on = i === index;
@@ -366,7 +396,7 @@ function Theory({
           <span className="mr-2 text-slate-400 tabular-nums">{index + 1}.</span>
           {question.prompt}
         </p>
-        {question.image ? <CtImage /> : null}
+        {question.image ? <ChestFigure /> : null}
         <div role="radiogroup" aria-labelledby={`prompt-${question.id}`} className="flex w-full min-w-0 flex-col gap-3">
           {question.options.map((option, optionIndex) => {
             const selected = answers[question.id] === optionIndex;
@@ -385,10 +415,20 @@ function Theory({
                   className="h-[18px] w-[18px] shrink-0 accent-[#1d5c4b]"
                 />
                 <span className="min-w-0">{option}</span>
-              </label>
-            );
+            </label>
+          );
           })}
         </div>
+        {answers[question.id] !== undefined ? (
+          <p
+            className={`rounded-xl px-4 py-3 text-[14px] leading-relaxed ${
+              answers[question.id] === question.answer ? "bg-[#e6f1ec] text-[#1d5c4b]" : "bg-[#fdf3e3] text-[#7a4a0c]"
+            }`}
+          >
+            {answers[question.id] === question.answer ? "Esatto. " : "Non è questa. "}
+            {WHY[question.id]}
+          </p>
+        ) : null}
       </div>
 
       <div className="mt-6 flex items-center justify-between gap-3">
@@ -435,7 +475,7 @@ function Final({
   const selfAvg = self.filter(Boolean).length ? self.reduce((a, b) => a + b, 0) / self.filter(Boolean).length : 0;
   const rows = [
     { label: "Conoscenze teoriche", value: correct, max: 10 },
-    { label: "Interpretazione immagini", value: QUESTIONS.filter((q) => q.image && answers[q.id] === q.answer).length * 5, max: 10 },
+    { label: "Lettura della lastra", value: QUESTIONS.filter((q) => q.image && answers[q.id] === q.answer).length * 10, max: 10 },
     { label: "Procedure e protocolli", value: practical ? Math.round((practical.score / practical.max) * 10) : 0, max: 10 },
     { label: "Competenze trasversali", value: Math.round(selfAvg * 2), max: 10 },
   ];
@@ -532,16 +572,7 @@ function Footer({ onBack, onNext }: { onBack?: () => void; onNext: () => void })
   );
 }
 
-function Field({ k, v }: { k: string; v: string }) {
-  return (
-    <div>
-      <dt className="text-[12px] text-slate-500">{k}</dt>
-      <dd className="mt-0.5 font-medium">{v}</dd>
-    </div>
-  );
-}
-
-function Hero({ done }: { done: number }) {
+function Hero({ done, onStart }: { done: number; onStart: () => void }) {
   return (
     <section className="relative overflow-hidden rounded-2xl border border-[#e6eae8] bg-gradient-to-r from-[#fafbfc] via-[#f1f4f8] to-[#e6ecf3]">
       <Colonnade />
@@ -549,12 +580,16 @@ function Hero({ done }: { done: number }) {
         <span className="hidden h-16 w-[2px] bg-[#c9a35c] sm:block" />
         <div className="max-w-xl">
           <h1 className="font-display text-[30px] leading-tight font-semibold text-[#141a18] sm:text-[36px]">
-            Valutazione del tirocinio
+            Impari a eseguire un torace
           </h1>
           <p className="mt-2 text-[15px] leading-relaxed text-slate-600">
-            Completa le cinque sezioni nell’ordine indicato. I progressi vengono salvati automaticamente.
+            Sei il TSRM. Il paziente ha tosse e febbre. Accetti, posizioni, esponi e giudichi la lastra: ogni scelta ha un effetto, non è un pulsante da indovinare.
           </p>
-          <div className="mt-4 flex items-center gap-3">
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button type="button" onClick={onStart} className={primaryBtn}>
+              Entra nel caso guidato
+              <ArrowRight size={16} />
+            </button>
             <div className="h-1.5 w-40 overflow-hidden rounded-full bg-white/80">
               <div className="h-full rounded-full bg-[#1d5c4b]" style={{ width: `${(done / STEPS.length) * 100}%` }} />
             </div>
@@ -603,34 +638,20 @@ function Colonnade() {
   );
 }
 
-function CtImage() {
+function ChestFigure() {
   return (
-    <figure className="w-full max-w-[360px] overflow-hidden rounded-xl border border-slate-200/80 bg-[#0A0F18]">
-      <svg
-        viewBox="0 0 280 210"
-        preserveAspectRatio="xMidYMid meet"
-        className="block h-auto max-h-[210px] w-full object-contain"
-        role="img"
-        aria-label="TC del torace, finestra polmonare, con nodulo nel lobo inferiore sinistro"
-      >
-        <rect width="280" height="210" fill="#000" />
-        <ellipse cx="140" cy="112" rx="128" ry="88" fill="#6b6b6b" />
-        <ellipse cx="140" cy="112" rx="118" ry="80" fill="#8a8a8a" />
-        <path d="M44 112 C44 62 78 40 112 46 C126 50 128 70 126 96 C124 130 126 160 112 170 C80 182 44 160 44 112 Z" fill="#0b0b0b" />
-        <path d="M236 112 C236 62 202 40 168 46 C154 50 152 70 154 96 C156 130 154 160 168 170 C200 182 236 160 236 112 Z" fill="#0b0b0b" />
-        <g stroke="#6f6f6f" strokeWidth="1.2" fill="none" opacity="0.9">
-          <path d="M112 100 L84 80 M100 92 L80 104 M108 120 L76 132 M96 126 L84 150" />
-          <path d="M168 100 L196 80 M180 92 L202 106 M172 120 L204 134 M184 128 L196 150" />
-        </g>
-        <ellipse cx="140" cy="104" rx="26" ry="30" fill="#bdbdbd" />
-        <circle cx="140" cy="62" r="9" fill="#d6d6d6" />
-        <circle cx="152" cy="132" r="9" fill="#cfcfcf" />
-        <rect x="128" y="160" width="24" height="22" rx="6" fill="#efefef" />
-        <circle cx="194" cy="140" r="11" fill="#e4e4e4" />
-        <circle cx="194" cy="140" r="11" fill="none" stroke="#f5f5f5" strokeWidth="1" strokeDasharray="2 2" />
+    <figure className="w-full max-w-[360px] overflow-hidden rounded-xl border border-slate-200/80 bg-black">
+      <svg viewBox="0 0 280 210" className="block h-auto max-h-[210px] w-full" role="img" aria-label="Schema di radiografia PA: marker DX a sinistra dell'immagine e opacità alla base di quel lato">
+        <rect width="280" height="210" fill="#050505" />
+        <path d="M48 40 C70 28 100 36 118 70 C128 100 124 150 110 176 C78 188 46 160 40 110 C36 70 40 48 48 40 Z" fill="#1a1a1a" stroke="#3a3a3a" />
+        <path d="M232 40 C210 28 180 36 162 70 C152 100 156 150 170 176 C202 188 234 160 240 110 C244 70 240 48 232 40 Z" fill="#1a1a1a" stroke="#3a3a3a" />
+        <path d="M128 78 C140 70 156 78 162 100 C168 128 160 156 146 168 C132 156 122 128 124 100 C126 86 128 78 128 78 Z" fill="#8d8d8d" />
+        <ellipse cx="78" cy="150" rx="28" ry="16" fill="#d8d8d8" opacity="0.9" />
+        <text x="36" y="168" fill="#f2f2f2" fontSize="14" fontFamily="sans-serif">DX</text>
+        <path d="M70 176 Q140 196 210 176" fill="none" stroke="#6a6a6a" strokeWidth="3" />
       </svg>
       <figcaption className="border-t border-white/10 bg-[#111827] px-3 py-1.5 text-xs text-slate-300">
-        TC torace, finestra polmonare
+        Schema PA. Il marker DX segna il destro del paziente, a sinistra dell’immagine.
       </figcaption>
     </figure>
   );

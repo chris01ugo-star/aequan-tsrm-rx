@@ -46,18 +46,27 @@ export function BriefingDialog({
           </div>
           {readOnly ? null : (
             <>
+              <div className="rounded-2xl bg-[#f4faf7] px-4 py-3">
+                <p className="text-[12px] font-semibold tracking-[0.06em] text-[#1d5c4b] uppercase">Cosa farai, in ordine</p>
+                <ol className="mt-2 space-y-1.5 text-[13px] leading-snug text-[#1f3b33]">
+                  <li>1. In accettazione confermi identità, richiesta, metalli e consenso. Senza questo la lastra può finire sulla persona sbagliata.</li>
+                  <li>2. In sala metti il paziente in piedi, in PA, con le spalle avanti. Distanza, campo e marker decidono se il cuore e il lato sono credibili.</li>
+                  <li>3. Dalla consolle, a porta chiusa, dai l’apnea e scatti una volta. kV, camere e griglia si vedono sulla dose e sul contrasto.</li>
+                  <li>4. Sul PACS giudichi la lastra: se non risponde al quesito, si ripete con un motivo, non per abitudine.</li>
+                </ol>
+              </div>
               <p className="pt-2 text-[12px] font-medium text-slate-500">Scegli la modalità</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <ModeCard
                   on={mode === "guided"}
                   title="Modalità guidata"
-                  text="Tirocinio 1° anno. Obiettivi in ogni stazione, fantoccio semitrasparente, cronometro libero."
+                  text="Ogni scelta ti dice cosa succede alla lastra e alla dose. È il modo per imparare il gesto, non per indovinare il pulsante."
                   onClick={() => setMode("guided")}
                 />
                 <ModeCard
                   on={mode === "exam"}
                   title="Esame a stazioni"
-                  text="10:00, nessun aiuto, fantoccio opaco. Gli errori critici dell'Item A non si recuperano."
+                  text="Dieci minuti, nessun suggerimento. Gli errori di persona, lato o gravidanza restano nel referto."
                   onClick={() => setMode("exam")}
                 />
               </div>
