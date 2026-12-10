@@ -9,6 +9,7 @@ import { clampTechnique } from "@/lib/rxGeometry";
 import { PLAN_LAYER, ROOM_ONLY_LAYER, SIDE_LAYER } from "@/lib/room3dEquipment";
 import type { Technique } from "@/types/rx";
 import { createRoomScene, type RoomMode } from "@/components/sim/roomScene";
+import { patientRigKey } from "@/lib/room3dPatientGlb";
 
 const PAD = 10;
 const GAP = 10;
@@ -286,7 +287,7 @@ export function Room3DViewport({
 
     renderer.setClearColor(ROOM_CLEAR, 1);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.0;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = !feed;
     renderer.shadowMap.type = THREE.BasicShadowMap;
@@ -394,10 +395,11 @@ export function Room3DViewport({
         dirty = true;
       }
 
-      const flags = `${landmarksRef.current}|${fieldLightRef.current}`;
+      const flags = `${landmarksRef.current}|${fieldLightRef.current}|${patientRigKey()}|${room.rigKind()}`;
       if (current !== lastTechnique || currentMode !== lastMode || flags !== lastFlags) {
         lastFlags = flags;
         room.update(current, currentMode, { landmarks: landmarksRef.current, fieldLight: fieldLightRef.current });
+        renderer.domElement.dataset.patientRig = room.rigKind();
         const spans = orthoSpans(supine, current.dff);
         placeOrtho(axial, side, spans);
         if (layout.axial) fitOrtho(axial, layout.axial, spans.axialRight, spans.axialUp);
@@ -417,6 +419,8 @@ export function Room3DViewport({
           current.tubeAngulationMLDeg,
           current.shouldersRolledForward,
           currentMode,
+          patientRigKey(),
+          room.rigKind(),
         ].join("|");
         if (nextShadow !== shadowKey) {
           renderer.shadowMap.needsUpdate = true;

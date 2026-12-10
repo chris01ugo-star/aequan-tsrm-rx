@@ -241,7 +241,13 @@ export type GrayWindow = {
   invert: boolean;
 };
 
-export type MetalZone = "neck" | "chest" | "clothing" | "pockets" | "wrists";
+export type MetalZone = "neck" | "chest" | "clothing" | "pockets" | "wrists" | "ankles";
+
+export type BodyDistrict = "torace" | "addome" | "rachide" | "spalla" | "polso" | "femore" | "piede" | "caviglia";
+
+export type BuiltInView = "PA" | "AP" | "LL" | "OBLIQUA";
+
+export type QuizChoiceId = "rule15" | "dff" | "grid" | "test";
 
 /** Oggetto personale radiopaco descritto dal caso, non dallo studente. */
 export type CaseMetal = {
@@ -266,6 +272,11 @@ export type ClinicalCase = {
   weightKg: number;
   heightCm: number;
   mobility: string;
+  /**
+   * Assente: si deduce da profilo e mobilità.
+   * `scarsa` aumenta il motion blur residuo anche con il comando vocale.
+   */
+  cooperation?: "collaborante" | "scarsa";
   sessionId: string;
   history: string;
   question: string;
@@ -280,7 +291,37 @@ export type ClinicalCase = {
    * Gancio per sostituire il torace procedurale con un raster reale.
    * `procedural` disegna l'anatomia; `raster` è il punto di innesto PNG/DICOM.
    */
-  image: { kind: "procedural"; region: "CHEST" };
+  image: { kind: "procedural"; region: "CHEST" | "BODY" };
+  /** Distretto reale. Assente sui casi torace già salvati: si legge come torace. */
+  district?: BodyDistrict;
+  /** true: apnea. false: basta il comando di immobilità dell'arto. */
+  requiresBreathHold?: boolean;
+  breathTarget?: "INSP" | "ESP" | "STILL";
+  requiresGrid?: boolean;
+  recommendedAEC?: boolean;
+  recommendedFocus?: "fine" | "grosso";
+  targetKvpRange?: [number, number];
+  targetMasRange?: [number, number];
+  targetSidCm?: [number, number];
+  targetCollW?: [number, number];
+  targetCollH?: [number, number];
+  /** DRL di riferimento in dGy·cm². */
+  drlDap?: number;
+  /** DRL di dose in ingresso in mGy. */
+  drlEsd?: number;
+  recommendedStation?: "stativo" | "tavolo";
+  /** URL statici `/cases/...`. Il docente in IndexedDB resta prioritario. */
+  builtInImages?: Partial<Record<BuiltInView, string>>;
+  eurCriteria?: string[];
+  qualityAxes?: { sharpness: string; density: string; contrast: string; artifacts: string };
+  anatomyLabels?: { bone: string; visceral: string; landmarks: string; vascular: string };
+  findings?: { id: string; label: string }[];
+  expectedFinding?: string;
+  quizPrompt?: string;
+  quizChoices?: { id: QuizChoiceId; label: string }[];
+  quizCorrect?: QuizChoiceId;
+  teachingNote?: string;
+  castTechnique?: boolean;
 };
 
 export type ContextProfileId =

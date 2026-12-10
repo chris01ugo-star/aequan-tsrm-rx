@@ -12,6 +12,7 @@ import {
   readPacsTools,
   resetPacsTools,
   unremovedFieldMetals,
+  expectedDistrict,
   modalityRecognized,
   type Acceptance,
   type QualityReview,
@@ -24,13 +25,12 @@ import { TirocinioView } from "@/components/valutazione/TirocinioView";
 import { CASES, DEFAULT_TECHNIQUE, getCase } from "@/data/cases";
 import { evaluateExam, presentArtifacts } from "@/lib/evaluation";
 import { evaluationFromArchive } from "@/lib/osceEvaluation";
-import { hydrateImageStore } from "@/lib/imageStore";
+import { armCasePlates, hydrateImageStore } from "@/lib/imageStore";
 import { formatClock } from "@/lib/number";
 import { clampTechnique } from "@/lib/rxGeometry";
 import {
   aecBlocksExposure,
   analyzeTechnique,
-  computeDosimetry,
   DEFAULT_WINDOW,
   renderLatent,
   techniqueForExposure,
@@ -63,6 +63,7 @@ type Report = {
   savedAt: string;
   caseId: string;
   technique: Technique | null;
+  thumbnailId?: string;
 };
 
 export function RxConsole() {
@@ -96,12 +97,17 @@ export function RxConsole() {
   const sessionRaw = useSyncExternalStore(subscribeSessions, getSessionSnapshot, () => "[]");
   const progress = useSyncExternalStore(subscribeProgress, getProgressSnapshot, () => "");
   const sessions = useMemo(() => readSessions(sessionRaw), [sessionRaw]);
-  const analysis = useMemo(() => analyzeTechnique(technique), [technique]);
+  const analysis = useMemo(() => analyzeTechnique(technique, clinical), [technique, clinical]);
   const completed = sessions.some((item) => item.caseId === clinical.id);
 
   useEffect(() => {
     void hydrateImageStore();
   }, []);
+
+  useEffect(() => {
+    if (screen !== "simulation") return;
+    void armCasePlates(clinical);
+  }, [screen, clinical]);
 
   useEffect(() => {
     if (screen !== "simulation") {
@@ -152,6 +158,7 @@ export function RxConsole() {
     setStation(1);
     setProgressCase(id);
     setScreen("simulation");
+    void armCasePlates(getCase(id));
   }
 
   function expose(detail?: { breathHeld?: boolean }) {
@@ -168,10 +175,12 @@ export function RxConsole() {
         const plate = renderPlateExposure(draft, Date.now(), metal, {
           breathCommandGiven: breathHeld,
           motionBlurFactor: breathHeld ? 0 : 1,
+          hypoexpansion: (clinical.district ?? "torace") === "torace",
+          subject: clinical,
         });
-        const snapshot = plate?.technique ?? techniqueForExposure(draft);
-        const latent = plate?.latent ?? renderLatent(snapshot, Date.now(), metal);
-        const dosimetry = plate?.dosimetry ?? computeDosimetry(snapshot);
+        const snapshot = plate?.technique ?? techniqueForExposure(draft, clinical);
+        const latent = plate?.latent ?? renderLatent(snapshot, Date.now(), metal, clinical, breathHeld);
+        const dosimetry = plate?.dosimetry ?? analyzeTechnique(snapshot, clinical).dosimetry;
         const shot: ExposureShot = {
           index: exposureCount + 1,
           technique: snapshot,
@@ -192,7 +201,11 @@ export function RxConsole() {
         setSelectedIndex(exposureCount);
         setExposureCount((count) => count + 1);
         setCumulativeDap((value) => value + dosimetry.dapDGyCm2);
-        setGray(DEFAULT_WINDOW);
+        setGray(
+          plate && clinical.district && clinical.district !== "torace"
+            ? { windowWidth: 2500, windowLevel: 900, invert: false }
+            : DEFAULT_WINDOW,
+        );
         setZoom(1);
         setPanX(0);
         setPanY(0);
@@ -211,7 +224,12 @@ export function RxConsole() {
       .filter((item) => item !== shot && item.rejectReason)
       .map((item) => ({ technique: item.technique, reason: item.rejectReason as RejectReason }));
     const preview = analyzeTechnique(shot.technique);
-    const present = presentArtifacts(shot.technique, { ...preview, dosimetry: shot.dosimetry });
+    const chestExam = !clinical.district || clinical.district === "torace";
+    const present = presentArtifacts(shot.technique, { ...preview, dosimetry: shot.dosimetry }, {
+      chest: chestExam,
+      breathHeld: shot.breathHeld,
+      requiresGrid: clinical.requiresGrid,
+    });
     const sawProblem =
       quality.artifacts !== "adeguato" || quality.density === "inadeguato" || quality.acceptable === false;
     const claims: ArtifactClaim[] = sawProblem ? present : ["none"];
@@ -228,7 +246,7 @@ export function RxConsole() {
     };
     const conduct: ExamConduct = {
       mode: simMode,
-      modalityOk: modalityRecognized(acceptance),
+      modalityOk: modalityRecognized(acceptance, expectedDistrict(clinical)),
       identityConfirmed: acceptance.identity,
       pregnancyHandled: acceptance.pregnancy,
       metalsCleared: !shot.foreignMetal,
@@ -237,9 +255,9 @@ export function RxConsole() {
       instructionGiven: acceptance.instruction === "posture",
       routineContactShield: acceptance.protection === "contact",
       acceptable: quality.acceptable,
-      pathologyOk: quality.pathology === (clinical.expectedPathology ?? "addensamento"),
+      pathologyOk: quality.pathology === (clinical.expectedFinding ?? clinical.expectedPathology ?? "addensamento"),
       anatomyChecks: [quality.bone, quality.visceral, quality.landmarks, quality.vascular].filter(Boolean).length,
-      quizOk: quality.quiz === "rule15",
+      quizOk: quality.quiz === (clinical.quizCorrect ?? "rule15"),
       qualityCoherent:
         (di > 3 ? quality.density !== "adeguato" : di <= 1 ? quality.density !== "inadeguato" : true) &&
         (shot.foreignMetal ? quality.artifacts !== "adeguato" : true),
@@ -258,6 +276,25 @@ export function RxConsole() {
         doorClosed,
         profile: clinical.contextProfile ?? "ambulatoriale_standard",
         pregnancyScreeningRequired: clinical.pregnancyScreeningRequired === true,
+        district: clinical.district,
+        requiresGrid: clinical.requiresGrid,
+        recommendedAEC: clinical.recommendedAEC,
+        recommendedFocus: clinical.recommendedFocus,
+        requiresBreathHold: clinical.requiresBreathHold,
+        breathTarget: clinical.breathTarget,
+        targetKvpRange: clinical.targetKvpRange,
+        targetMasRange: clinical.targetMasRange,
+        targetSidCm: clinical.targetSidCm,
+        targetCollW: clinical.targetCollW,
+        targetCollH: clinical.targetCollH,
+        drlDap: clinical.drlDap,
+        drlEsd: clinical.drlEsd,
+        recommendedStation: clinical.recommendedStation,
+        castTechnique: clinical.castTechnique,
+        weightKg: clinical.weightKg,
+        heightCm: clinical.heightCm,
+        mobility: clinical.mobility,
+        cooperation: clinical.cooperation,
       },
     );
     const savedAt = formatClock(new Date());
@@ -273,6 +310,7 @@ export function RxConsole() {
       savedAt,
       caseId: clinical.id,
       technique: shot.technique,
+      thumbnailId: practice.finalSnapshotDataUrl?.startsWith("data:image/") ? sessionCode : undefined,
     };
     const stored: Evaluation = {
       ...evaluation,
@@ -290,6 +328,7 @@ export function RxConsole() {
       durationSec: elapsed,
       evaluation: stored,
       technique: shot.technique,
+      thumbnailId: practice.finalSnapshotDataUrl?.startsWith("data:image/") ? sessionCode : undefined,
       rejects: shots
         .filter((item) => item !== shot && item.rejectReason)
         .map((item) => ({ shot: item.index, reason: item.rejectReason as string })),
@@ -399,8 +438,10 @@ export function RxConsole() {
           cumulativeDap={report.cumulativeDap}
           durationSec={report.durationSec}
           caseTitle={report.caseTitle}
+          caseId={report.caseId}
           sessionCode={report.sessionCode}
           savedAt={report.savedAt}
+          thumbnailId={report.thumbnailId}
           onLibrary={() => {
             resetExam();
             setDash("library");
@@ -449,6 +490,7 @@ export function RxConsole() {
               savedAt: session.savedAt,
               caseId: session.caseId || CASES[0].id,
               technique: session.technique ?? null,
+              thumbnailId: session.thumbnailId,
             });
             setScreen("report");
           }}

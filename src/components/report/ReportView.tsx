@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
+import { ParameterImpactLab } from "@/components/atlas/ParameterImpactLab";
+import { FlashcardCaseBridge } from "@/components/flashcards/FlashcardCaseBridge";
+import { AequanLogo } from "@/components/brand/AequanLogo";
 import { PillarRadarChart } from "@/components/report/PillarRadarChart";
+import { SessionPlate } from "@/components/report/SessionPlate";
 import { primaryBtn, secondaryBtn } from "@/components/ui/buttons";
+import { getCase } from "@/data/cases";
 import { PROFILE_LABEL } from "@/lib/osceEvaluation";
 import { deterministicDebrief, type TutorDebrief, type TutorRequest } from "@/lib/tutorDebrief";
 import { formatNum } from "@/lib/number";
@@ -18,8 +22,10 @@ export function ReportView({
   cumulativeDap,
   durationSec,
   caseTitle,
+  caseId,
   sessionCode,
   savedAt,
+  thumbnailId,
   onLibrary,
   onRepeat,
 }: {
@@ -31,8 +37,10 @@ export function ReportView({
   cumulativeDap: number;
   durationSec: number;
   caseTitle: string;
+  caseId: string;
   sessionCode: string;
   savedAt: string;
+  thumbnailId?: string;
   onLibrary: () => void;
   onRepeat: () => void;
 }) {
@@ -47,6 +55,7 @@ export function ReportView({
   const snapshot = practice?.finalSnapshotDataUrl;
   const technique = shot?.technique ?? techniqueProp;
   const dose = shot?.dosimetry ?? doseProp;
+  const [studyOpen, setStudyOpen] = useState(false);
   const clock = `${String(Math.floor(durationSec / 60)).padStart(2, "0")}:${String(durationSec % 60).padStart(2, "0")}`;
   const di = dose?.di ?? 0;
   const tutorInput: TutorRequest = {
@@ -78,7 +87,7 @@ export function ReportView({
         <header className="print-card rounded-[28px] border border-[#e9edeb] bg-white px-5 py-4 sm:px-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <Image src="/aequan-logo-horizontal.png" alt="Aequan" width={132} height={26} className="h-6 w-auto" />
+              <AequanLogo variant="horizontal" />
               <p className="mt-3 text-[12px] font-medium tracking-wide text-[#1d5c4b]">Referto OSCE · Tirocinio TSRM</p>
               <h1 className="mt-1 font-display text-[28px] leading-tight font-semibold tracking-[-0.02em]">{caseTitle}</h1>
               <p className="mt-1 text-[13px] text-slate-500">
@@ -148,15 +157,13 @@ export function ReportView({
           </div>
 
           <div className="print-card rounded-[24px] border border-[#e9edeb] bg-white p-4">
-            <h2 className="font-display text-[17px] font-semibold">Immagine acquisita</h2>
-            <div className="mt-3 overflow-hidden rounded-xl bg-[#000000]">
-              {snapshot ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={snapshot} alt="Radiografia prodotta nella sessione" className="mx-auto max-h-[280px] w-full object-contain" />
-              ) : (
-                <p className="px-4 py-16 text-center text-[13px] text-white/70">Nessuna lastra archiviata su questa sessione.</p>
-              )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-[17px] font-semibold">Immagine acquisita</h2>
+              <button type="button" className={`${primaryBtn} no-print`} onClick={() => setStudyOpen(true)}>
+                Studia anatomia & simula parametri
+              </button>
             </div>
+            <SessionPlate inline={snapshot} thumbnailId={thumbnailId} />
             <dl className="mt-3 grid grid-cols-2 gap-2 text-[13px] sm:grid-cols-3">
               <Meta k="Proiezione" v={technique?.projection ?? "—"} />
               <Meta k="kVp" v={technique ? formatNum(technique.kvp, 0) : "—"} />
@@ -171,6 +178,12 @@ export function ReportView({
             </dl>
           </div>
         </section>
+
+        <FlashcardCaseBridge
+          sessionId={sessionCode || `${caseId}-${savedAt || "bozza"}`}
+          district={getCase(caseId).district ?? "torace"}
+          evaluation={evaluation}
+        />
 
         <TutorCard input={tutorInput} />
 
@@ -271,6 +284,16 @@ export function ReportView({
           </button>
         </div>
       </article>
+      {studyOpen ? (
+        <ParameterImpactLab
+          clinical={getCase(caseId)}
+          technique={technique}
+          shot={shot}
+          yourImageUrl={snapshot}
+          thumbnailId={thumbnailId}
+          onClose={() => setStudyOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

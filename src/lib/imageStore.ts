@@ -3,7 +3,8 @@
  * se il database è bloccato. Il motore 2D legge i pixel già decodificati.
  */
 
-import type { Projection } from "@/types/rx";
+import { presetById, presetForDistrict } from "@/data/anatomyPresets";
+import type { BodyDistrict, ClinicalCase, GridMode, Projection } from "@/types/rx";
 
 export type ArtifactPreset = "none" | "metal_foreign_body" | "grid_lines_moire" | "double_exposure";
 
@@ -35,6 +36,10 @@ export type UploadedRadiographSet = {
   invertSource: boolean;
   artifactPreset: ArtifactPreset;
   slots: Partial<Record<PlateSlot, StoredPlate>>;
+  /** DRL in Gy·cm² per questo set. Se assente si usa il preset anatomico. */
+  drlDapGyCm2?: number;
+  /** Griglia di riferimento per la fluenza. Se assente si usa il preset. */
+  referenceGrid?: GridMode;
 };
 
 export type EngineMode = "drr" | "plate";
@@ -210,7 +215,77 @@ async function decodePlate(plate: StoredPlate): Promise<PlatePixels> {
     const o = i * 4;
     raw[i] = (image.data[o] * 0.2126 + image.data[o + 1] * 0.7152 + image.data[o + 2] * 0.0722 + 0.5) | 0;
   }
+  clearWhiteFrame(raw, width, height);
   return { width, height, raw };
+}
+
+/** Bordo quasi bianco attaccato al fotogramma (collare del JPEG): diventa nero radiografico. */
+function clearWhiteFrame(raw: Uint8Array, width: number, height: number): void {
+  const depth = 10;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < depth; x += 1) {
+      const here = raw[y * width + x];
+      const inner = raw[y * width + Math.min(width - 1, x + 12)];
+      if (here >= 200 && here > inner + 30) raw[y * width + x] = 0;
+      const xx = width - 1 - x;
+      const there = raw[y * width + xx];
+      const inward = raw[y * width + Math.max(0, xx - 12)];
+      if (there >= 200 && there > inward + 30) raw[y * width + xx] = 0;
+    }
+  }
+  for (let x = 0; x < width; x += 1) {
+    for (let y = 0; y < depth; y += 1) {
+      const here = raw[y * width + x];
+      const inner = raw[Math.min(height - 1, y + 12) * width + x];
+      if (here >= 200 && here > inner + 30) raw[y * width + x] = 0;
+      const yy = height - 1 - y;
+      const there = raw[yy * width + x];
+      const inward = raw[Math.max(0, yy - 12) * width + x];
+      if (there >= 200 && there > inward + 30) raw[yy * width + x] = 0;
+    }
+  }
+  const seen = new Uint8Array(raw.length);
+  const stack: number[] = [];
+  const consider = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x >= width || y >= height) return;
+    const i = y * width + x;
+    if (seen[i] || raw[i] < 246) return;
+    seen[i] = 1;
+    stack.push(i);
+  };
+  for (let x = 0; x < width; x += 1) {
+    consider(x, 0);
+    consider(x, height - 1);
+  }
+  for (let y = 0; y < height; y += 1) {
+    consider(0, y);
+    consider(width - 1, y);
+  }
+  const cleared: number[] = [];
+  while (stack.length > 0) {
+    const i = stack.pop() as number;
+    cleared.push(i);
+    const x = i % width;
+    const y = (i / width) | 0;
+    consider(x + 1, y);
+    consider(x - 1, y);
+    consider(x, y + 1);
+    consider(x, y - 1);
+  }
+  for (const i of cleared) raw[i] = 0;
+  for (const i of cleared) {
+    const x = i % width;
+    const y = (i / width) | 0;
+    for (let dy = -2; dy <= 2; dy += 1) {
+      for (let dx = -2; dx <= 2; dx += 1) {
+        const xx = x + dx;
+        const yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= width || yy >= height) continue;
+        const j = yy * width + xx;
+        if (raw[j] >= 228) raw[j] = 0;
+      }
+    }
+  }
 }
 
 function revokePreviews(): void {
@@ -283,4 +358,109 @@ export function setEngineMode(mode: EngineMode): void {
 export async function fileToStoredPlate(file: File): Promise<StoredPlate> {
   const bytes = await file.arrayBuffer();
   return { mime: file.type || "image/png", bytes };
+}
+
+let armToken = 0;
+let transientArmed = false;
+
+function savedEngineMode(): EngineMode {
+  if (typeof window === "undefined") return "drr";
+  return window.localStorage.getItem(MODE_KEY) === "plate" ? "plate" : "drr";
+}
+
+function presetIdFor(district: BodyDistrict | undefined): string {
+  return presetForDistrict(district).id;
+}
+
+function thicknessOf(district: BodyDistrict | undefined): number {
+  return presetForDistrict(district).thicknessCm;
+}
+
+function mid(range: [number, number] | undefined, fallback: number): number {
+  return range ? (range[0] + range[1]) / 2 : fallback;
+}
+
+async function findTeacherOverride(caseId: string): Promise<UploadedRadiographSet | null> {
+  const match = (set: UploadedRadiographSet) =>
+    !set.id.startsWith("builtin:") && (set.id === caseId || set.presetId === caseId || set.name.includes(caseId));
+  for (const set of memorySets.values()) {
+    if (match(set) && Object.values(set.slots).some(Boolean)) return set;
+  }
+  try {
+    const sets = await idbGetAll();
+    return sets.find((set) => match(set) && Object.values(set.slots).some(Boolean)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function restoreSavedEngine(): Promise<void> {
+  const saved = savedEngineMode();
+  memory.mode = saved;
+  if (saved !== "plate") {
+    memory.active = null;
+    memory.pixels = {};
+    revokePreviews();
+    emit();
+    return;
+  }
+  const activeId = typeof window === "undefined" ? null : window.localStorage.getItem(`${MODE_KEY}.active`);
+  if (!activeId || activeId.startsWith("builtin:")) {
+    emit();
+    return;
+  }
+  await loadRadiographSet(activeId);
+}
+
+/**
+ * Priorità: override del docente in IndexedDB per questo caso, altrimenti
+ * le radiografie reali del caso. Non scrive la modalità salvata in localStorage.
+ */
+export async function armCasePlates(clinical: ClinicalCase): Promise<void> {
+  const token = ++armToken;
+  const override = await findTeacherOverride(clinical.id);
+  if (token !== armToken) return;
+  if (override) {
+    transientArmed = false;
+    memory.mode = "plate";
+    await adoptSet(override, false);
+    return;
+  }
+  const entries = Object.entries(clinical.builtInImages ?? {}).filter((entry): entry is [PlateSlot, string] => {
+    const [slot, url] = entry;
+    return Boolean(url) && (PLATE_SLOTS as string[]).includes(slot);
+  });
+  if (entries.length === 0) {
+    if (transientArmed) {
+      transientArmed = false;
+      await restoreSavedEngine();
+    }
+    return;
+  }
+  const slots: UploadedRadiographSet["slots"] = {};
+  for (const [slot, url] of entries) {
+    const response = await fetch(url);
+    if (!response.ok) continue;
+    slots[slot] = { mime: response.headers.get("content-type") || "image/jpeg", bytes: await response.arrayBuffer() };
+  }
+  if (token !== armToken) return;
+  if (Object.keys(slots).length === 0) return;
+  const preset = presetById(presetIdFor(clinical.district));
+  const set: UploadedRadiographSet = {
+    id: `builtin:${clinical.id}`,
+    name: clinical.title,
+    presetId: preset.id,
+    refKv: mid(clinical.targetKvpRange, preset.refKv),
+    refMas: mid(clinical.targetMasRange, preset.refMas),
+    refSidCm: mid(clinical.targetSidCm, preset.refSidCm),
+    thicknessCm: thicknessOf(clinical.district),
+    invertSource: false,
+    artifactPreset: "none",
+    drlDapGyCm2: clinical.drlDap ? clinical.drlDap / 10 : preset.drlDapGyCm2,
+    referenceGrid: clinical.requiresGrid ? "focused_100" : "none",
+    slots,
+  };
+  transientArmed = true;
+  memory.mode = "plate";
+  await adoptSet(set, false);
 }

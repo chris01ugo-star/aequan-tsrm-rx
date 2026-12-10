@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { ArrowLeft, Check, Send } from "lucide-react";
+import { ParameterImpactLab } from "@/components/atlas/ParameterImpactLab";
 import { ViewerPanel, type ViewerTool } from "@/components/console/ViewerPanel";
 import { ActionBar, Pick, Segmented, StationCard } from "@/components/sim/stations/controls";
 import { Teach } from "@/components/sim/stations/lesson";
@@ -82,6 +84,31 @@ export function StationQuality({
   onDeliver: () => void;
 }) {
   const shot = shots[selectedIndex] ?? null;
+  const [studyOpen, setStudyOpen] = useState(false);
+  const axes = clinical.qualityAxes
+    ? (Object.entries(clinical.qualityAxes) as [keyof typeof clinical.qualityAxes, string][]).map(([key, label]) => ({ key, label }))
+    : AXES;
+  const anatomy = clinical.anatomyLabels
+    ? (Object.entries(clinical.anatomyLabels) as [keyof typeof clinical.anatomyLabels, string][]).map(([key, label]) => ({ key, label }))
+    : ANATOMY;
+  const findings =
+    clinical.findings ??
+    ([
+      ["addensamento", "Addensamento parenchimale lobare inferiore/medio destro"],
+      ["nei_limiti", "Quadro polmonare nei limiti"],
+      ["pneumotorace", "Pneumotorace"],
+      ["versamento", "Versamento pleurico massivo"],
+    ] as const);
+  const quizChoices =
+    clinical.quizChoices ??
+    ([
+      ["rule15", "Dimezzare circa i mAs"],
+      ["dff", "Dimezzare la DFF senza effetto sulla dose"],
+      ["grid", "Togliere la griglia sul PA e lasciarla solo sulla LL"],
+      ["test", "Prescrivere un test di gravidanza a questo paziente"],
+    ] as const);
+  const quizPrompt =
+    clinical.quizPrompt ?? "Sul torace PA dell’adulto, aumentare il kVp del 15% a parità di annerimento permette di:";
   const gradesReady = AXES.every((axis) => quality[axis.key] !== null);
   const rejectsReady = shots.every((item, index) => index === selectedIndex || Boolean(item.rejectReason));
   const anatomyDone = quality.bone && quality.visceral && quality.landmarks && quality.vascular && quality.pathology !== null;
@@ -123,10 +150,20 @@ export function StationQuality({
         <aside className="flex min-h-0 flex-col gap-2 lg:overflow-y-auto rx-scroll">
           <StationCard className="p-3 [&_header]:mb-2" step={1} title="Criteri di qualità diagnostica" subtitle="EUR 16260" done={sections[0]}>
             <div className="space-y-3">
-              {AXES.map((axis) => (
+              {clinical.eurCriteria?.length ? (
+                <ul className="space-y-1 text-[12px] leading-snug text-slate-600">
+                  {clinical.eurCriteria.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              ) : null}
+              {clinical.teachingNote ? <p className="text-[12px] leading-snug text-[#1d5c4b]">{clinical.teachingNote}</p> : null}
+              {axes.map((axis) => (
                 <div key={axis.key}>
                   <p className="mb-1 text-[13px] text-slate-600">{axis.label}</p>
-                  {guided ? <p className="mb-1.5 text-[12px] leading-snug text-slate-500">{axis.look}</p> : null}
+                  {guided && "look" in axis && typeof axis.look === "string" ? (
+                    <p className="mb-1.5 text-[12px] leading-snug text-slate-500">{axis.look}</p>
+                  ) : null}
                   <Segmented label={axis.label} value={quality[axis.key]} options={GRADES} onChange={(grade) => onQuality({ [axis.key]: grade })} />
                 </div>
               ))}
@@ -197,7 +234,7 @@ export function StationQuality({
                 : "Strutture riconosciute"}
             </p>
             <div className="flex flex-wrap gap-2">
-              {ANATOMY.map((item) => {
+              {anatomy.map((item) => {
                 const on = quality[item.key];
                 return (
                   <button
@@ -224,43 +261,35 @@ export function StationQuality({
               </p>
             ) : null}
             <div className="grid gap-2">
-              {(
-                [
-                  ["addensamento", "Addensamento parenchimale lobare inferiore/medio destro"],
-                  ["nei_limiti", "Quadro polmonare nei limiti"],
-                  ["pneumotorace", "Pneumotorace"],
-                  ["versamento", "Versamento pleurico massivo"],
-                ] as const
-              ).map(([id, label]) => (
+              {findings.map((item) => {
+                const id = "id" in item ? item.id : item[0];
+                const label = "label" in item ? item.label : item[1];
+                return (
                 <Pick key={id} on={quality.pathology === id} onClick={() => onQuality({ pathology: id })}>
                   {label}
                 </Pick>
-              ))}
+              );
+              })}
             </div>
           </StationCard>
 
           <StationCard className="p-3 [&_header]:mb-2" step="G" title="Radioprotezione e ALARA" subtitle="Item G" done={quality.quiz !== null}>
-            <p className="mb-3 text-[14px] leading-relaxed">
-              Sul torace PA dell’adulto, aumentare il kVp del 15% a parità di annerimento permette di:
-            </p>
+            <p className="mb-3 text-[14px] leading-relaxed">{quizPrompt}</p>
             {guided ? (
               <p className="mb-3 text-[12px] leading-snug text-slate-500">
                 È la stessa scelta che hai fatto in consolle: qui dici se ne hai capito l’effetto sulla dose.
               </p>
             ) : null}
             <div className="grid gap-2">
-              <Pick on={quality.quiz === "rule15"} onClick={() => onQuality({ quiz: "rule15" })}>
-                Dimezzare circa i mAs
-              </Pick>
-              <Pick on={quality.quiz === "dff"} onClick={() => onQuality({ quiz: "dff" })}>
-                Dimezzare la DFF senza effetto sulla dose
-              </Pick>
-              <Pick on={quality.quiz === "grid"} onClick={() => onQuality({ quiz: "grid" })}>
-                Togliere la griglia sul PA e lasciarla solo sulla LL
-              </Pick>
-              <Pick on={quality.quiz === "test"} onClick={() => onQuality({ quiz: "test" })}>
-                Prescrivere un test di gravidanza a questo paziente
-              </Pick>
+              {quizChoices.map((item) => {
+                const id = "id" in item ? item.id : item[0];
+                const label = "label" in item ? item.label : item[1];
+                return (
+                  <Pick key={id} on={quality.quiz === id} onClick={() => onQuality({ quiz: id })}>
+                    {label}
+                  </Pick>
+                );
+              })}
             </div>
             {guided && quality.quiz && QUIZ_WHY[quality.quiz] ? (
               <p className={`mt-3 text-[12px] leading-snug ${quality.quiz === "rule15" ? "text-[#1d5c4b]" : "text-[#7a4a0c]"}`}>
@@ -277,6 +306,18 @@ export function StationQuality({
             <ArrowLeft size={16} />
             Sala comandi
           </button>
+          {mode === "guided" ? (
+            <button type="button" onClick={() => setStudyOpen(true)} className={secondaryBtn}>
+              Studia anatomia & parametri
+            </button>
+          ) : (
+            <span
+              title="Studio anatomia e parametri disponibile nel report finale"
+              className="inline-flex min-h-11 max-w-[280px] items-center rounded-full bg-[#f2f4f3] px-3 text-[12px] leading-tight text-slate-600"
+            >
+              Studio anatomia e parametri disponibile nel report finale
+            </span>
+          )}
           <span className="flex items-center gap-3 text-[13px] text-slate-600">
             <span className="flex gap-1">
               {sections.map((ok, index) => (
@@ -291,6 +332,14 @@ export function StationQuality({
           Archivia su PACS e Genera Referto
         </button>
       </ActionBar>
+      {mode === "guided" && studyOpen ? (
+        <ParameterImpactLab
+          clinical={clinical}
+          technique={shot?.technique ?? technique}
+          shot={shot}
+          onClose={() => setStudyOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

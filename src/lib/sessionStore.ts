@@ -1,5 +1,6 @@
 import { formatClock } from "@/lib/number";
 import { clampTechnique } from "@/lib/rxGeometry";
+import { pruneSessionImages, putSessionImage } from "@/lib/sessionImageStore";
 import type { Evaluation, PracticeRecord, Technique } from "@/types/rx";
 
 export type SavedSession = {
@@ -19,6 +20,8 @@ export type SavedSession = {
   durationSec?: number;
   /** Valutazione completa. Le sessioni vecchie non ce l'hanno. */
   evaluation?: Evaluation;
+  /** Id della miniatura JPEG in IndexedDB. Assente se la sessione non ha una lastra. */
+  thumbnailId?: string;
 };
 
 const KEY = "aequan.tsrm.sessions.v1";
@@ -34,10 +37,80 @@ export function subscribeSessions(listener: () => void): () => void {
 
 export function getSessionSnapshot(): string {
   if (!hydrated && typeof window !== "undefined") {
-    snapshot = window.localStorage.getItem(KEY) ?? "[]";
+    const raw = window.localStorage.getItem(KEY) ?? "[]";
     hydrated = true;
+    snapshot = raw.includes("data:image") ? migrateInlineSnapshots(raw) : raw;
+    if (snapshot !== raw) {
+      try {
+        window.localStorage.setItem(KEY, snapshot);
+      } catch {
+        // La copia in memoria è già senza JPEG. Un avvio successivo riprova la scrittura.
+      }
+    }
   }
   return snapshot;
+}
+
+function dataUrlOf(value: unknown): string | null {
+  if (!value || typeof value !== "object") return null;
+  const url = (value as { finalSnapshotDataUrl?: unknown }).finalSnapshotDataUrl;
+  return typeof url === "string" && url.startsWith("data:image/") ? url : null;
+}
+
+function stripDataUrl(value: unknown): void {
+  if (!value || typeof value !== "object") return;
+  delete (value as { finalSnapshotDataUrl?: string }).finalSnapshotDataUrl;
+}
+
+function practiceOfEvaluation(record: Record<string, unknown>): unknown {
+  const evaluation = record.evaluation;
+  if (!evaluation || typeof evaluation !== "object") return null;
+  return (evaluation as { practice?: unknown }).practice;
+}
+
+/** Prima lettura: sposta i JPEG già salvati dentro il JSON di localStorage. Non notifica React. */
+function migrateInlineSnapshots(raw: string): string {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return raw;
+    for (const item of parsed) {
+      if (!item || typeof item !== "object") continue;
+      const record = item as Record<string, unknown>;
+      const dataUrl = dataUrlOf(record.practice) ?? dataUrlOf(practiceOfEvaluation(record));
+      stripDataUrl(record.practice);
+      stripDataUrl(practiceOfEvaluation(record));
+      if (!dataUrl) continue;
+      const id = typeof record.id === "string" && record.id ? record.id : crypto.randomUUID();
+      if (typeof record.id !== "string" || !record.id) record.id = id;
+      if (typeof record.thumbnailId !== "string" || !record.thumbnailId) record.thumbnailId = id;
+      void putSessionImage(String(record.thumbnailId), dataUrl);
+    }
+    return JSON.stringify(parsed);
+  } catch {
+    return raw;
+  }
+}
+
+function withoutSnapshot(practice: PracticeRecord | undefined): PracticeRecord | undefined {
+  if (!practice?.finalSnapshotDataUrl) return practice;
+  const next = { ...practice };
+  delete next.finalSnapshotDataUrl;
+  return next;
+}
+
+function detachSessionImage(session: SavedSession): SavedSession {
+  const dataUrl = session.practice?.finalSnapshotDataUrl ?? session.evaluation?.practice?.finalSnapshotDataUrl;
+  const thumbnailId =
+    dataUrl && dataUrl.startsWith("data:image/") ? session.thumbnailId || session.id : session.thumbnailId;
+  if (dataUrl && thumbnailId && dataUrl.startsWith("data:image/")) void putSessionImage(thumbnailId, dataUrl);
+  return {
+    ...session,
+    thumbnailId,
+    practice: withoutSnapshot(session.practice),
+    evaluation: session.evaluation
+      ? { ...session.evaluation, practice: withoutSnapshot(session.evaluation.practice) }
+      : session.evaluation,
+  };
 }
 
 function finiteOr(value: unknown, fallback: number): number {
@@ -65,6 +138,7 @@ export function readSessions(raw: string): SavedSession[] {
         practice: record.practice,
         durationSec: typeof record.durationSec === "number" ? record.durationSec : undefined,
         evaluation: record.evaluation && typeof record.evaluation === "object" ? record.evaluation : undefined,
+        thumbnailId: typeof record.thumbnailId === "string" ? record.thumbnailId : undefined,
       };
       if (record.technique) session.technique = clampTechnique(record.technique);
       return [session];
@@ -75,9 +149,12 @@ export function readSessions(raw: string): SavedSession[] {
 }
 
 export function saveSessions(sessions: SavedSession[]): void {
-  snapshot = JSON.stringify(sessions.slice(0, 40));
+  const light = sessions.slice(0, 40).map(detachSessionImage);
+  snapshot = JSON.stringify(light);
   hydrated = true;
   window.localStorage.setItem(KEY, snapshot);
+  const keep = new Set(light.map((item) => item.thumbnailId).filter((id): id is string => Boolean(id)));
+  void pruneSessionImages(keep);
   listeners.forEach((listener) => listener());
 }
 

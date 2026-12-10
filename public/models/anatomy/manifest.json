@@ -1,0 +1,1226 @@
+{
+  "orientation": {
+    "up": "+Y",
+    "anterior": "+Z",
+    "origin": "bbox center",
+    "scaleMeters": 1
+  },
+  "ncTerms": [
+    "kidney",
+    "renal",
+    "cochlea",
+    "vestibul",
+    "semicircular",
+    "malleus",
+    "incus",
+    "stapes",
+    "tympanic",
+    "inner ear",
+    "brain",
+    "cerebr",
+    "gyrus",
+    "sulcus",
+    "white matter",
+    "fornix",
+    "hippocampus",
+    "amygdal",
+    "putamen",
+    "thalamus",
+    "cerebell"
+  ],
+  "curvesNotExported": [
+    "Left main bronchus",
+    "Right main bronchus",
+    "Ascending aorta",
+    "Thoracic aorta",
+    "Abdominal aorta"
+  ],
+  "districts": [
+    {
+      "file": "torace.glb",
+      "sizeKB": 352.2,
+      "meshCount": 87,
+      "triangleCount": 63361,
+      "bounds": {
+        "min": [
+          -0.1736,
+          -0.1039,
+          -0.2089
+        ],
+        "max": [
+          0.1735,
+          0.1218,
+          0.2089
+        ]
+      },
+      "ncCheckPassed": true,
+      "meshes": [
+        {
+          "name": "Body of sternum",
+          "layer": "bone",
+          "triangles": 666
+        },
+        {
+          "name": "Clavicle.l",
+          "layer": "bone",
+          "triangles": 230
+        },
+        {
+          "name": "Clavicle.r",
+          "layer": "bone",
+          "triangles": 230
+        },
+        {
+          "name": "Costal cartilage of eighth rib.l",
+          "layer": "cartilage",
+          "triangles": 319
+        },
+        {
+          "name": "Costal cartilage of eighth rib.r",
+          "layer": "cartilage",
+          "triangles": 319
+        },
+        {
+          "name": "Costal cartilage of fifth rib.l",
+          "layer": "cartilage",
+          "triangles": 322
+        },
+        {
+          "name": "Costal cartilage of fifth rib.r",
+          "layer": "cartilage",
+          "triangles": 322
+        },
+        {
+          "name": "Costal cartilage of first rib.l",
+          "layer": "cartilage",
+          "triangles": 320
+        },
+        {
+          "name": "Costal cartilage of first rib.r",
+          "layer": "cartilage",
+          "triangles": 320
+        },
+        {
+          "name": "Costal cartilage of fourth rib.l",
+          "layer": "cartilage",
+          "triangles": 320
+        },
+        {
+          "name": "Costal cartilage of fourth rib.r",
+          "layer": "cartilage",
+          "triangles": 320
+        },
+        {
+          "name": "Costal cartilage of ninth rib.l",
+          "layer": "cartilage",
+          "triangles": 320
+        },
+        {
+          "name": "Costal cartilage of ninth rib.r",
+          "layer": "cartilage",
+          "triangles": 320
+        },
+        {
+          "name": "Costal cartilage of second rib.l",
+          "layer": "cartilage",
+          "triangles": 320
+        },
+        {
+          "name": "Costal cartilage of second rib.r",
+          "layer": "cartilage",
+          "triangles": 320
+        },
+        {
+          "name": "Costal cartilage of seventh rib.l",
+          "layer": "cartilage",
+          "triangles": 684
+        },
+        {
+          "name": "Costal cartilage of seventh rib.r",
+          "layer": "cartilage",
+          "triangles": 684
+        },
+        {
+          "name": "Costal cartilage of sixth rib.l",
+          "layer": "cartilage",
+          "triangles": 402
+        },
+        {
+          "name": "Costal cartilage of sixth rib.r",
+          "layer": "cartilage",
+          "triangles": 402
+        },
+        {
+          "name": "Costal cartilage of tenth rib.l",
+          "layer": "cartilage",
+          "triangles": 320
+        },
+        {
+          "name": "Costal cartilage of tenth rib.r",
+          "layer": "cartilage",
+          "triangles": 320
+        },
+        {
+          "name": "Costal cartilage of third rib.l",
+          "layer": "cartilage",
+          "triangles": 320
+        },
+        {
+          "name": "Costal cartilage of third rib.r",
+          "layer": "cartilage",
+          "triangles": 320
+        },
+        {
+          "name": "Diaphragm",
+          "layer": "muscle",
+          "triangles": 2860
+        },
+        {
+          "name": "Eighth rib.l",
+          "layer": "bone",
+          "triangles": 1234
+        },
+        {
+          "name": "Eighth rib.r",
+          "layer": "bone",
+          "triangles": 1234
+        },
+        {
+          "name": "Eleventh rib.l",
+          "layer": "bone",
+          "triangles": 750
+        },
+        {
+          "name": "Eleventh rib.r",
+          "layer": "bone",
+          "triangles": 750
+        },
+        {
+          "name": "Fifth rib.l",
+          "layer": "bone",
+          "triangles": 1400
+        },
+        {
+          "name": "Fifth rib.r",
+          "layer": "bone",
+          "triangles": 1400
+        },
+        {
+          "name": "First rib.l",
+          "layer": "bone",
+          "triangles": 478
+        },
+        {
+          "name": "First rib.r",
+          "layer": "bone",
+          "triangles": 478
+        },
+        {
+          "name": "Fourth rib.l",
+          "layer": "bone",
+          "triangles": 1288
+        },
+        {
+          "name": "Fourth rib.r",
+          "layer": "bone",
+          "triangles": 1288
+        },
+        {
+          "name": "Inferior lobe of left lung",
+          "layer": "organ",
+          "triangles": 678
+        },
+        {
+          "name": "Inferior lobe of right lung",
+          "layer": "organ",
+          "triangles": 616
+        },
+        {
+          "name": "Intervertebral disc T1-T2",
+          "layer": "cartilage",
+          "triangles": 192
+        },
+        {
+          "name": "Intervertebral disc T10-T11",
+          "layer": "cartilage",
+          "triangles": 442
+        },
+        {
+          "name": "Intervertebral disc T11-T12",
+          "layer": "cartilage",
+          "triangles": 520
+        },
+        {
+          "name": "Intervertebral disc T12-L1",
+          "layer": "cartilage",
+          "triangles": 508
+        },
+        {
+          "name": "Intervertebral disc T2-T3",
+          "layer": "cartilage",
+          "triangles": 204
+        },
+        {
+          "name": "Intervertebral disc T3-T4",
+          "layer": "cartilage",
+          "triangles": 208
+        },
+        {
+          "name": "Intervertebral disc T4-T5",
+          "layer": "cartilage",
+          "triangles": 246
+        },
+        {
+          "name": "Intervertebral disc T5-T6",
+          "layer": "cartilage",
+          "triangles": 266
+        },
+        {
+          "name": "Intervertebral disc T6-T7",
+          "layer": "cartilage",
+          "triangles": 364
+        },
+        {
+          "name": "Intervertebral disc T7-T8",
+          "layer": "cartilage",
+          "triangles": 408
+        },
+        {
+          "name": "Intervertebral disc T8-T9",
+          "layer": "cartilage",
+          "triangles": 446
+        },
+        {
+          "name": "Intervertebral disc T9-T10",
+          "layer": "cartilage",
+          "triangles": 194
+        },
+        {
+          "name": "Left atrium",
+          "layer": "organ",
+          "triangles": 1488
+        },
+        {
+          "name": "Left ventricle",
+          "layer": "organ",
+          "triangles": 1649
+        },
+        {
+          "name": "Manubrium of sternum",
+          "layer": "bone",
+          "triangles": 396
+        },
+        {
+          "name": "Middle lobe of right lung",
+          "layer": "organ",
+          "triangles": 542
+        },
+        {
+          "name": "Ninth rib.l",
+          "layer": "bone",
+          "triangles": 1164
+        },
+        {
+          "name": "Ninth rib.r",
+          "layer": "bone",
+          "triangles": 1164
+        },
+        {
+          "name": "Pulmonary trunk",
+          "layer": "vessel",
+          "triangles": 230
+        },
+        {
+          "name": "Right atrium",
+          "layer": "organ",
+          "triangles": 1681
+        },
+        {
+          "name": "Right ventricle",
+          "layer": "organ",
+          "triangles": 1648
+        },
+        {
+          "name": "Scapula.l",
+          "layer": "bone",
+          "triangles": 3788
+        },
+        {
+          "name": "Scapula.r",
+          "layer": "bone",
+          "triangles": 3788
+        },
+        {
+          "name": "Second rib.l",
+          "layer": "bone",
+          "triangles": 800
+        },
+        {
+          "name": "Second rib.r",
+          "layer": "bone",
+          "triangles": 800
+        },
+        {
+          "name": "Seventh rib.l",
+          "layer": "bone",
+          "triangles": 1462
+        },
+        {
+          "name": "Seventh rib.r",
+          "layer": "bone",
+          "triangles": 1462
+        },
+        {
+          "name": "Sixth rib.l",
+          "layer": "bone",
+          "triangles": 1516
+        },
+        {
+          "name": "Sixth rib.r",
+          "layer": "bone",
+          "triangles": 1516
+        },
+        {
+          "name": "Superior lobe of left lung",
+          "layer": "organ",
+          "triangles": 673
+        },
+        {
+          "name": "Superior lobe of right lung",
+          "layer": "organ",
+          "triangles": 567
+        },
+        {
+          "name": "Tenth rib.l",
+          "layer": "bone",
+          "triangles": 1050
+        },
+        {
+          "name": "Tenth rib.r",
+          "layer": "bone",
+          "triangles": 1050
+        },
+        {
+          "name": "Third rib.l",
+          "layer": "bone",
+          "triangles": 1044
+        },
+        {
+          "name": "Third rib.r",
+          "layer": "bone",
+          "triangles": 1044
+        },
+        {
+          "name": "Trachea",
+          "layer": "organ",
+          "triangles": 745
+        },
+        {
+          "name": "Twelfth rib.l",
+          "layer": "bone",
+          "triangles": 448
+        },
+        {
+          "name": "Twelfth rib.r",
+          "layer": "bone",
+          "triangles": 448
+        },
+        {
+          "name": "Vertebra T1",
+          "layer": "bone",
+          "triangles": 290
+        },
+        {
+          "name": "Vertebra T10",
+          "layer": "bone",
+          "triangles": 472
+        },
+        {
+          "name": "Vertebra T11",
+          "layer": "bone",
+          "triangles": 270
+        },
+        {
+          "name": "Vertebra T12",
+          "layer": "bone",
+          "triangles": 402
+        },
+        {
+          "name": "Vertebra T2",
+          "layer": "bone",
+          "triangles": 326
+        },
+        {
+          "name": "Vertebra T3",
+          "layer": "bone",
+          "triangles": 348
+        },
+        {
+          "name": "Vertebra T4",
+          "layer": "bone",
+          "triangles": 330
+        },
+        {
+          "name": "Vertebra T5",
+          "layer": "bone",
+          "triangles": 320
+        },
+        {
+          "name": "Vertebra T6",
+          "layer": "bone",
+          "triangles": 264
+        },
+        {
+          "name": "Vertebra T7",
+          "layer": "bone",
+          "triangles": 438
+        },
+        {
+          "name": "Vertebra T8",
+          "layer": "bone",
+          "triangles": 262
+        },
+        {
+          "name": "Vertebra T9",
+          "layer": "bone",
+          "triangles": 444
+        },
+        {
+          "name": "Xiphoid process",
+          "layer": "bone",
+          "triangles": 160
+        }
+      ],
+      "missing": [
+        "Costal cartilage of eleventh rib.r",
+        "Costal cartilage of eleventh rib.l",
+        "Costal cartilage of twelfth rib.r",
+        "Costal cartilage of twelfth rib.l"
+      ]
+    },
+    {
+      "file": "addome.glb",
+      "sizeKB": 296.6,
+      "meshCount": 42,
+      "triangleCount": 62269,
+      "bounds": {
+        "min": [
+          -0.1349,
+          -0.098,
+          -0.2433
+        ],
+        "max": [
+          0.1349,
+          0.098,
+          0.2433
+        ]
+      },
+      "ncCheckPassed": true,
+      "meshes": [
+        {
+          "name": "Anterior lateral segment of liver (VI)",
+          "layer": "organ",
+          "triangles": 664
+        },
+        {
+          "name": "Anterior medial segment of liver (V)",
+          "layer": "organ",
+          "triangles": 701
+        },
+        {
+          "name": "Ascending colon",
+          "layer": "organ",
+          "triangles": 428
+        },
+        {
+          "name": "Coccyx",
+          "layer": "bone",
+          "triangles": 508
+        },
+        {
+          "name": "Descending colon",
+          "layer": "organ",
+          "triangles": 610
+        },
+        {
+          "name": "Diaphragm",
+          "layer": "muscle",
+          "triangles": 7649
+        },
+        {
+          "name": "Duodenum",
+          "layer": "organ",
+          "triangles": 702
+        },
+        {
+          "name": "Eleventh rib.l",
+          "layer": "bone",
+          "triangles": 2006
+        },
+        {
+          "name": "Eleventh rib.r",
+          "layer": "bone",
+          "triangles": 2006
+        },
+        {
+          "name": "Hip bone.l",
+          "layer": "bone",
+          "triangles": 1584
+        },
+        {
+          "name": "Hip bone.r",
+          "layer": "bone",
+          "triangles": 1584
+        },
+        {
+          "name": "Intervertebral disc L1-L2",
+          "layer": "cartilage",
+          "triangles": 1278
+        },
+        {
+          "name": "Intervertebral disc L2-L3",
+          "layer": "cartilage",
+          "triangles": 1386
+        },
+        {
+          "name": "Intervertebral disc L3-L4",
+          "layer": "cartilage",
+          "triangles": 1272
+        },
+        {
+          "name": "Intervertebral disc L4-L5",
+          "layer": "cartilage",
+          "triangles": 1338
+        },
+        {
+          "name": "Intervertebral disc L5-S1",
+          "layer": "cartilage",
+          "triangles": 1464
+        },
+        {
+          "name": "Intervertebral disc T11-T12",
+          "layer": "cartilage",
+          "triangles": 1388
+        },
+        {
+          "name": "Intervertebral disc T12-L1",
+          "layer": "cartilage",
+          "triangles": 1360
+        },
+        {
+          "name": "Left anterior lateral segment of liver (III)",
+          "layer": "organ",
+          "triangles": 682
+        },
+        {
+          "name": "Left medial segment of liver (IV)",
+          "layer": "organ",
+          "triangles": 938
+        },
+        {
+          "name": "Left posterior lateral segment of liver (II)",
+          "layer": "organ",
+          "triangles": 654
+        },
+        {
+          "name": "Posterior lateral segment of liver (VII)",
+          "layer": "organ",
+          "triangles": 472
+        },
+        {
+          "name": "Posterior medial segment of liver (VIII)",
+          "layer": "organ",
+          "triangles": 706
+        },
+        {
+          "name": "Posterior segment of liver (I)",
+          "layer": "organ",
+          "triangles": 516
+        },
+        {
+          "name": "Psoas major.l",
+          "layer": "muscle",
+          "triangles": 2182
+        },
+        {
+          "name": "Psoas major.r",
+          "layer": "muscle",
+          "triangles": 2182
+        },
+        {
+          "name": "Sacrum",
+          "layer": "bone",
+          "triangles": 6379
+        },
+        {
+          "name": "Sigmoid colon",
+          "layer": "organ",
+          "triangles": 674
+        },
+        {
+          "name": "Spleen",
+          "layer": "organ",
+          "triangles": 530
+        },
+        {
+          "name": "Stomach",
+          "layer": "organ",
+          "triangles": 1264
+        },
+        {
+          "name": "Tenth rib.l",
+          "layer": "bone",
+          "triangles": 2810
+        },
+        {
+          "name": "Tenth rib.r",
+          "layer": "bone",
+          "triangles": 2810
+        },
+        {
+          "name": "Transverse colon",
+          "layer": "organ",
+          "triangles": 406
+        },
+        {
+          "name": "Twelfth rib.l",
+          "layer": "bone",
+          "triangles": 1198
+        },
+        {
+          "name": "Twelfth rib.r",
+          "layer": "bone",
+          "triangles": 1198
+        },
+        {
+          "name": "Vertebra L1",
+          "layer": "bone",
+          "triangles": 1304
+        },
+        {
+          "name": "Vertebra L2",
+          "layer": "bone",
+          "triangles": 1120
+        },
+        {
+          "name": "Vertebra L3",
+          "layer": "bone",
+          "triangles": 1300
+        },
+        {
+          "name": "Vertebra L4",
+          "layer": "bone",
+          "triangles": 1562
+        },
+        {
+          "name": "Vertebra L5",
+          "layer": "bone",
+          "triangles": 1652
+        },
+        {
+          "name": "Vertebra T11",
+          "layer": "bone",
+          "triangles": 724
+        },
+        {
+          "name": "Vertebra T12",
+          "layer": "bone",
+          "triangles": 1078
+        }
+      ],
+      "missing": []
+    },
+    {
+      "file": "rachide.glb",
+      "sizeKB": 257.9,
+      "meshCount": 18,
+      "triangleCount": 55730,
+      "bounds": {
+        "min": [
+          -0.1349,
+          -0.0755,
+          -0.1844
+        ],
+        "max": [
+          0.1349,
+          0.0755,
+          0.1844
+        ]
+      },
+      "ncCheckPassed": true,
+      "meshes": [
+        {
+          "name": "Coccyx",
+          "layer": "bone",
+          "triangles": 1008
+        },
+        {
+          "name": "Hip bone.l",
+          "layer": "bone",
+          "triangles": 3146
+        },
+        {
+          "name": "Hip bone.r",
+          "layer": "bone",
+          "triangles": 3146
+        },
+        {
+          "name": "Intervertebral disc L1-L2",
+          "layer": "cartilage",
+          "triangles": 2538
+        },
+        {
+          "name": "Intervertebral disc L2-L3",
+          "layer": "cartilage",
+          "triangles": 2750
+        },
+        {
+          "name": "Intervertebral disc L3-L4",
+          "layer": "cartilage",
+          "triangles": 2526
+        },
+        {
+          "name": "Intervertebral disc L4-L5",
+          "layer": "cartilage",
+          "triangles": 2656
+        },
+        {
+          "name": "Intervertebral disc L5-S1",
+          "layer": "cartilage",
+          "triangles": 2908
+        },
+        {
+          "name": "Intervertebral disc T12-L1",
+          "layer": "cartilage",
+          "triangles": 2700
+        },
+        {
+          "name": "Sacrum",
+          "layer": "bone",
+          "triangles": 11676
+        },
+        {
+          "name": "Twelfth rib.l",
+          "layer": "bone",
+          "triangles": 2380
+        },
+        {
+          "name": "Twelfth rib.r",
+          "layer": "bone",
+          "triangles": 2380
+        },
+        {
+          "name": "Vertebra L1",
+          "layer": "bone",
+          "triangles": 2588
+        },
+        {
+          "name": "Vertebra L2",
+          "layer": "bone",
+          "triangles": 2222
+        },
+        {
+          "name": "Vertebra L3",
+          "layer": "bone",
+          "triangles": 2582
+        },
+        {
+          "name": "Vertebra L4",
+          "layer": "bone",
+          "triangles": 3102
+        },
+        {
+          "name": "Vertebra L5",
+          "layer": "bone",
+          "triangles": 3282
+        },
+        {
+          "name": "Vertebra T12",
+          "layer": "bone",
+          "triangles": 2140
+        }
+      ],
+      "missing": []
+    },
+    {
+      "file": "spalla.glb",
+      "sizeKB": 132.4,
+      "meshCount": 4,
+      "triangleCount": 31584,
+      "bounds": {
+        "min": [
+          -0.1188,
+          -0.0817,
+          -0.1691
+        ],
+        "max": [
+          0.1188,
+          0.0817,
+          0.1691
+        ]
+      },
+      "ncCheckPassed": true,
+      "meshes": [
+        {
+          "name": "Clavicle.r",
+          "layer": "bone",
+          "triangles": 1550
+        },
+        {
+          "name": "Glenoid labrum.r",
+          "layer": "cartilage",
+          "triangles": 428
+        },
+        {
+          "name": "Humerus.r",
+          "layer": "bone",
+          "triangles": 4280
+        },
+        {
+          "name": "Scapula.r",
+          "layer": "bone",
+          "triangles": 25326
+        }
+      ],
+      "missing": []
+    },
+    {
+      "file": "polso.glb",
+      "sizeKB": 118.4,
+      "meshCount": 15,
+      "triangleCount": 8686,
+      "bounds": {
+        "min": [
+          -0.0583,
+          -0.0572,
+          -0.1722
+        ],
+        "max": [
+          0.0583,
+          0.0572,
+          0.1722
+        ]
+      },
+      "ncCheckPassed": true,
+      "meshes": [
+        {
+          "name": "Capitate bone.r",
+          "layer": "bone",
+          "triangles": 472
+        },
+        {
+          "name": "Fifth metacarpal bone.r",
+          "layer": "bone",
+          "triangles": 512
+        },
+        {
+          "name": "First metacarpal bone.r",
+          "layer": "bone",
+          "triangles": 682
+        },
+        {
+          "name": "Fourth metacarpal bone.r",
+          "layer": "bone",
+          "triangles": 642
+        },
+        {
+          "name": "Hamate bone.r",
+          "layer": "bone",
+          "triangles": 536
+        },
+        {
+          "name": "Lunate bone.r",
+          "layer": "bone",
+          "triangles": 696
+        },
+        {
+          "name": "Pisiform bone.r",
+          "layer": "bone",
+          "triangles": 556
+        },
+        {
+          "name": "Radius.r",
+          "layer": "bone",
+          "triangles": 784
+        },
+        {
+          "name": "Scaphoid bone.r",
+          "layer": "bone",
+          "triangles": 390
+        },
+        {
+          "name": "Second metacarpal bone.r",
+          "layer": "bone",
+          "triangles": 764
+        },
+        {
+          "name": "Third metacarpal bone.r",
+          "layer": "bone",
+          "triangles": 708
+        },
+        {
+          "name": "Trapezium bone.r",
+          "layer": "bone",
+          "triangles": 500
+        },
+        {
+          "name": "Trapezoid bone.r",
+          "layer": "bone",
+          "triangles": 364
+        },
+        {
+          "name": "Triquetrum bone.r",
+          "layer": "bone",
+          "triangles": 176
+        },
+        {
+          "name": "Ulna.r",
+          "layer": "bone",
+          "triangles": 904
+        }
+      ],
+      "missing": []
+    },
+    {
+      "file": "femore.glb",
+      "sizeKB": 102.7,
+      "meshCount": 3,
+      "triangleCount": 7858,
+      "bounds": {
+        "min": [
+          -0.0728,
+          -0.0714,
+          -0.2941
+        ],
+        "max": [
+          0.0728,
+          0.0714,
+          0.2941
+        ]
+      },
+      "ncCheckPassed": true,
+      "meshes": [
+        {
+          "name": "Femur.r",
+          "layer": "bone",
+          "triangles": 3794
+        },
+        {
+          "name": "Hip bone.r",
+          "layer": "bone",
+          "triangles": 3788
+        },
+        {
+          "name": "Patella.r",
+          "layer": "bone",
+          "triangles": 276
+        }
+      ],
+      "missing": []
+    },
+    {
+      "file": "piede.glb",
+      "sizeKB": 184.1,
+      "meshCount": 26,
+      "triangleCount": 16296,
+      "bounds": {
+        "min": [
+          -0.0469,
+          -0.1144,
+          -0.0381
+        ],
+        "max": [
+          0.0469,
+          0.1144,
+          0.0381
+        ]
+      },
+      "ncCheckPassed": true,
+      "meshes": [
+        {
+          "name": "Calcaneus.r",
+          "layer": "bone",
+          "triangles": 1448
+        },
+        {
+          "name": "Cuboid bone.r",
+          "layer": "bone",
+          "triangles": 998
+        },
+        {
+          "name": "Distal phalanx of fifth finger of foot.r",
+          "layer": "bone",
+          "triangles": 236
+        },
+        {
+          "name": "Distal phalanx of first finger of foot.r",
+          "layer": "bone",
+          "triangles": 466
+        },
+        {
+          "name": "Distal phalanx of fourth finger of foot.r",
+          "layer": "bone",
+          "triangles": 278
+        },
+        {
+          "name": "Distal phalanx of second finger of foot.r",
+          "layer": "bone",
+          "triangles": 236
+        },
+        {
+          "name": "Distal phalanx of third finger of foot.r",
+          "layer": "bone",
+          "triangles": 318
+        },
+        {
+          "name": "Fifth metatarsal bone.r",
+          "layer": "bone",
+          "triangles": 894
+        },
+        {
+          "name": "First metatarsal bone.r",
+          "layer": "bone",
+          "triangles": 1088
+        },
+        {
+          "name": "Fourth metatarsal bone.r",
+          "layer": "bone",
+          "triangles": 834
+        },
+        {
+          "name": "Intermediate cuneiform bone.r",
+          "layer": "bone",
+          "triangles": 444
+        },
+        {
+          "name": "Lateral cuneiform bone.r",
+          "layer": "bone",
+          "triangles": 638
+        },
+        {
+          "name": "Medial cuneiform bone.r",
+          "layer": "bone",
+          "triangles": 992
+        },
+        {
+          "name": "Middle phalanx of fifth finger of foot.r",
+          "layer": "bone",
+          "triangles": 216
+        },
+        {
+          "name": "Middle phalanx of fourth finger of foot.r",
+          "layer": "bone",
+          "triangles": 448
+        },
+        {
+          "name": "Middle phalanx of second finger of foot.r",
+          "layer": "bone",
+          "triangles": 382
+        },
+        {
+          "name": "Middle phalanx of third finger of foot.r",
+          "layer": "bone",
+          "triangles": 400
+        },
+        {
+          "name": "Navicular bone.r",
+          "layer": "bone",
+          "triangles": 732
+        },
+        {
+          "name": "Proximal phalanx of fifth finger of foot.r",
+          "layer": "bone",
+          "triangles": 516
+        },
+        {
+          "name": "Proximal phalanx of first finger of foot.r",
+          "layer": "bone",
+          "triangles": 532
+        },
+        {
+          "name": "Proximal phalanx of fourth finger of foot.r",
+          "layer": "bone",
+          "triangles": 460
+        },
+        {
+          "name": "Proximal phalanx of second finger of foot.r",
+          "layer": "bone",
+          "triangles": 426
+        },
+        {
+          "name": "Proximal phalanx of third finger of foot.r",
+          "layer": "bone",
+          "triangles": 460
+        },
+        {
+          "name": "Second metatarsal bone.r",
+          "layer": "bone",
+          "triangles": 690
+        },
+        {
+          "name": "Talus.r",
+          "layer": "bone",
+          "triangles": 1350
+        },
+        {
+          "name": "Third metatarsal bone.r",
+          "layer": "bone",
+          "triangles": 814
+        }
+      ],
+      "missing": []
+    },
+    {
+      "file": "caviglia.glb",
+      "sizeKB": 127.5,
+      "meshCount": 6,
+      "triangleCount": 7462,
+      "bounds": {
+        "min": [
+          -0.0438,
+          -0.0511,
+          -0.2109
+        ],
+        "max": [
+          0.0437,
+          0.0511,
+          0.2109
+        ]
+      },
+      "ncCheckPassed": true,
+      "meshes": [
+        {
+          "name": "Calcaneus.r",
+          "layer": "bone",
+          "triangles": 1448
+        },
+        {
+          "name": "Cuboid bone.r",
+          "layer": "bone",
+          "triangles": 998
+        },
+        {
+          "name": "Fibula.r",
+          "layer": "bone",
+          "triangles": 1264
+        },
+        {
+          "name": "Navicular bone.r",
+          "layer": "bone",
+          "triangles": 732
+        },
+        {
+          "name": "Talus.r",
+          "layer": "bone",
+          "triangles": 1350
+        },
+        {
+          "name": "Tibia.r",
+          "layer": "bone",
+          "triangles": 1670
+        }
+      ],
+      "missing": []
+    }
+  ]
+}

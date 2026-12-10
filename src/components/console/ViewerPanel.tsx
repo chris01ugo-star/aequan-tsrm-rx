@@ -14,6 +14,7 @@ import {
 } from "@/lib/rxPhysics";
 import type {
   Analysis,
+  BodyDistrict,
   ClinicalCase,
   ExposureShot,
   GrayWindow,
@@ -303,6 +304,7 @@ export function ViewerPanel({
                 shiftY={shiftY}
                 rotation={technique.patientRotationDeg}
                 lateral={technique.projection === "LL"}
+                district={clinical.district}
               />
             )}
             {shot && overlay ? (
@@ -663,6 +665,7 @@ function CenteringField({
   shiftY: number;
   rotation: number;
   lateral: boolean;
+  district?: BodyDistrict;
 }) {
   return (
     <div className="absolute inset-0 grid place-items-center bg-black">

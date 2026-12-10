@@ -1,7 +1,13 @@
 import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import type { RoomGeometryState } from "@/types/rx";
+import type { BodyDistrict, RoomGeometryState } from "@/types/rx";
 import type { StudioLook } from "@/lib/room3dMaterials";
+import {
+  createPatientAvatar,
+  getPatientRigProfile,
+  type PatientAvatar,
+  type PatientRigKind,
+  type PatientRigProfile,
+} from "@/lib/room3dPatientGlb";
 
 export type PhantomRig = {
   /** Rig ruotato da decubito, proiezione e rotazione assiale. Origine locale: T7. */
@@ -24,7 +30,9 @@ export type PhantomRig = {
   t7: THREE.Object3D;
   scapMark: THREE.Object3D;
   surfaceMarks: THREE.Object3D;
+  rigKind: () => PatientRigKind;
   releaseExternal: () => void;
+  avatar: PatientAvatar;
 };
 
 type Track = (geometry: THREE.BufferGeometry) => THREE.BufferGeometry;
@@ -156,72 +164,7 @@ function skull(track: Track, bone: THREE.Material, socket: THREE.Material): THRE
   return group;
 }
 
-/** Centra il modello sul bounding box e lo aggancia a `patientBody`. */
-function mountPatientGlb(
-  source: THREE.Object3D,
-  host: THREE.Group,
-  procedural: THREE.Object3D,
-  track: Track,
-  owned: THREE.Material[],
-) {
-  const box = new THREE.Box3().setFromObject(source);
-  const size = box.getSize(new THREE.Vector3());
-  const center = box.getCenter(new THREE.Vector3());
-  const scale = 172 / Math.max(size.y, 0.001);
-  source.scale.setScalar(scale);
-  source.position.set(-center.x * scale, -box.min.y * scale - 125, -center.z * scale);
-  source.traverse((node) => {
-    const item = node as THREE.Mesh;
-    if (!item.isMesh) return;
-    item.castShadow = true;
-    item.receiveShadow = true;
-    const materials = Array.isArray(item.material) ? item.material : [item.material];
-    materials.forEach((entry) => {
-      const physical = entry as THREE.MeshStandardMaterial;
-      if (physical.isMeshStandardMaterial) {
-        physical.roughness = Math.max(physical.roughness, 0.35);
-        physical.metalness = Math.min(physical.metalness, 0.2);
-        physical.envMapIntensity = 0.8;
-      }
-    });
-    track(item.geometry);
-    const material = item.material;
-    if (Array.isArray(material)) material.forEach((entry) => owned.push(entry));
-    else owned.push(material);
-  });
-  procedural.visible = false;
-  host.add(source);
-}
-
-function loadExternalPatient(host: THREE.Group, procedural: THREE.Object3D, track: Track, owned: THREE.Material[]) {
-  let cancelled = false;
-  if (typeof window !== "undefined") {
-    fetch("/models/patient.glb", { method: "HEAD" })
-      .then((response) => {
-        if (cancelled || !response.ok) return;
-        const loader = new GLTFLoader();
-        loader.load(
-          "/models/patient.glb",
-          (gltf) => {
-            if (cancelled) return;
-            mountPatientGlb(gltf.scene, host, procedural, track, owned);
-          },
-          undefined,
-          () => {
-            procedural.visible = true;
-          },
-        );
-      })
-      .catch(() => {
-        procedural.visible = true;
-      });
-  }
-  return () => {
-    cancelled = true;
-  };
-}
-
-/** Fantoccio a figura intera, 175 cm, origine locale su T7. */
+/** Fantoccio a figura intera, 175 cm, origine locale su T7. Un GLB, se presente, lo sostituisce. */
 export function createPhantom(look: StudioLook, track: Track): PhantomRig {
   const patient = new THREE.Group();
   patient.rotation.order = "YXZ";
@@ -376,7 +319,11 @@ export function createPhantom(look: StudioLook, track: Track): PhantomRig {
   scapMark.position.set(11, 2, -9.4);
   procedural.add(t7, scapMark);
 
-  const cancelLoad = loadExternalPatient(patientBody, procedural, track, owned);
+  let rigKind: PatientRigKind = "procedural";
+  const avatar = createPatientAvatar(patientBody, procedural, (next) => {
+    rigKind = next;
+    patient.userData.patientRig = next;
+  });
 
   return {
     patient,
@@ -397,36 +344,80 @@ export function createPhantom(look: StudioLook, track: Track): PhantomRig {
     t7,
     scapMark,
     surfaceMarks: surface,
+    rigKind: () => rigKind,
+    avatar,
     releaseExternal: () => {
-      cancelLoad();
+      avatar.dispose();
       owned.forEach((material) => material.dispose());
       owned.length = 0;
     },
   };
 }
 
-/** Pose di braccia, gambe, scapole e respiro. Non sposta il rig: ci pensa la sala. */
+const FOCUS: Record<BodyDistrict, readonly [number, number, number]> = {
+  torace: [0, 0, 0],
+  addome: [0, -26, 0],
+  rachide: [0, -32, 0],
+  spalla: [14, 8, 0],
+  polso: [58, 6, 0],
+  femore: [8, -50, 0],
+  piede: [4, -110, 0],
+  caviglia: [4, -102, 0],
+};
+
+function alignPatient(rig: PhantomRig, state: RoomGeometryState, profile: PatientRigProfile) {
+  const table = profile.station === "tavolo" && state.decubitus === "supino";
+  const shift = (table && profile.district !== "torace") || (profile.district === "spalla" && !table);
+  const focus = shift ? FOCUS[profile.district] : FOCUS.torace;
+  rig.patientBody.position.set(-focus[0], -focus[1], -focus[2]);
+  rig.patientBody.rotation.set(0, table && state.projection === "LL" ? Math.PI / 2 : 0, 0);
+}
+
+/** Pose di braccia, gambe, scapole e respiro. Non sposta il rig nel mondo: ci pensa la sala. */
 export function posePhantom(rig: PhantomRig, state: RoomGeometryState, training: boolean, skin: THREE.Material): void {
+  const profile = getPatientRigProfile();
+  rig.avatar.sync(profile);
+  alignPatient(rig, state, profile);
+  const glb = rig.rigKind() === "glb";
   rig.skinMeshes.forEach((item) => {
     item.material = skin;
   });
-  rig.torso.visible = training;
-  rig.gown.visible = !training;
-  rig.skeleton.visible = training;
-  rig.t7.visible = training;
-  rig.scapMark.visible = training;
-  rig.surfaceMarks.visible = training;
+  rig.torso.visible = training && !glb;
+  // Sul GLB il camice è la mesh PatientGown: questo resta solo il fallback procedurale.
+  rig.gown.visible = !training && !glb;
+  rig.skeleton.visible = training && !glb;
+  rig.t7.visible = training && !glb;
+  rig.scapMark.visible = training && !glb;
+  rig.surfaceMarks.visible = training && !glb;
   const breath = state.respiration === "apnea_inspiratoria" ? 1.08 : state.respiration === "apnea_espiratoria" ? 0.9 : 1;
   rig.lungs.scale.set(1, breath, 1);
 
   const supine = state.decubitus === "supino";
   const lateral = state.projection === "LL";
+  const table = profile.station === "tavolo" && supine;
   const rolled = state.shouldersRolledForward && !supine && !lateral;
-  if (lateral) {
+  const wrist = profile.district === "polso" && (table || supine);
+  const shoulder = profile.district === "spalla" && !table;
+  if (wrist) {
+    rig.armL.position.set(-18, 14, 2);
+    rig.armR.position.set(18, 12, 0);
+    rig.armL.rotation.set(0.15, 0.15, 1.35);
+    rig.armR.rotation.set(0.1, 0, -0.25);
+  } else if (shoulder) {
+    rig.armL.position.set(-16, 16, 1);
+    rig.armR.position.set(16, 16, 1);
+    rig.armL.rotation.set(0.35, 0.1, 1.15);
+    rig.armR.rotation.set(0.35, -0.1, -1.15);
+  } else if (lateral && !table) {
     rig.armL.position.set(-4, 34, 2);
     rig.armR.position.set(4, 34, 2);
     rig.armL.rotation.set(2.95, 0, 0.12);
     rig.armR.rotation.set(2.95, 0, -0.12);
+  } else if (table && lateral) {
+    rig.armL.position.set(-14, 14, 8);
+    rig.armR.position.set(14, 14, 8);
+    rig.armL.rotation.set(1.45, 0.35, 0.35);
+    rig.armR.rotation.set(1.45, -0.35, -0.35);
   } else if (supine) {
     rig.armL.position.set(-18, 11, 0.4);
     rig.armR.position.set(18, 11, 0.4);
@@ -456,4 +447,5 @@ export function posePhantom(rig: PhantomRig, state: RoomGeometryState, training:
   rig.scapR.position.set(rolled ? 15.5 : 11.2, 8, rolled ? -4.2 : -9.2);
   rig.scapL.rotation.set(0.2, rolled ? 0.9 : 0.25, rolled ? 0.35 : 0);
   rig.scapR.rotation.set(0.2, rolled ? -0.9 : -0.25, rolled ? -0.35 : 0);
+  rig.avatar.pose(state, profile);
 }

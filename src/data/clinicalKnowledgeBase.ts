@@ -266,6 +266,39 @@ export const CLINICAL_KNOWLEDGE: KnowledgeChunk[] = [
     correctiveAction: "Ripeti la stessa sequenza di domande e il comando in interfono anche quando il caso sembra semplice.",
   },
   {
+    id: "dose-cast",
+    code: "NOTE_CAST_TECHNIQUE",
+    pillar: "dose",
+    priority: 3,
+    sourceTitle: "Tecnica attraverso l'apparecchio gessato",
+    reference: "Linee Guida Europee EUR 16260; Merrill's Atlas",
+    excerpt:
+      "Il gesso assorbe. Rispetto al polso nudo si aumentano 5–8 kVp e il 50–100% dei mAs. Si resta fuori griglia, con fuoco fine ed esposizione manuale: la griglia su un'estremità alza la dose senza recuperare contrasto utile.",
+    correctiveAction: "Porta il kVp a 56–64 e i mAs a 4–8, togli la griglia e chiedi di non muovere l'arto.",
+  },
+  {
+    id: "dose-grid-extremity",
+    code: "ERR_DOSE_GRID_EXTREMITY",
+    pillar: "dose",
+    priority: 2,
+    sourceTitle: "Griglia non indicata sulle estremità",
+    reference: "Linee Guida Europee EUR 16260; principio ALARA",
+    excerpt:
+      "Polso, piede e caviglia si eseguono fuori griglia, a basso kVp, fuoco fine e mAs manuali. La griglia su uno spessore di pochi centimetri toglie fotoni utili e obbliga ad alzare la dose.",
+    correctiveAction: "Disinserisci la griglia, passa al fuoco fine e imposta i mAs a mano.",
+  },
+  {
+    id: "dose-grid-missing",
+    code: "ERR_DOSE_GRID_MISSING",
+    pillar: "dose",
+    priority: 2,
+    sourceTitle: "Griglia omessa su un distretto spesso",
+    reference: "Linee Guida Europee EUR 16260",
+    excerpt:
+      "Addome, rachide lombare, spalla e femore producono scatter sufficiente da richiedere la griglia. Senza griglia il contrasto crolla e la compensazione con i mAs non restituisce il dettaglio.",
+    correctiveAction: "Reinserisci la griglia focalizzata alla SID usata e ricentra il tubo.",
+  },
+  {
     id: "ok-first",
     code: "OK_DIAGNOSTIC_FIRST_SHOT",
     pillar: "quality",

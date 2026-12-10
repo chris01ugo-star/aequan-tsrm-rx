@@ -1,5 +1,11 @@
 import { analyzeTechnique } from "@/lib/rxPhysics";
-import type { RejectReason, Technique } from "@/types/rx";
+import type { BodyDistrict, RejectReason, Technique } from "@/types/rx";
+
+export type DefectContext = {
+  district?: BodyDistrict;
+  requiresGrid?: boolean;
+  recommendedAEC?: boolean;
+};
 
 export const REJECT_OPTIONS: { id: RejectReason; label: string }[] = [
   { id: "posizionamento", label: "Posizionamento / Rotazione" },
@@ -12,11 +18,12 @@ export const REJECT_OPTIONS: { id: RejectReason; label: string }[] = [
 ];
 
 /** Difetti realmente presenti su uno scatto, usati per giudicare il rifiuto. */
-export function defectsOf(technique: Technique): RejectReason[] {
-  const analysis = analyzeTechnique(technique);
+export function defectsOf(technique: Technique, context?: DefectContext): RejectReason[] {
+  const analysis = analyzeTechnique(technique, { district: context?.district });
   const found: RejectReason[] = [];
-  const rotated = Math.abs(technique.patientRotationDeg) > 3;
-  const wrongProjection = technique.projection !== "PA" || technique.decubitus === "SUPINO";
+  const districtExam = Boolean(context?.district && context.district !== "torace");
+  const rotated = Math.abs(technique.patientRotationDeg) > (districtExam ? 8 : 3);
+  const wrongProjection = districtExam ? false : technique.projection !== "PA" || technique.decubitus === "SUPINO";
   if (rotated || wrongProjection) found.push("posizionamento");
   const clipped =
     analysis.collimation.clipsApices ||
@@ -26,15 +33,21 @@ export function defectsOf(technique: Technique): RejectReason[] {
     found.push("centratura");
   }
   if (Math.abs(analysis.dosimetry.di) > 1) found.push("esposizione");
-  if (technique.respiration === "LIBERO" || analysis.faults.includes("motion")) found.push("cinetico");
-  if (analysis.geometry.gridCutoff > 0.2 || (technique.gridMode === "none" && technique.kvp > 85)) {
-    found.push("griglia");
-  }
-  if (!technique.shouldersRolledForward && analysis.geometry.beam !== "LL") found.push("scapole");
+  if ((context?.district && context.district !== "torace" ? false : technique.respiration === "LIBERO") || analysis.faults.includes("motion")) found.push("cinetico");
+  const gridWrong = districtExam
+    ? context?.requiresGrid === true
+      ? technique.gridMode === "none" || analysis.geometry.gridCutoff > 0.2
+      : context?.requiresGrid === false
+        ? technique.gridMode !== "none"
+        : analysis.geometry.gridCutoff > 0.2
+    : analysis.geometry.gridCutoff > 0.2 || (technique.gridMode === "none" && technique.kvp > 85);
+  if (gridWrong) found.push("griglia");
+  if (!districtExam && !technique.shouldersRolledForward && analysis.geometry.beam !== "LL") found.push("scapole");
   const chambers = technique.aecChambers;
   const centerOnly =
     technique.exposureMode === "aec" && chambers.center && !chambers.left && !chambers.right;
-  if (centerOnly) found.push("aec");
+  if (!districtExam && centerOnly) found.push("aec");
+  if (districtExam && context?.recommendedAEC === false && technique.exposureMode === "aec") found.push("aec");
   return found;
 }
 
