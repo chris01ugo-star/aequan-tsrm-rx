@@ -126,8 +126,18 @@ const LEGACY_REMOVED: Record<string, Partial<Acceptance>> = {
 };
 
 export function withMetalRemoved(acceptance: Acceptance, id: string): Partial<Acceptance> {
-  const removedMetals = [...new Set([...acceptance.removedMetals, id])];
-  return { removedMetals, ...(LEGACY_REMOVED[id] ?? {}) };
+  return withMetalsRemoved(acceptance, [id]);
+}
+
+/** Un solo aggiornamento: più oggetti tolti insieme, altrimenti l’ultimo id copre gli altri. */
+export function withMetalsRemoved(acceptance: Acceptance, ids: string[]): Partial<Acceptance> {
+  const removedMetals = [...new Set([...acceptance.removedMetals, ...ids])];
+  const legacy = ids.reduce<Partial<Acceptance>>((patch, id) => ({ ...patch, ...(LEGACY_REMOVED[id] ?? {}) }), {});
+  return {
+    removedMetals,
+    ...legacy,
+    inspectedZones: ["neck", "chest", "clothing", "pockets", "wrists"],
+  };
 }
 
 export function withMetalRestored(acceptance: Acceptance, id: string): Partial<Acceptance> {

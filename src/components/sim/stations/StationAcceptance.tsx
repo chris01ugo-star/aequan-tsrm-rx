@@ -14,7 +14,7 @@ import {
   metalStillOn,
   pregnancyApplicable,
   removedMetalIds,
-  withMetalRemoved,
+  withMetalsRemoved,
   withMetalRestored,
   type Acceptance,
 } from "@/components/sim/examSession";
@@ -152,18 +152,12 @@ export function StationAcceptance({
           ) : null}
 
           {current === 2 ? (
-            <StationCard step={3} title="Oggetti metallici" subtitle="Controlla una zona e fai togliere ciò che è radiopaco" done={checks[2]}>
+            <StationCard step={3} title="Cosa ha addosso" subtitle="Togli solo ciò che il fascio del torace attraverserebbe" done={checks[2]}>
               <MetalInspectionPanel
                 mode={mode}
                 metals={metals}
-                inspected={acceptance.inspectedZones}
                 removed={removed}
-                onInspect={(zone) =>
-                  onChange({
-                    inspectedZones: acceptance.inspectedZones.includes(zone) ? acceptance.inspectedZones : [...acceptance.inspectedZones, zone],
-                  })
-                }
-                onRemove={(id) => onChange(withMetalRemoved(acceptance, id))}
+                onCommit={(ids) => onChange(withMetalsRemoved(acceptance, ids))}
                 onRestore={(id) => onChange(withMetalRestored(acceptance, id))}
               />
             </StationCard>

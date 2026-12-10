@@ -78,7 +78,7 @@ export function acceptanceLesson(acceptance: Acceptance, clinical: ClinicalCase)
   if (metalStillOn(acceptance, clinical)) {
     return {
       tone: "watch",
-      text: "Ha ancora addosso oggetti nel campo del torace. Catenina, bottoni o orologio possono coprire la base dove cerchi la polmonite. Si tolgono prima di posizionare.",
+      text: "Guarda cosa il fascio attraverserebbe. Il metallo lì diventa un’ombra bianca e può coprire proprio la base dove cerchi la polmonite. Quello fuori dal torace può restare.",
     };
   }
   if (!acceptance.protection) {
