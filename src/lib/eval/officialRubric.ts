@@ -1,6 +1,7 @@
 import { DRL_CHEST_PA } from "@/lib/rxPhysics";
 import type { BodyDistrict, ExamConduct, Finding, ScoreSection } from "@/types/rx";
 import { districtTeaching } from "@/data/districtTeaching";
+import type { ItemDScore } from "@/lib/eval/itemD";
 import { clampScore, round1 } from "@/lib/eval/review";
 
 export function officialItems(
@@ -9,11 +10,7 @@ export function officialItems(
     positioning: ScoreSection;
     dose: ScoreSection;
     artifacts: ScoreSection;
-    kvpPoints: number;
-    gridPoints: number;
-    focalPoints: number;
-    kvpFindings: Finding[];
-    gridFindings: Finding[];
+    itemD: ItemDScore;
     imageFindings: Finding[];
     cumulativeDap: number;
     dap: number;
@@ -88,17 +85,19 @@ export function officialItems(
     })),
   };
 
-  const dRaw = parts.kvpPoints + parts.gridPoints + Math.max(0, parts.focalPoints);
+  const { kvp, grid, focal } = parts.itemD;
+  const dRaw = kvp.points + grid.points + focal.points;
+  const dFindings = [...kvp.findings, ...grid.findings, ...focal.findings];
   const itemD: ScoreSection = {
     id: "D",
     title: "Item D — Apparecchiature e parametri espositivi",
     max: 5,
     score: clampScore(dRaw * (5 / 6), 5),
-    findings: [...parts.kvpFindings, ...parts.gridFindings, ...parts.imageFindings.slice(0, 2)],
+    findings: [...dFindings, ...parts.imageFindings.filter((finding) => !dFindings.includes(finding)).slice(0, 1)],
     lines: [
-      { label: "kVp", points: round1(parts.kvpPoints * (5 / 6)), max: round1(3.5 * (5 / 6)) },
-      { label: "Griglia", points: round1(parts.gridPoints * (5 / 6)), max: round1(1.5 * (5 / 6)) },
-      { label: "Macchia focale", points: round1(Math.max(0, parts.focalPoints) * (5 / 6)), max: round1(5 / 6) },
+      { label: "kVp", points: round1(kvp.points * (5 / 6)), max: round1(3.5 * (5 / 6)) },
+      { label: "Griglia", points: round1(grid.points * (5 / 6)), max: round1(1.5 * (5 / 6)) },
+      { label: "Macchia focale", points: round1(focal.points * (5 / 6)), max: round1(5 / 6) },
     ],
   };
 

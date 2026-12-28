@@ -354,7 +354,7 @@ export function composeOsce(
       dose -= 12;
       codes.push("ERR_DOSE_GRID_MISSING");
       doseNotes.push("Griglia omessa: la radiazione diffusa riduce il contrasto su questo spessore.");
-    } else doseNotes.push("Griglia inserita: radiazione diffusa ridotta e contrasto recuperato.");
+    } else if (dosimetry.gridCutoff <= 0.2) doseNotes.push("Griglia inserita: radiazione diffusa ridotta e contrasto recuperato.");
     if (technique.exposureMode === "aec" && !laterals && examContext.recommendedAEC === undefined) dose -= 8;
   } else {
     if (technique.exposureMode === "aec" && !laterals) dose -= 8;

@@ -1,5 +1,5 @@
-import { districtGuide, type DistrictGuide } from "@/data/anatomyPresets";
-import type { BodyDistrict, ClinicalCase, MarkerSide } from "@/types/rx";
+import { districtGuide, presetForDistrict, referenceGridMode, type DistrictGuide } from "@/data/anatomyPresets";
+import type { BodyDistrict, ClinicalCase, GridMode, MarkerSide } from "@/types/rx";
 
 /**
  * Lessico didattico per distretto. I valori numerici non stanno qui:
@@ -183,6 +183,8 @@ export type CaseTargets = {
   kvp: [number, number];
   mas: [number, number];
   grid: boolean;
+  /** Focale della griglia di riferimento, o assente. */
+  gridMode: GridMode;
   aec: boolean;
   fineFocus: boolean;
   /** Incidenze previste, nell'ordine del caso. */
@@ -194,6 +196,14 @@ export type CaseTargets = {
 /** Riferimenti del torace PA adulto, usati quando il caso non riporta i propri. */
 const CHEST_KVP: [number, number] = [110, 125];
 const CHEST_MAS: [number, number] = [1.5, 8];
+
+/** Intervallo di kVp del caso; senza, quello del torace o il valore del preset ±5%. */
+export function referenceKvp(source: { district?: BodyDistrict; targetKvpRange?: [number, number] }): [number, number] {
+  if (source.targetKvpRange) return source.targetKvpRange;
+  if (districtOf(source) === "torace") return CHEST_KVP;
+  const { refKv } = presetForDistrict(source.district);
+  return [Math.round(refKv * 0.95), Math.round(refKv * 1.05)];
+}
 
 function requestedSide(clinical: ClinicalCase): CaseTargets["side"] {
   const text = `${clinical.title} ${clinical.indication} ${clinical.history}`;
@@ -207,9 +217,10 @@ export function caseTargets(clinical: ClinicalCase): CaseTargets {
   const views = clinical.builtInImages ? Object.keys(clinical.builtInImages) : ["PA", "LL"];
   return {
     guide: districtGuide(clinical),
-    kvp: clinical.targetKvpRange ?? CHEST_KVP,
+    kvp: referenceKvp(clinical),
     mas: clinical.targetMasRange ?? CHEST_MAS,
-    grid: clinical.requiresGrid ?? true,
+    grid: referenceGridMode(clinical) !== "none",
+    gridMode: referenceGridMode(clinical),
     aec: clinical.recommendedAEC ?? true,
     fineFocus: clinical.recommendedFocus !== "grosso",
     views,

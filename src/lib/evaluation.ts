@@ -12,8 +12,8 @@ export { presentArtifacts, type RejectedExposure } from "@/lib/eval/review";
  * Assembla il referto. Item A–G arrivano da `officialItems`.
  * I sei pilastri e i sei Never Event arrivano solo da `composeOsce`.
  * Le sezioni di acquisizione arrivano da `scoreAcquisition`: rubrica toracica,
- * oppure rubrica di distretto. L'Item D legge comunque kVp, griglia e fuoco
- * della rubrica toracica, come prima della separazione.
+ * oppure rubrica di distretto. L'Item D legge kVp, griglia e macchia focale
+ * di riferimento del caso attivo.
  */
 export function evaluateExam(
   technique: Technique,
@@ -68,11 +68,7 @@ export function evaluateExam(
     positioning: scored.positioning,
     dose: scored.dose,
     artifacts,
-    kvpPoints: scored.kvp.points,
-    gridPoints: scored.gridPoints,
-    focalPoints: scored.focalPoints,
-    kvpFindings: scored.kvp.findings,
-    gridFindings: scored.gridFindings,
+    itemD: scored.itemD,
     imageFindings: scored.image.findings,
     cumulativeDap,
     dap: dosimetry.dapDGyCm2,

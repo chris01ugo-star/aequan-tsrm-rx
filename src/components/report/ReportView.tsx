@@ -13,6 +13,7 @@ import { rejectLabel } from "@/lib/rejectAnalysis";
 import { caseTargets, districtTeaching } from "@/data/districtTeaching";
 import { deterministicDebrief, type TutorDebrief, type TutorRequest } from "@/lib/tutorDebrief";
 import { formatNum } from "@/lib/number";
+import { gridCutoff, toRoomGeometry } from "@/lib/rxGeometry";
 import type { Dosimetry, Evaluation, ExposureShot, PillarStatus, RejectReason, Technique } from "@/types/rx";
 
 export function ReportView({
@@ -339,12 +340,15 @@ function rationaleOf(technique: Technique, dose: Dosimetry | null, breathHeld: b
           : `Distanza compresa nel riferimento di ${span(guide.sidCm)} cm: ingrandimento geometrico e penombra sono contenuti.`,
   });
   const gridIn = technique.gridMode !== "none";
+  const cutoff = gridCutoff(toRoomGeometry(technique)).factor > 0.2;
   rows.push({
-    parameter: gridIn ? "Griglia inserita" : "Griglia non inserita",
+    parameter: gridIn ? `Griglia focalizzata ${technique.gridMode === "focused_180" ? 180 : 100} cm` : "Griglia non inserita",
     text:
       gridIn === grid
         ? grid
-          ? "Scelta coerente con lo spessore del distretto: la griglia assorbe la radiazione diffusa e recupera contrasto."
+          ? cutoff
+            ? "Griglia indicata, ma non allineata alla geometria del fascio: le lamelle assorbono radiazione primaria e producono grid cutoff, con perdita di uniformità."
+            : "Scelta coerente con lo spessore del distretto: la griglia assorbe la radiazione diffusa e recupera contrasto."
           : "Scelta coerente con lo spessore ridotto del distretto: si evita un incremento di dose privo di beneficio."
         : `Scelta non coerente con il distretto: ${teaching.grid}.`,
   });

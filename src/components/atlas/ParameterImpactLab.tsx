@@ -15,7 +15,7 @@ import {
   type AtlasEntry,
   type AtlasProjection,
 } from "@/data/radiologicalAtlas";
-import { presetForDistrict } from "@/data/anatomyPresets";
+import { presetForDistrict, referenceGridMode } from "@/data/anatomyPresets";
 import { DEFAULT_TECHNIQUE } from "@/data/cases";
 import { armCasePlates } from "@/lib/imageStore";
 import { formatNum } from "@/lib/number";
@@ -56,7 +56,6 @@ function optimalTechnique(clinical: ClinicalCase): Technique {
   const preset = presetForDistrict(clinical.district);
   const slots = Object.keys(clinical.builtInImages ?? {});
   const projection = slots.includes("PA") ? "PA" : slots.includes("AP") ? "AP" : slots.includes("LL") ? "LL" : preset.id === "chest-pa" ? "PA" : "AP";
-  const gridMode = clinical.builtInImages ? (clinical.requiresGrid ? "focused_100" : "none") : preset.gridMode;
   return clampTechnique({
     ...DEFAULT_TECHNIQUE,
     projection,
@@ -64,7 +63,7 @@ function optimalTechnique(clinical: ClinicalCase): Technique {
     kvp: spanMid(clinical.targetKvpRange, preset.refKv),
     mas: spanMid(clinical.targetMasRange, preset.refMas),
     dff: spanMid(clinical.targetSidCm, preset.refSidCm),
-    gridMode,
+    gridMode: referenceGridMode(clinical),
     patientRotationDeg: 0,
     centeringOffsetXCm: 0,
     centeringOffsetYCm: 0,
@@ -86,7 +85,7 @@ function referenceTechnique(clinical: ClinicalCase): Technique {
     kvp: clinical.targetKvpRange?.[0] ?? DEFAULT_TECHNIQUE.kvp,
     mas: clinical.targetMasRange?.[0] ?? DEFAULT_TECHNIQUE.mas,
     dff: clinical.targetSidCm?.[0] ?? DEFAULT_TECHNIQUE.dff,
-    gridMode: clinical.requiresGrid ? "focused_180" : DEFAULT_TECHNIQUE.gridMode,
+    gridMode: clinical.requiresGrid ? referenceGridMode(clinical) : DEFAULT_TECHNIQUE.gridMode,
     patientRotationDeg: 0,
   });
 }

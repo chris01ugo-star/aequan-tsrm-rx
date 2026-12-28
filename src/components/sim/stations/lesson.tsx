@@ -2,6 +2,7 @@ import { expectedDistrict, metalStillOn, pregnancyApplicable, type Acceptance } 
 import { getCase } from "@/data/cases";
 import { caseTargets, districtTeaching } from "@/data/districtTeaching";
 import { formatNum } from "@/lib/number";
+import { gridCutoff, toRoomGeometry } from "@/lib/rxGeometry";
 import type { ClinicalCase, Technique } from "@/types/rx";
 
 export function Teach({ tone = "now", text }: { tone?: "now" | "watch" | "ready"; text: string }) {
@@ -265,6 +266,16 @@ export function consoleLesson(
     return {
       tone: "watch",
       text: `Griglia inserita: ${district.grid}. ${sentence(district.on)} l'esposizione si esegue fuori griglia.`,
+    };
+  }
+  const cutoff = gridCutoff(toRoomGeometry(technique));
+  if (grid && cutoff.factor > 0.2) {
+    const focal = technique.gridMode === "focused_180" ? 180 : 100;
+    return {
+      tone: "watch",
+      text: cutoff.defocus
+        ? `Griglia focalizzata a ${focal} cm impiegata a DFF ${formatNum(technique.dff, 0)} cm: la divergenza del fascio non corrisponde all'inclinazione delle lamelle, che assorbono radiazione primaria ai bordi del campo (grid cutoff). La focale della griglia deve corrispondere alla DFF.`
+        : "L'inclinazione medio-laterale del tubo rispetto alle lamelle determina un grid cutoff asimmetrico: un lato dell'immagine risulta sottoesposto. Riallineare il raggio centrale alla griglia.",
     };
   }
   if (fineFocus && technique.focal === "GROSSA") {

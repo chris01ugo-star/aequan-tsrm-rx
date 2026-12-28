@@ -216,6 +216,17 @@ export function presetForDistrict(district?: BodyDistrict): AnatomyPreset {
   return presetById("chest-pa");
 }
 
+/**
+ * Griglia di riferimento. `requiresGrid` del caso prevale sul preset; la focale resta
+ * quella del preset (180 cm allo stativo per il torace, 100 cm per gli altri distretti spessi).
+ */
+export function referenceGridMode(source?: { district?: BodyDistrict; requiresGrid?: boolean }): GridMode {
+  const preset = presetForDistrict(source?.district).gridMode;
+  if (source?.requiresGrid === false) return "none";
+  if (source?.requiresGrid === true && preset === "none") return "focused_100";
+  return preset;
+}
+
 /** DRL del preset in dGy·cm², l'unità mostrata in console. */
 export function presetDrlDGyCm2(preset: AnatomyPreset): number {
   return preset.drlDapGyCm2 * 10;

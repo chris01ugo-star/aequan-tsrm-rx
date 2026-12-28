@@ -12,6 +12,7 @@ import { formatNum } from "@/lib/number";
 import { playExposureCue, playVoiceCue } from "@/lib/rxAudio";
 import { aecBlocksExposure } from "@/lib/rxPhysics";
 import type {
+  GridMode,
   AecDensityStep,
   Analysis,
   ClinicalCase,
@@ -226,14 +227,13 @@ export function StationConsole({
               <Labeled label="Griglia antidiffusione">
                 <Segmented
                   label="Griglia"
-                  value={technique.gridMode === "none" ? "none" : "in"}
+                  value={technique.gridMode}
                   options={[
-                    ["in", "Inserita"],
-                    ["none", "Non inserita"],
-                  ]}
-                  onChange={(modeId) =>
-                    onTechnique(modeId === "none" ? { gridMode: "none", grid: false } : { gridMode: "focused_100", grid: true })
-                  }
+                    ["none", "Assente"],
+                    ["focused_100", "Foc. 100 cm"],
+                    ["focused_180", "Foc. 180 cm"],
+                  ] as [GridMode, string][]}
+                  onChange={(gridMode) => onTechnique({ gridMode, grid: gridMode !== "none" })}
                 />
               </Labeled>
               <Labeled label="Camere di ionizzazione AEC">

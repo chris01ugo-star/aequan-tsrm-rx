@@ -1,66 +1,11 @@
 import { formatNum } from "@/lib/number";
 import { defectsOf, rejectLabel } from "@/lib/rejectAnalysis";
 import { computeRoomMetrics, toRoomGeometry } from "@/lib/rxGeometry";
+import { scoreItemD, type ItemDScore } from "@/lib/eval/itemD";
 import { DRL_CHEST_PA } from "@/lib/rxPhysics";
 import type { ExamContext } from "@/lib/osceEvaluation";
 import type { Analysis, Dosimetry, ExamConduct, Finding, GeometryEvidence, ScoreSection, Technique } from "@/types/rx";
 import { clampScore, drlBand as band, exposurePoints, round1, signed, type RejectedExposure } from "@/lib/eval/review";
-
-function kvpPoints(kvp: number): { points: number; findings: Finding[] } {
-  if (kvp >= 110 && kvp <= 125) {
-    return {
-      points: 3.5,
-      findings: [
-        {
-          level: "ok",
-          text: `kVp ${formatNum(kvp, 0)}: scala dei grigi lunga, penetrazione mediastinica adeguata al torace adulto (riferimento 110–125).`,
-        },
-      ],
-    };
-  }
-  if (kvp >= 104 && kvp <= 129) {
-    return {
-      points: 2.6,
-      findings: [
-        {
-          level: "warn",
-          text: `kVp ${formatNum(kvp, 0)} accettabile ma esterno all'intervallo di riferimento 110–125. Il contrasto del torace non è quello di riferimento.`,
-        },
-      ],
-    };
-  }
-  if (kvp < 96) {
-    return {
-      points: 0.4,
-      findings: [
-        {
-          level: "error",
-          text: `kVp ${formatNum(kvp, 0)} troppo basso: contrasto elevato e scarsa penetrazione del mediastino e dello spazio retrocardiaco. Il parenchima retrocardiaco e i contorni cardiaci perdono dettaglio; il compenso con i mAs incrementa la dose.`,
-        },
-      ],
-    };
-  }
-  if (kvp > 134) {
-    return {
-      points: 0.3,
-      findings: [
-        {
-          level: "error",
-          text: `kVp ${formatNum(kvp, 0)} eccessivo: il contrasto del soggetto si riduce e gli addensamenti tenui perdono risalto; a mAs invariati la fluenza al detettore cresce in misura più che proporzionale alla tensione.`,
-        },
-      ],
-    };
-  }
-  return {
-    points: 1.4,
-    findings: [
-      {
-        level: "warn",
-        text: `kVp ${formatNum(kvp, 0)} esterno all'intervallo 110–125 kVp: penetrazione del mediastino e scala di contrasto non corrispondono al riferimento.`,
-      },
-    ],
-  };
-}
 
 function aecFindings(technique: Technique): Finding[] {
   if (technique.exposureMode !== "aec") return [];
@@ -97,41 +42,8 @@ function fits(value: number, range: [number, number] | undefined, slack = 0): bo
 }
 
 /**
- * L'Item D assegna i punti con la tabella del torace anche agli altri distretti: il livello
- * resta quello del punteggio, il testo riporta il riferimento del caso e dichiara la scala usata.
- */
-function districtItemDText(technique: Technique, context: ExamContext, level: Finding["level"]): Finding {
-  const range = context.targetKvpRange;
-  const kvp = formatNum(technique.kvp, 0);
-  const scale = "Il punteggio dell'Item D è calcolato sulla tabella di esposizione del torace.";
-  if (!range) return { level, text: `kVp ${kvp}. ${scale}` };
-  const reference = `riferimento del distretto ${formatNum(range[0], 0)}–${formatNum(range[1], 0)}`;
-  const effect =
-    technique.kvp < range[0]
-      ? `inferiore al ${reference}: la penetrazione si riduce e il compenso con i mAs incrementa la dose.`
-      : technique.kvp > range[1]
-        ? `superiore al ${reference}: il contrasto tra osso e parti molli si riduce.`
-        : `compreso nel ${reference}: penetrazione e contrasto adeguati.`;
-  return { level, text: `kVp ${kvp}, ${effect} ${scale}` };
-}
-
-function districtItemDGrid(technique: Technique, context: ExamContext, level: Finding["level"]): Finding {
-  const inserted = technique.gridMode !== "none";
-  const text = context.requiresGrid
-    ? inserted
-      ? "Griglia inserita, indicata per lo spessore del distretto: radiazione diffusa ridotta. Verificare la corrispondenza tra focale e DFF, per evitare il grid cutoff."
-      : "Griglia non inserita: lo spessore del distretto genera radiazione diffusa che riduce il contrasto."
-    : inserted
-      ? "Griglia inserita su un distretto di spessore ridotto: incremento di dose senza guadagno di contrasto."
-      : "Esposizione fuori griglia, appropriata allo spessore ridotto del distretto.";
-  return { level, text };
-}
-
-/**
- * Due rubriche di acquisizione, una sola eseguita per le sezioni visibili.
- * kVp, griglia e fuoco della rubrica toracica si calcolano sempre: l'Item D li legge
- * anche sugli altri distretti. Posizione, dose e testo immagine del torace
- * si calcolano solo se l'esame è un torace; altrimenti le produce la rubrica di distretto.
+ * Due rubriche di acquisizione per le sezioni visibili: torace oppure distretto.
+ * kVp, griglia e macchia focale (Item D) sono comuni e leggono i riferimenti del caso.
  */
 export function scoreAcquisition(
   technique: Technique,
@@ -145,86 +57,19 @@ export function scoreAcquisition(
   image: ScoreSection;
   positioning: ScoreSection;
   dose: ScoreSection;
-  kvp: { points: number; findings: Finding[] };
-  gridPoints: number;
-  gridFindings: Finding[];
-  focalPoints: number;
+  itemD: ItemDScore;
 } {
   const { dosimetry, geometry, collimation, faults } = analysis;
-  const kvp = kvpPoints(technique.kvp);
-  const gridFindings: Finding[] = [];
-  let gridPoints = 1.5;
+  const itemD = scoreItemD(technique, geometry, dosimetry, examContext);
+  const { kvp, grid, focal } = itemD;
   const cutoff = geometry.gridCutoff;
-  if (technique.gridMode === "none") {
-    gridPoints = technique.kvp > 85 ? 0.2 : 0.8;
-    gridFindings.push({
-      level: technique.kvp > 85 ? "error" : "warn",
-      text:
-        technique.kvp > 85
-          ? "Griglia rimossa con kVp alto: la radiazione diffusa non è controllata e il contrasto del torace si riduce."
-          : "Griglia rimossa: a bassa tensione la radiazione diffusa è minore, ma il torace PA dell'adulto richiede una griglia focalizzata.",
-    });
-  } else if (cutoff > 0.2) {
-    gridPoints = 0.25;
-    const why =
-      geometry.gridCutoffAsymmetry !== 0
-        ? "disallineamento trasversale rispetto alle lamelle"
-        : technique.gridMode === "focused_100"
-          ? "griglia focalizzata a 100 cm usata fuori fuoco"
-          : "griglia focalizzata a 180 cm usata sotto i 140 cm di DFF";
-    gridFindings.push({
-      level: "error",
-      text: `Grid cutoff (fattore ${formatNum(cutoff, 2)}): ${why}. Bande di attenuazione periferica e perdita di uniformità.`,
-    });
-  } else if (technique.gridMode === "focused_180" && technique.dff >= 160) {
-    gridFindings.push({
-      level: "ok",
-      text: `Griglia focalizzata 180 cm, rapporto 12:1, Bucky ×${formatNum(dosimetry.buckyFactor, 0)}. DFF ${formatNum(technique.dff, 0)} cm compresa nell'intervallo focale: radiazione diffusa ridotta, cutoff assente.`,
-    });
-  } else if (technique.gridMode === "focused_100") {
-    gridPoints = 0.9;
-    gridFindings.push({
-      level: "warn",
-      text: "Griglia focalizzata 100 cm, rapporto 10:1. È a fuoco solo vicino a 100 cm e non è la griglia del teleradiografo a 180 cm.",
-    });
-  } else {
-    gridPoints = 1;
-    gridFindings.push({
-      level: "warn",
-      text: `Griglia ${technique.gridMode === "focused_180" ? "180 cm" : "inserita"} senza cutoff evidente, ma la DFF non è quella di fuoco del torace eretto.`,
-    });
-  }
-
-  const focalFindings: Finding[] = [];
-  let focalPoints = 1;
-  if (technique.focal === "FINE") {
-    focalFindings.push({
-      level: "ok",
-      text: "Macchia focale fine 0,6 mm: penombra geometrica trascurabile alla DFF del torace.",
-    });
-  } else if (technique.dff >= 170) {
-    focalPoints = 0.6;
-    focalFindings.push({
-      level: "warn",
-      text: "Macchia focale grossa 1,2 mm. A DFF lunga la penombra è contenuta, ma sul torace si preferisce il fuoco fine.",
-    });
-  } else {
-    focalPoints = 0.3;
-    focalFindings.push({
-      level: "error",
-      text: "Fuoco grosso e DFF breve: la penombra (Ug = f · OID / SOD) riduce la definizione dei contorni vascolari e dei margini delle lesioni.",
-    });
-  }
 
   if (!chestExam) {
     return {
-      image: districtImage(technique, dosimetry, conduct, examContext),
+      image: districtImage(technique, dosimetry, conduct, examContext, itemD),
       positioning: districtPosition(technique, conduct, examContext),
       dose: districtDose(technique, dosimetry, shotCount, cumulativeDap, examContext),
-      kvp: { points: kvp.points, findings: [districtItemDText(technique, examContext, kvp.findings[0].level)] },
-      gridPoints,
-      gridFindings: [districtItemDGrid(technique, examContext, gridFindings[0].level)],
-      focalPoints,
+      itemD,
     };
   }
 
@@ -255,8 +100,8 @@ export function scoreAcquisition(
     ...kvp.findings,
     ...exposure.findings,
     ...aecFindings(technique),
-    ...gridFindings,
-    ...focalFindings,
+    ...grid.findings,
+    ...focal.findings,
     ...sharpFindings,
   ];
   if (
@@ -277,15 +122,15 @@ export function scoreAcquisition(
     title: "Parametri di acquisizione e qualità dell'immagine",
     max: 10,
     score: clampScore(
-      kvp.points + exposure.points + gridPoints + focalPoints + sharpPoints,
+      kvp.points + exposure.points + grid.points + focal.points + sharpPoints,
       10,
     ),
     findings: imageFindings,
     lines: [
       { label: "kVp e penetrazione", points: round1(kvp.points), max: 3.5 },
       { label: "Esposizione ed EI", points: round1(exposure.points), max: 3 },
-      { label: "Griglia", points: round1(gridPoints), max: 1.5 },
-      { label: "Macchia focale", points: round1(focalPoints), max: 1 },
+      { label: "Griglia", points: round1(grid.points), max: 1.5 },
+      { label: "Macchia focale", points: round1(focal.points), max: 1 },
       { label: "Nitidezza", points: round1(Math.max(0, sharpPoints)), max: 1 },
     ],
   };
@@ -572,7 +417,7 @@ export function scoreAcquisition(
       { label: "Ottimizzazione", points: round1(Math.max(0, optim)), max: 2 },
     ],
   };
-  return { image, positioning, dose, kvp, gridPoints, gridFindings, focalPoints };
+  return { image, positioning, dose, itemD };
 }
 
 function districtImage(
@@ -580,52 +425,12 @@ function districtImage(
   dosimetry: Dosimetry,
   conduct: ExamConduct,
   examContext: ExamContext,
+  { kvp, grid, focal }: ItemDScore,
 ): ScoreSection {
-  const findings: Finding[] = [];
-  const range = examContext.targetKvpRange;
-  const kvp = technique.kvp;
-  let kvpScore = 0.4;
-  if (range && kvp >= range[0] && kvp <= range[1]) {
-    kvpScore = 3.5;
-    findings.push({ level: "ok", text: `kVp ${formatNum(kvp, 0)} dentro ${range[0]}–${range[1]} per questo distretto.` });
-  } else if (range && fits(kvp, range, 8)) {
-    kvpScore = 2.6;
-    findings.push({ level: "warn", text: `kVp ${formatNum(kvp, 0)} vicino ma fuori da ${range[0]}–${range[1]}.` });
-  } else {
-    findings.push({
-      level: "error",
-      text: `kVp ${formatNum(kvp, 0)} distante dal riferimento ${range ? `${range[0]}–${range[1]}` : "del distretto"}. Penetrazione e scala di contrasto non sono adeguate a questo esame.`,
-    });
-  }
+  const findings: Finding[] = [...kvp.findings];
   const exposure = exposurePoints(dosimetry.ei, dosimetry.di, true);
   findings.push(...exposure.findings);
-  let gridPoints = 1.5;
-  if (examContext.requiresGrid) {
-    if (technique.gridMode === "none") {
-      gridPoints = 0.2;
-      findings.push({ level: "error", text: "Griglia rimossa: su questo spessore la radiazione diffusa riduce il contrasto." });
-    } else {
-      findings.push({ level: "ok", text: "Griglia inserita, come richiesto dallo spessore del distretto." });
-    }
-  } else if (technique.gridMode === "none") {
-    findings.push({ level: "ok", text: "Fuori griglia: corretto per polso, piede e caviglia. L'inserimento incrementerebbe la dose senza beneficio." });
-  } else {
-    gridPoints = 0.2;
-    findings.push({ level: "error", text: "Griglia su un'estremità: incremento di dose non giustificato da un guadagno di contrasto." });
-  }
-  let focalPoints = 1;
-  if (examContext.recommendedFocus === "fine") {
-    if (technique.focal === "FINE") findings.push({ level: "ok", text: "Fuoco fine: penombra contenuta sull'estremità." });
-    else {
-      focalPoints = 0.3;
-      findings.push({ level: "error", text: "Fuoco grosso su un segmento sottile: la penombra sfoca le corticali." });
-    }
-  } else if (technique.focal === "FINE") {
-    focalPoints = 0.8;
-    findings.push({ level: "ok", text: "Fuoco fine accettabile anche dove il riferimento è il fuoco grosso." });
-  } else {
-    findings.push({ level: "ok", text: "Fuoco grosso coerente con lo spessore del distretto." });
-  }
+  findings.push(...grid.findings, ...focal.findings);
   const held = conduct.practice?.breathCommandGiven === true;
   let sharpPoints = 1;
   if (held) {
@@ -654,13 +459,13 @@ function districtImage(
     id: "image",
     title: "Parametri di acquisizione e qualità dell'immagine",
     max: 10,
-    score: clampScore(kvpScore + exposure.points + gridPoints + focalPoints + sharpPoints, 10),
+    score: clampScore(kvp.points + exposure.points + grid.points + focal.points + sharpPoints, 10),
     findings,
     lines: [
-      { label: "kVp e penetrazione", points: round1(kvpScore), max: 3.5 },
+      { label: "kVp e penetrazione", points: round1(kvp.points), max: 3.5 },
       { label: "Esposizione ed EI", points: round1(exposure.points), max: 3 },
-      { label: "Griglia", points: round1(gridPoints), max: 1.5 },
-      { label: "Macchia focale", points: round1(focalPoints), max: 1 },
+      { label: "Griglia", points: round1(grid.points), max: 1.5 },
+      { label: "Macchia focale", points: round1(focal.points), max: 1 },
       { label: "Nitidezza", points: round1(Math.max(0, sharpPoints)), max: 1 },
     ],
   };
@@ -825,7 +630,9 @@ function districtEvidence(
   rows.push({
     cause: technique.gridMode === "none" ? "Griglia fuori" : "Griglia inserita",
     evidence: district.requiresGrid
-      ? "Questo distretto richiede la griglia."
+      ? analysis.geometry.gridCutoff > 0.2
+        ? "Grid cutoff: la geometria del fascio non corrisponde alla focale o all'allineamento delle lamelle."
+        : "Questo distretto richiede la griglia."
       : "Questo distretto si esegue fuori griglia.",
   });
   rows.push({

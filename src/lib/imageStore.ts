@@ -3,7 +3,7 @@
  * se il database è bloccato. Il motore 2D legge i pixel già decodificati.
  */
 
-import { presetById, presetForDistrict } from "@/data/anatomyPresets";
+import { presetById, presetForDistrict, referenceGridMode } from "@/data/anatomyPresets";
 import type { BodyDistrict, ClinicalCase, GridMode, Projection } from "@/types/rx";
 
 export type ArtifactPreset = "none" | "metal_foreign_body" | "grid_lines_moire" | "double_exposure";
@@ -479,7 +479,7 @@ export async function armCasePlates(clinical: ClinicalCase): Promise<void> {
     invertSource: false,
     artifactPreset: "none",
     drlDapGyCm2: clinical.drlDap ? clinical.drlDap / 10 : preset.drlDapGyCm2,
-    referenceGrid: clinical.requiresGrid ? "focused_100" : "none",
+    referenceGrid: referenceGridMode(clinical),
     slots,
   };
   transientArmed = true;
