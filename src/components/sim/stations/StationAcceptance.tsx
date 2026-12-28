@@ -27,6 +27,7 @@ import {
   mentionsPriorStudies,
   patientProfileOf,
   type PatientMilestones,
+  type PatientReplySource,
   type PatientTurn,
 } from "@/lib/patientChat";
 import { districtTeaching } from "@/data/districtTeaching";
@@ -369,6 +370,8 @@ function PatientChat({
   const [documents, setDocuments] = useState(acceptance.documents);
   const [note, setNote] = useState("");
   const [waiting, setWaiting] = useState(false);
+  const [lastSource, setLastSource] = useState<PatientReplySource>();
+  const [lastFallbackReason, setLastFallbackReason] = useState<string>();
   const requestRef = useRef<AbortController | null>(null);
   const closeTimerRef = useRef<number | undefined>(undefined);
   const threadRef = useRef<HTMLDivElement>(null);
@@ -457,21 +460,23 @@ function PatientChat({
     if (data.detectedMilestones.mobilityAndPainChecked) patch.tolerance = true;
     onChange(patch);
 
-    const reply = await fetchPatientReply(
+    const outcome = await fetchPatientReply(
       { caseId: request.caseId, history, userMessage, currentMilestones: request.currentMilestones },
       controller.signal,
     );
     if (controller.signal.aborted) return;
-    const spoken: PatientTurn[] = [...asked, { role: "patient", text: reply ?? data.reply }];
+    const spoken: PatientTurn[] = [...asked, { role: "patient", text: outcome.reply ?? data.reply }];
     requestRef.current = null;
     historyRef.current = spoken;
     setMessages(spoken);
+    setLastSource(outcome.source);
+    setLastFallbackReason(outcome.fallbackReason);
     setWaiting(false);
     releaseAfterReading();
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3" data-chat-source={lastSource} data-fallback-reason={lastFallbackReason}>
       <div ref={threadRef} className="flex h-[200px] flex-col gap-2 overflow-y-auto rounded-2xl bg-[#f5f7f6] p-3 rx-scroll" aria-live="polite">
         {messages.length === 0 ? (
           <p className="m-auto max-w-sm text-center text-[13px] leading-relaxed text-slate-500">

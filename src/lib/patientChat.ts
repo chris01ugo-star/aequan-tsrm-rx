@@ -50,10 +50,22 @@ export type PatientChatPayload = Omit<PatientChatRequest, "patientProfile"> & {
 
 export type PatientReplySource = "openai" | "local";
 
+/** Motivo per cui il server ha usato il motore locale. */
+export type FallbackReason =
+  | "missing_key"
+  | "rate_limited"
+  | "timeout"
+  | "openai_http_error"
+  | "openai_network_error"
+  | "filtered_technical_term"
+  | "empty_reply";
+
 export type PatientChatResponse = {
   reply: string;
   /** Origine del solo testo: verifiche, tono e chiarezza sono sempre deterministici. */
   source: PatientReplySource;
+  /** Presente soltanto quando `source` vale `local`. */
+  fallbackReason?: FallbackReason;
   detectedMilestones: PatientMilestones;
   communicationFeedback: {
     tone: PatientTone;
@@ -327,12 +339,20 @@ function recentTurns(turns: PatientTurn[]): PatientTurn[] {
   return turns.slice(-MAX_HISTORY_TURNS).map((turn) => ({ role: turn.role, text: turn.text.slice(0, MAX_MESSAGE_CHARS) }));
 }
 
-/** Oltre il limite del server (8 s): un server che non risponde non deve bloccare il colloquio. */
-const CLIENT_TIMEOUT_MS = 10_000;
+/** Oltre il limite del server (12 s): un server che non risponde non deve bloccare il colloquio. */
+const CLIENT_TIMEOUT_MS = 15_000;
 let chatSessionId = "";
 
-/** Chiede al server il testo della risposta. `null` in caso di errore: il chiamante usa la risposta locale. */
-export async function fetchPatientReply(payload: PatientChatPayload, signal: AbortSignal): Promise<string | null> {
+export type PatientReplyOutcome = {
+  /** `null` se la route non ha risposto: il chiamante usa la risposta locale. */
+  reply: string | null;
+  source: PatientReplySource;
+  /** Motivo del server, oppure `route_<stato HTTP>` o `route_unreachable` se la route non ha risposto. */
+  fallbackReason?: string;
+};
+
+/** Chiede al server il testo della risposta. Non genera mai eccezioni. */
+export async function fetchPatientReply(payload: PatientChatPayload, signal: AbortSignal): Promise<PatientReplyOutcome> {
   chatSessionId ||= `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -345,11 +365,12 @@ export async function fetchPatientReply(payload: PatientChatPayload, signal: Abo
       body: JSON.stringify({ ...payload, history: recentTurns(payload.history), sessionId: chatSessionId }),
       signal: controller.signal,
     });
-    if (!response.ok) return null;
+    if (!response.ok) return { reply: null, source: "local", fallbackReason: `route_${response.status}` };
     const data = (await response.json()) as Partial<PatientChatResponse> | null;
-    return typeof data?.reply === "string" && data.reply.trim() ? data.reply : null;
+    if (typeof data?.reply !== "string" || !data.reply.trim()) return { reply: null, source: "local", fallbackReason: "route_unreachable" };
+    return { reply: data.reply, source: data.source === "openai" ? "openai" : "local", fallbackReason: data.fallbackReason };
   } catch {
-    return null;
+    return { reply: null, source: "local", fallbackReason: "route_unreachable" };
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", abort);
