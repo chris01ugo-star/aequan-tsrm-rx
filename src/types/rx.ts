@@ -270,10 +270,9 @@ export type ClinicalCase = {
   /** Identità fittizia, da confrontare con quanto dichiara il paziente. */
   firstName: string;
   lastName: string;
-  /** Formato AAAA-MM-GG, coerente con `ageYears` nel 2026. */
+  /** Formato AAAA-MM-GG. L'età si ricava con `getAgeFromDob`, senza duplicarla nel caso. */
   birthDate: string;
   demographics: string;
-  ageYears: number;
   sex: string;
   weightKg: number;
   heightCm: number;

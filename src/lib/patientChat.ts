@@ -1,5 +1,5 @@
 import { CASES } from "@/data/cases";
-import { birthDateSpoken, patientFullName } from "@/lib/patientIdentity";
+import { birthDateSpoken, getAgeFromDob, patientFullName } from "@/lib/patientIdentity";
 import type { BodyDistrict, ClinicalCase } from "@/types/rx";
 
 /** Limiti condivisi tra modulo di chat e route: oltre questi valori la richiesta non è valida o viene troncata. */
@@ -269,7 +269,7 @@ export function patientProfileOf(clinical: ClinicalCase): PatientProfile {
   return {
     fullName: patientFullName(clinical),
     birthDate: birthDateSpoken(clinical),
-    ageYears: clinical.ageYears,
+    ageYears: getAgeFromDob(clinical.birthDate),
     sex: clinical.sex,
     weightKg: clinical.weightKg,
     heightCm: clinical.heightCm,

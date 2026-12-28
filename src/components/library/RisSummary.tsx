@@ -1,9 +1,9 @@
 import { TickMeter } from "@/components/ui/TickMeter";
-import { birthDateLabel } from "@/lib/patientIdentity";
+import { birthDateLabel, getAgeFromDob } from "@/lib/patientIdentity";
 import type { ClinicalCase } from "@/types/rx";
 
 export function RisSummary({ clinical }: { clinical: ClinicalCase }) {
-  const facts = [`${clinical.ageYears} anni`, clinical.sex, `${clinical.weightKg} kg`, `${clinical.heightCm} cm`];
+  const facts = [`${getAgeFromDob(clinical.birthDate)} anni`, clinical.sex, `${clinical.weightKg} kg`, `${clinical.heightCm} cm`];
   return (
     <div className="space-y-4 text-sm text-[#141a18]">
       <dl className="flex flex-wrap gap-x-8 gap-y-2">

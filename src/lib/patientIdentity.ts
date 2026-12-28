@@ -17,6 +17,26 @@ const MONTHS = [
   "dicembre",
 ];
 
+/** Giorno di calendario in Italia: server in UTC e browser in altri fusi ottengono la stessa data. */
+const CALENDAR_DAY = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Rome",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/**
+ * Anni compiuti alla data di riferimento, oggi se omessa. `dob` nel formato AAAA-MM-GG.
+ * Senza riferimento legge l'orologio: non chiamarla nel guscio statico della pagina.
+ */
+export function getAgeFromDob(dob: string, referenceDate: Date = new Date()): number {
+  const parts = CALENDAR_DAY.formatToParts(referenceDate);
+  const part = (type: string) => Number(parts.find((item) => item.type === type)?.value);
+  const [year, month, day] = dob.split("-").map(Number);
+  const birthdayReached = part("month") > month || (part("month") === month && part("day") >= day);
+  return part("year") - year - (birthdayReached ? 0 : 1);
+}
+
 export function patientFullName(patient: Identity): string {
   return `${patient.firstName} ${patient.lastName}`;
 }

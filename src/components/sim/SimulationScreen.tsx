@@ -14,7 +14,7 @@ import { CircleHelp, LogOut, Pause, Play, Timer, Volume2, VolumeX } from "lucide
 import { ghostBtn, primaryBtn } from "@/components/ui/buttons";
 import { Stepper } from "@/components/ui/Stepper";
 import { publishPatientRig } from "@/lib/room3dPatientGlb";
-import { birthDateLabel, patientFullName, patientInitials } from "@/lib/patientIdentity";
+import { birthDateLabel, getAgeFromDob, patientFullName, patientInitials } from "@/lib/patientIdentity";
 import { isRxAudioEnabled, setRxAudioEnabled, subscribeRxAudio } from "@/lib/rxAudio";
 import type { Analysis, ClinicalCase, ExposureShot, GrayWindow, RejectReason, SimMode, Technique } from "@/types/rx";
 
@@ -163,7 +163,7 @@ export function SimulationScreen({
             <span className="leading-tight">
               <span className="block text-[13px] font-semibold">{patientFullName(clinical)}</span>
               <span className="block text-[12px] text-slate-500">
-                {birthDateLabel(clinical)} · {clinical.ageYears} anni · {clinical.sex}
+                {birthDateLabel(clinical)} · {getAgeFromDob(clinical.birthDate)} anni · {clinical.sex}
               </span>
             </span>
           </span>
