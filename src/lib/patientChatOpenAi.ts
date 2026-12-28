@@ -3,7 +3,7 @@ import { patientFacts, type FallbackReason, type PatientChatRequest } from "@/li
 /** Solo server: legge la chiave API dall'ambiente. Non importare da componenti client. */
 
 const ENDPOINT = "https://api.openai.com/v1/chat/completions";
-const DEFAULT_MODEL = "gpt-4o-mini";
+const DEFAULT_MODEL = "gpt-6-luna";
 const TIMEOUT_MS = 12_000;
 const MAX_TOKENS = 180;
 const TEMPERATURE = 0.4;
