@@ -320,6 +320,8 @@ export type ClinicalCase = {
   quizPrompt?: string;
   quizChoices?: { id: QuizChoiceId; label: string }[];
   quizCorrect?: QuizChoiceId;
+  /** Spiegazione causa-effetto del quesito. Solo in modalità guidata. */
+  quizRationale?: string;
   teachingNote?: string;
   castTechnique?: boolean;
 };

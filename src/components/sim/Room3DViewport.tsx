@@ -559,7 +559,7 @@ export function Room3DViewport({
       >
         {failed ? (
           <p className="flex h-full items-center justify-center px-6 text-center text-sm text-[#5b6661]">
-            La sala 3D richiede WebGL, che questo browser non mette a disposizione.
+            La sala 3D richiede il supporto WebGL, non disponibile in questo browser.
           </p>
         ) : null}
 
@@ -568,7 +568,7 @@ export function Room3DViewport({
             rect={frames.axial}
             title="Vista dall'alto"
             subtitle="Piano assiale"
-            chips={[`Rotazione ${signedRotation}°`, `SID ${formatNum(technique.dff, 0)} cm`]}
+            chips={[`Rotazione ${signedRotation}°`, `DFF ${formatNum(technique.dff, 0)} cm`]}
             degrees={technique.patientRotationDeg}
             pxPerCm={scale(frames.axial, spans.axialRight, spans.axialUp)}
           />

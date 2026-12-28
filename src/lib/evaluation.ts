@@ -76,23 +76,24 @@ export function evaluateExam(
     imageFindings: scored.image.findings,
     cumulativeDap,
     dap: dosimetry.dapDGyCm2,
+    district: examContext.district,
   });
   const errors = official.sections.flatMap((section) =>
     section.findings.filter((finding) => finding.level === "error"),
   );
   const sessionNotes = [
-    conduct.practice?.breathCommandGiven === false ? "Comando vocale di apnea non registrato prima dello scatto." : "",
-    conduct.practice?.projectionMismatch ? "La lastra usata non corrisponde alla proiezione impostata in sala." : "",
+    conduct.practice?.breathCommandGiven === false ? "Comando vocale non registrato prima dell'esposizione." : "",
+    conduct.practice?.projectionMismatch ? "L'immagine acquisita non corrisponde alla proiezione impostata in sala." : "",
     conduct.practice?.shotCount && conduct.practice.shotCount > 1
-      ? `Scatti in sessione: ${conduct.practice.shotCount}.`
+      ? `Esposizioni in sessione: ${conduct.practice.shotCount}.`
       : "",
   ].filter(Boolean);
   const base =
     official.blocked
       ? `Criticità bloccante. ${official.blocking[0] ?? "Esito non superato."}`
       : errors.length === 0
-        ? "Percorso consegnabile per questo quesito. L'addensamento basale destro resta il reperto da riconoscere e la dose sta entro i DRL."
-        : `Errori principali: ${errors
+        ? "Esame coerente con il quesito, senza errori tecnici maggiori."
+        : `Rilievi principali: ${errors
             .slice(0, 3)
             .map((finding) => finding.text.replace(/\.$/, ""))
             .join(" · ")}.`;

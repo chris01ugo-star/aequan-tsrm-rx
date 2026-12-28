@@ -13,7 +13,7 @@ function kvpPoints(kvp: number): { points: number; findings: Finding[] } {
       findings: [
         {
           level: "ok",
-          text: `kVp ${formatNum(kvp, 0)}: scala dei grigi lunga, penetrazione mediastinica adeguata al torace adulto (bersaglio 110–125).`,
+          text: `kVp ${formatNum(kvp, 0)}: scala dei grigi lunga, penetrazione mediastinica adeguata al torace adulto (riferimento 110–125).`,
         },
       ],
     };
@@ -24,7 +24,7 @@ function kvpPoints(kvp: number): { points: number; findings: Finding[] } {
       findings: [
         {
           level: "warn",
-          text: `kVp ${formatNum(kvp, 0)} accettabile ma fuori dalla finestra ottimale 110–125. Il contrasto del torace non è quello di riferimento.`,
+          text: `kVp ${formatNum(kvp, 0)} accettabile ma esterno all'intervallo di riferimento 110–125. Il contrasto del torace non è quello di riferimento.`,
         },
       ],
     };
@@ -35,7 +35,7 @@ function kvpPoints(kvp: number): { points: number; findings: Finding[] } {
       findings: [
         {
           level: "error",
-          text: `kVp ${formatNum(kvp, 0)} troppo basso: contrasto elevato e scarsa penetrazione del mediastino e dello spazio retrocardiaco. L'addensamento basale e i contorni cardiaci perdono dettaglio.`,
+          text: `kVp ${formatNum(kvp, 0)} troppo basso: contrasto elevato e scarsa penetrazione del mediastino e dello spazio retrocardiaco. Il parenchima retrocardiaco e i contorni cardiaci perdono dettaglio; il compenso con i mAs incrementa la dose.`,
         },
       ],
     };
@@ -46,7 +46,7 @@ function kvpPoints(kvp: number): { points: number; findings: Finding[] } {
       findings: [
         {
           level: "error",
-          text: `kVp ${formatNum(kvp, 0)} eccessivo: l'immagine diventa piatta e grigia, il contrasto soggetto crolla e la dose sale con la quarta-quinta potenza della tensione.`,
+          text: `kVp ${formatNum(kvp, 0)} eccessivo: il contrasto del soggetto si riduce e gli addensamenti tenui perdono risalto; a mAs invariati la fluenza al detettore cresce in misura più che proporzionale alla tensione.`,
         },
       ],
     };
@@ -56,7 +56,7 @@ function kvpPoints(kvp: number): { points: number; findings: Finding[] } {
     findings: [
       {
         level: "warn",
-        text: `kVp ${formatNum(kvp, 0)} distante dal preset 110–125. Rivedi penetrazione e latitudine di grigi prima di consegnare.`,
+        text: `kVp ${formatNum(kvp, 0)} esterno all'intervallo 110–125 kVp: penetrazione del mediastino e scala di contrasto non corrispondono al riferimento.`,
       },
     ],
   };
@@ -97,6 +97,37 @@ function fits(value: number, range: [number, number] | undefined, slack = 0): bo
 }
 
 /**
+ * L'Item D assegna i punti con la tabella del torace anche agli altri distretti: il livello
+ * resta quello del punteggio, il testo riporta il riferimento del caso e dichiara la scala usata.
+ */
+function districtItemDText(technique: Technique, context: ExamContext, level: Finding["level"]): Finding {
+  const range = context.targetKvpRange;
+  const kvp = formatNum(technique.kvp, 0);
+  const scale = "Il punteggio dell'Item D è calcolato sulla tabella di esposizione del torace.";
+  if (!range) return { level, text: `kVp ${kvp}. ${scale}` };
+  const reference = `riferimento del distretto ${formatNum(range[0], 0)}–${formatNum(range[1], 0)}`;
+  const effect =
+    technique.kvp < range[0]
+      ? `inferiore al ${reference}: la penetrazione si riduce e il compenso con i mAs incrementa la dose.`
+      : technique.kvp > range[1]
+        ? `superiore al ${reference}: il contrasto tra osso e parti molli si riduce.`
+        : `compreso nel ${reference}: penetrazione e contrasto adeguati.`;
+  return { level, text: `kVp ${kvp}, ${effect} ${scale}` };
+}
+
+function districtItemDGrid(technique: Technique, context: ExamContext, level: Finding["level"]): Finding {
+  const inserted = technique.gridMode !== "none";
+  const text = context.requiresGrid
+    ? inserted
+      ? "Griglia inserita, indicata per lo spessore del distretto: radiazione diffusa ridotta. Verificare la corrispondenza tra focale e DFF, per evitare il grid cutoff."
+      : "Griglia non inserita: lo spessore del distretto genera radiazione diffusa che riduce il contrasto."
+    : inserted
+      ? "Griglia inserita su un distretto di spessore ridotto: incremento di dose senza guadagno di contrasto."
+      : "Esposizione fuori griglia, appropriata allo spessore ridotto del distretto.";
+  return { level, text };
+}
+
+/**
  * Due rubriche di acquisizione, una sola eseguita per le sezioni visibili.
  * kVp, griglia e fuoco della rubrica toracica si calcolano sempre: l'Item D li legge
  * anche sugli altri distretti. Posizione, dose e testo immagine del torace
@@ -130,8 +161,8 @@ export function scoreAcquisition(
       level: technique.kvp > 85 ? "error" : "warn",
       text:
         technique.kvp > 85
-          ? "Griglia rimossa con kVp alto: la radiazione diffusa non è controllata e il contrasto del torace cade."
-          : "Griglia rimossa. Lo scatter è minore, ma il torace PA adulto si esegue con griglia focalizzata.",
+          ? "Griglia rimossa con kVp alto: la radiazione diffusa non è controllata e il contrasto del torace si riduce."
+          : "Griglia rimossa: a bassa tensione la radiazione diffusa è minore, ma il torace PA dell'adulto richiede una griglia focalizzata.",
     });
   } else if (cutoff > 0.2) {
     gridPoints = 0.25;
@@ -148,7 +179,7 @@ export function scoreAcquisition(
   } else if (technique.gridMode === "focused_180" && technique.dff >= 160) {
     gridFindings.push({
       level: "ok",
-      text: `Griglia focalizzata 180 cm, rapporto 12:1, Bucky ×${formatNum(dosimetry.buckyFactor, 0)}. DFF ${formatNum(technique.dff, 0)} cm dentro il fuoco: scatter ridotto, cutoff assente.`,
+      text: `Griglia focalizzata 180 cm, rapporto 12:1, Bucky ×${formatNum(dosimetry.buckyFactor, 0)}. DFF ${formatNum(technique.dff, 0)} cm compresa nell'intervallo focale: radiazione diffusa ridotta, cutoff assente.`,
     });
   } else if (technique.gridMode === "focused_100") {
     gridPoints = 0.9;
@@ -181,7 +212,7 @@ export function scoreAcquisition(
     focalPoints = 0.3;
     focalFindings.push({
       level: "error",
-      text: "Fuoco grosso e DFF breve: la penombra (Ug = f · OID / SOD) sfoca i contorni vascolari e il bordo dell'addensamento.",
+      text: "Fuoco grosso e DFF breve: la penombra (Ug = f · OID / SOD) riduce la definizione dei contorni vascolari e dei margini delle lesioni.",
     });
   }
 
@@ -190,9 +221,9 @@ export function scoreAcquisition(
       image: districtImage(technique, dosimetry, conduct, examContext),
       positioning: districtPosition(technique, conduct, examContext),
       dose: districtDose(technique, dosimetry, shotCount, cumulativeDap, examContext),
-      kvp,
+      kvp: { points: kvp.points, findings: [districtItemDText(technique, examContext, kvp.findings[0].level)] },
       gridPoints,
-      gridFindings,
+      gridFindings: [districtItemDGrid(technique, examContext, gridFindings[0].level)],
       focalPoints,
     };
   }
@@ -204,12 +235,12 @@ export function scoreAcquisition(
     sharpPoints -= 0.85;
     sharpFindings.push({
       level: "error",
-      text: "Respiro libero: motion blur sul diaframma e sulle basi. I seni costofrenici e l'addensamento non sono nitidi.",
+      text: "Respiro libero: artefatto cinetico su diaframma e basi. Seni costofrenici e trama vascolare perdono nitidezza.",
     });
   } else {
     sharpFindings.push({
       level: "ok",
-      text: "Nessun mosso respiratorio. L'apnea tiene fermi diaframma e vasi.",
+      text: "Assenza di artefatto cinetico respiratorio: l'apnea immobilizza diaframma e strutture vascolari.",
     });
   }
   if (faults.includes("penumbra")) {
@@ -237,13 +268,13 @@ export function scoreAcquisition(
   ) {
     imageFindings.push({
       level: "ok",
-      text: "La qualità è sufficiente a riconoscere un tenue addensamento parenchimale basale destro, se il centraggio lo include.",
+      text: "La qualità dell'immagine consente di valutare anche alterazioni parenchimali tenui, purché comprese nel campo.",
     });
   }
 
   const image: ScoreSection = {
     id: "image",
-    title: "Parametri di Acquisizione e Qualità Immagine",
+    title: "Parametri di acquisizione e qualità dell'immagine",
     max: 10,
     score: clampScore(
       kvp.points + exposure.points + gridPoints + focalPoints + sharpPoints,
@@ -265,7 +296,7 @@ export function scoreAcquisition(
     projectionPoints = 0.3;
     positionFindings.push({
       level: "error",
-      text: "Proiezione laterale: non è l'incidenza richiesta. Il quesito chiede un PA. In laterale l'addensamento è sovrapposto e non sostituisce il frontale.",
+      text: "Proiezione laterale: non è l'incidenza di riferimento per il quesito. La laterale integra la PA nella localizzazione dei reperti, ma non la sostituisce.",
     });
   } else if (technique.projection === "PA" && technique.decubitus === "SUPINO") {
     projectionPoints = 0.4;
@@ -310,7 +341,7 @@ export function scoreAcquisition(
     breathPoints = 0.4;
     positionFindings.push({
       level: "error",
-      text: "Apnea espiratoria: i polmoni sono poveri di volume, le basi si affollano e il cuore appare più largo. Per la polmonite serve l'inspirio, non l'espirio (utile semmai per un pneumotorace mirato).",
+      text: "Apnea espiratoria: i polmoni sono poveri di volume, le basi si affollano e il cuore appare più largo. Il riferimento è l'inspirazione profonda, che espande il parenchima e ne aumenta il contrasto.",
     });
   } else {
     breathPoints = 0.15;
@@ -379,7 +410,7 @@ export function scoreAcquisition(
     markerPoints = 0.25;
     positionFindings.push({
       level: "warn",
-      text: "Marker SX presente. Il lato è marcato, ma sul frontale standard il reperto è DX.",
+      text: "Marker SX presente. Il lato è marcato, ma il riferimento del caso prevede il marker DX.",
     });
   } else {
     markerPoints = 0;
@@ -427,7 +458,7 @@ export function scoreAcquisition(
 
   const positioning: ScoreSection = {
     id: "position",
-    title: "Posizionamento e Centraggio Anatomico",
+    title: "Posizionamento e centratura anatomica",
     max: 8,
     score: clampScore(
       projectionPoints +
@@ -446,7 +477,7 @@ export function scoreAcquisition(
       { label: "Respiro", points: round1(breathPoints), max: 1.5 },
       { label: "Inclusione del campo", points: round1(collPoints), max: 1.5 },
       { label: "Simmetria ±3°", points: round1(rotationPoints), max: 1 },
-      { label: "Scapole", points: round1(shoulderPoints), max: 0.5 },
+      { label: "Antiversione delle spalle", points: round1(shoulderPoints), max: 0.5 },
       { label: "Marker", points: round1(markerPoints), max: 0.5 },
     ],
   };
@@ -465,7 +496,7 @@ export function scoreAcquisition(
   } else {
     doseFindings.push({
       level: "error",
-      text: `ESD ${formatNum(dosimetry.esdMgy, 3)} mGy supera il DRL di 0,30 mGy (${formatNum(doseRatioEsd * 100, 0)}%). Riduci i mAs o allunga la DFF.`,
+      text: `ESD ${formatNum(dosimetry.esdMgy, 3)} mGy supera il DRL di 0,30 mGy (${formatNum(doseRatioEsd * 100, 0)}%). Ridurre i mAs o aumentare la DFF.`,
     });
   }
   if (dosimetry.dapDGyCm2 <= DRL_CHEST_PA.dapDGyCm2) {
@@ -485,7 +516,7 @@ export function scoreAcquisition(
     dapPoints *= 0.45;
     doseFindings.push({
       level: "error",
-      text: "Dose numerica bassa ma immagine non diagnostica. ALARA non è sottoesporre: è la dose minima che risponde ancora al quesito.",
+      text: "Dose numerica bassa ma immagine non diagnostica. Il principio ALARA richiede la dose minima compatibile con la risposta al quesito, non la sottoesposizione.",
     });
   }
 
@@ -512,7 +543,7 @@ export function scoreAcquisition(
     optim -= 0.5;
     doseFindings.push({
       level: "warn",
-      text: "Collimazione larga: ogni centimetro di campo in più aumenta il DAP senza aggiungere informazione sul quesito polmonare.",
+      text: "Collimazione eccedente: l'ampliamento del campo incrementa DAP e radiazione diffusa senza aggiungere informazione diagnostica.",
     });
   }
   if (shotCount > 1) {
@@ -520,18 +551,18 @@ export function scoreAcquisition(
     optim -= penalty;
     doseFindings.push({
       level: shotCount > 2 ? "error" : "warn",
-      text: `${shotCount} esposizioni in sessione. Il DAP cumulativo è ${formatNum(cumulativeDap, 2)} dGy·cm²: le ripetizioni si sommano, anche se consegni solo l'ultima immagine.`,
+      text: `${shotCount} esposizioni in sessione. Il DAP cumulativo è ${formatNum(cumulativeDap, 2)} dGy·cm²: le ripetizioni si sommano anche quando si consegna una sola immagine.`,
     });
   } else {
     doseFindings.push({
       level: "ok",
-      text: "Una sola esposizione: niente dose di ripetizione.",
+      text: "Esposizione singola: assenza di dose da ripetizione.",
     });
   }
 
   const dose: ScoreSection = {
     id: "dose",
-    title: "Ottimizzazione Dose e Criteri ALARA",
+    title: "Ottimizzazione della dose e principio ALARA",
     max: 7,
     score: clampScore(esdPoints + dapPoints + optim, 7),
     findings: doseFindings,
@@ -563,7 +594,7 @@ function districtImage(
   } else {
     findings.push({
       level: "error",
-      text: `kVp ${formatNum(kvp, 0)} lontano dal bersaglio ${range ? `${range[0]}–${range[1]}` : "del distretto"}. La scala di contrasto non è quella di questo esame.`,
+      text: `kVp ${formatNum(kvp, 0)} distante dal riferimento ${range ? `${range[0]}–${range[1]}` : "del distretto"}. Penetrazione e scala di contrasto non sono adeguate a questo esame.`,
     });
   }
   const exposure = exposurePoints(dosimetry.ei, dosimetry.di, true);
@@ -572,15 +603,15 @@ function districtImage(
   if (examContext.requiresGrid) {
     if (technique.gridMode === "none") {
       gridPoints = 0.2;
-      findings.push({ level: "error", text: "Griglia rimossa: su questo spessore lo scatter cancella il contrasto." });
+      findings.push({ level: "error", text: "Griglia rimossa: su questo spessore la radiazione diffusa riduce il contrasto." });
     } else {
       findings.push({ level: "ok", text: "Griglia inserita, come richiesto dallo spessore del distretto." });
     }
   } else if (technique.gridMode === "none") {
-    findings.push({ level: "ok", text: "Fuori griglia: corretto per polso, piede e caviglia. Inserirla aumenterebbe solo la dose." });
+    findings.push({ level: "ok", text: "Fuori griglia: corretto per polso, piede e caviglia. L'inserimento incrementerebbe la dose senza beneficio." });
   } else {
     gridPoints = 0.2;
-    findings.push({ level: "error", text: "Griglia su un'estremità: dose inutile, senza un guadagno di contrasto che la giustifichi." });
+    findings.push({ level: "error", text: "Griglia su un'estremità: incremento di dose non giustificato da un guadagno di contrasto." });
   }
   let focalPoints = 1;
   if (examContext.recommendedFocus === "fine") {
@@ -600,7 +631,7 @@ function districtImage(
   if (held) {
     findings.push({
       level: "ok",
-      text: examContext.requiresBreathHold === false ? "Comando di immobilità dato: il motion blur è azzerato." : "Comando di apnea dato prima dello scatto.",
+      text: examContext.requiresBreathHold === false ? "Comando di immobilità impartito: assenza di artefatto cinetico." : "Comando di apnea impartito prima dell'esposizione.",
     });
   } else {
     sharpPoints = 0.15;
@@ -613,7 +644,7 @@ function districtImage(
     });
   }
   if (examContext.recommendedAEC === false && technique.exposureMode === "aec") {
-    findings.push({ level: "error", text: "AEC su un'estremità: si espone in manuale, a basso kVp." });
+    findings.push({ level: "error", text: "AEC su un'estremità: le camere non coperte in modo uniforme determinano una terminazione inattendibile; è indicato il controllo manuale." });
   } else if (examContext.recommendedAEC === false) {
     findings.push({ level: "ok", text: "Esposizione manuale, indicata su questo distretto." });
   } else if (technique.exposureMode === "aec") {
@@ -621,7 +652,7 @@ function districtImage(
   }
   return {
     id: "image",
-    title: "Parametri di Acquisizione e Qualità Immagine",
+    title: "Parametri di acquisizione e qualità dell'immagine",
     max: 10,
     score: clampScore(kvpScore + exposure.points + gridPoints + focalPoints + sharpPoints, 10),
     findings,
@@ -641,14 +672,14 @@ function districtPosition(technique: Technique, conduct: ExamConduct, examContex
   findings.push({
     level: conduct.practice?.projectionMismatch ? "warn" : "ok",
     text: conduct.practice?.projectionMismatch
-      ? "La proiezione scelta non ha una lastra dedicata: il motore ha usato la prima disponibile."
-      : `Proiezione ${technique.projection} coerente con le viste del caso.`,
+      ? "La proiezione impostata non è tra quelle previste dal caso: è stata resa disponibile un'immagine di altra incidenza."
+      : `Proiezione ${technique.projection} coerente con le incidenze previste dal caso.`,
   });
   const table = examContext.recommendedStation === "tavolo";
   let decubitusPoints = 1;
   if (table && technique.decubitus !== "SUPINO" && (examContext.district === "femore" || examContext.district === "addome")) {
     decubitusPoints = 0.4;
-    findings.push({ level: "warn", text: "Il caso si esegue supino sul tavolo." });
+    findings.push({ level: "warn", text: "Il riferimento del caso è il decubito supino sul tavolo, che garantisce stabilità e distribuzione uniforme dello spessore." });
   } else {
     findings.push({
       level: "ok",
@@ -661,9 +692,9 @@ function districtPosition(technique: Technique, conduct: ExamConduct, examContex
     level: held ? "ok" : "error",
     text: held
       ? examContext.breathTarget === "ESP"
-        ? "Apnea registrata. Sull'addome e sul rachide l'apnea è espiratoria."
-        : "Il paziente è stato fermato prima dello scatto."
-      : "Nessun comando vocale utile prima dell'esposizione.",
+        ? "Comando vocale registrato. Per addome e rachide la fase di riferimento è l'apnea espiratoria."
+        : "Immobilità richiesta al paziente prima dell'esposizione."
+      : "Nessun comando vocale valido prima dell'esposizione: rischio di artefatto cinetico.",
   });
   const collOk = fits(technique.collW, examContext.targetCollW, 2) && fits(technique.collH, examContext.targetCollH, 2);
   const collWide =
@@ -674,17 +705,17 @@ function districtPosition(technique: Technique, conduct: ExamConduct, examContex
   findings.push({
     level: collOk ? "ok" : "warn",
     text: collOk
-      ? `Collimazione ${formatNum(technique.collW, 0)}×${formatNum(technique.collH, 0)} cm dentro il campo del distretto.`
-      : `Campo ${formatNum(technique.collW, 0)}×${formatNum(technique.collH, 0)} cm fuori dal bersaglio di collimazione.`,
+      ? `Collimazione ${formatNum(technique.collW, 0)}×${formatNum(technique.collH, 0)} cm, coerente con il campo di riferimento del distretto.`
+      : `Campo ${formatNum(technique.collW, 0)}×${formatNum(technique.collH, 0)} cm, esterno al riferimento di collimazione: rischio di taglio anatomico o incremento del DAP.`,
   });
   const rotation = Math.abs(technique.patientRotationDeg);
   const rotationPoints = rotation <= 5 ? 1 : rotation <= 10 ? 0.4 : 0.1;
   findings.push({
     level: rotation <= 5 ? "ok" : rotation <= 10 ? "warn" : "error",
-    text: `Rotazione ${signed(technique.patientRotationDeg, 0)}°. Oltre 10° si cerca la lastra obliqua, se il caso la prevede.`,
+    text: `Rotazione ${signed(technique.patientRotationDeg, 0)}°. Oltre 10° l'incidenza corrisponde a un'obliqua, se prevista dal caso.`,
   });
   const shoulderPoints = 0.5;
-  findings.push({ level: "ok", text: "Il criterio delle scapole appartiene al torace e non si applica a questo distretto." });
+  findings.push({ level: "ok", text: "Criterio di antiversione delle spalle non applicabile a questo distretto." });
   let markerPoints = 0.5;
   if (technique.markerSide === "none") {
     markerPoints = 0;
@@ -694,7 +725,7 @@ function districtPosition(technique: Technique, conduct: ExamConduct, examContex
   }
   return {
     id: "position",
-    title: "Posizionamento e Centraggio Anatomico",
+    title: "Posizionamento e centratura anatomica",
     max: 8,
     score: clampScore(projectionPoints + decubitusPoints + breathPoints + collPoints + rotationPoints + shoulderPoints + markerPoints, 8),
     findings,
@@ -704,7 +735,7 @@ function districtPosition(technique: Technique, conduct: ExamConduct, examContex
       { label: "Respiro", points: round1(breathPoints), max: 1.5 },
       { label: "Inclusione del campo", points: round1(collPoints), max: 1.5 },
       { label: "Simmetria ±3°", points: round1(rotationPoints), max: 1 },
-      { label: "Scapole", points: round1(shoulderPoints), max: 0.5 },
+      { label: "Criterio specifico del torace (non applicabile)", points: round1(shoulderPoints), max: 0.5 },
       { label: "Marker", points: round1(markerPoints), max: 0.5 },
     ],
   };
@@ -735,24 +766,24 @@ function districtDose(
   if (dosimetry.di < -3) {
     esdPoints *= 0.45;
     dapPoints *= 0.45;
-    findings.push({ level: "error", text: "Dose numerica bassa ma immagine non diagnostica. ALARA non è sottoesporre." });
+    findings.push({ level: "error", text: "Dose numerica bassa ma immagine non diagnostica. Il principio ALARA non equivale alla sottoesposizione." });
   }
   let optim = 2;
   const sid = examContext.targetSidCm;
   if (sid && (technique.dff < sid[0] - 5 || technique.dff > sid[1] + 15)) {
     optim -= 0.5;
-    findings.push({ level: "warn", text: `SID ${formatNum(technique.dff, 0)} cm fuori da ${sid[0]}–${sid[1]} cm.` });
+    findings.push({ level: "warn", text: `DFF ${formatNum(technique.dff, 0)} cm fuori da ${sid[0]}–${sid[1]} cm.` });
   } else if (sid) {
-    findings.push({ level: "ok", text: `SID ${formatNum(technique.dff, 0)} cm nel bersaglio ${sid[0]}–${sid[1]} cm.` });
+    findings.push({ level: "ok", text: `DFF ${formatNum(technique.dff, 0)} cm nel riferimento ${sid[0]}–${sid[1]} cm.` });
   }
   if (examContext.requiresGrid === false && technique.gridMode !== "none") {
     optim -= 0.8;
-    findings.push({ level: "error", text: "Griglia sulle estremità: la dose sale senza migliorare la lettura." });
+    findings.push({ level: "error", text: "Griglia su un'estremità: la dose aumenta senza miglioramento del contrasto." });
   } else if (examContext.requiresGrid === true && technique.gridMode === "none") {
     optim -= 0.8;
-    findings.push({ level: "error", text: "Griglia omessa su un distretto spesso: si perde contrasto e spesso si compensa alzando i mAs." });
+    findings.push({ level: "error", text: "Griglia omessa su un distretto spesso: il contrasto si riduce e il compenso con i mAs incrementa la dose." });
   } else if (examContext.requiresGrid === false && technique.focal === "FINE" && technique.exposureMode === "manual") {
-    findings.push({ level: "ok", text: "Estremità ottimizzata: fuori griglia, fuoco fine, manuale." });
+    findings.push({ level: "ok", text: "Tecnica ottimizzata per l'estremità: fuori griglia, macchia focale fine, controllo manuale." });
   }
   if (shotCount > 1) {
     optim -= Math.min(1.1, (shotCount - 1) * 0.45);
@@ -763,7 +794,7 @@ function districtDose(
   }
   return {
     id: "dose",
-    title: "Ottimizzazione Dose e Criteri ALARA",
+    title: "Ottimizzazione della dose e principio ALARA",
     max: 7,
     score: clampScore(esdPoints + dapPoints + optim, 7),
     findings,
@@ -785,11 +816,11 @@ function districtEvidence(
   const range = district.targetKvpRange;
   rows.push({
     cause: `kVp ${formatNum(technique.kvp, 0)}`,
-    evidence: range ? `Bersaglio del distretto ${range[0]}–${range[1]} kVp.` : "kVp valutato sul bersaglio del caso.",
+    evidence: range ? `Riferimento del distretto: ${range[0]}–${range[1]} kVp.` : "kVp valutato sul riferimento del caso.",
   });
   rows.push({
     cause: `DI ${signed(analysis.dosimetry.di, 1)}`,
-    evidence: "Il DI è calcolato rispetto al bersaglio di kVp e mAs del distretto, non rispetto al torace.",
+    evidence: "Il DI è calcolato rispetto ai valori di riferimento del distretto.",
   });
   rows.push({
     cause: technique.gridMode === "none" ? "Griglia fuori" : "Griglia inserita",
@@ -799,12 +830,12 @@ function districtEvidence(
   });
   rows.push({
     cause: `Campo ${formatNum(technique.collW, 0)}×${formatNum(technique.collH, 0)} cm`,
-    evidence: "La collimazione si giudica sul campo del distretto, non sugli apici polmonari.",
+    evidence: "La collimazione è valutata sul campo di riferimento del distretto.",
   });
   for (const item of rejected) {
     const coherent = defectsOf(item.technique, district.district && district.district !== "torace" ? district : undefined).includes(item.reason);
     rows.push({
-      cause: `Scatto scartato · ${rejectLabel(item.reason)}`,
+      cause: `Esposizione scartata · ${rejectLabel(item.reason)}`,
       evidence: coherent
         ? "Il motivo di rifiuto corrisponde a un difetto misurato su quell'esposizione."
         : "Il motivo di rifiuto non corrisponde ai difetti misurati su quell'esposizione.",
@@ -880,7 +911,7 @@ export function buildGeometryEvidence(
   } else if (technique.gridMode === "none") {
     rows.push({
       cause: "Griglia rimossa",
-      evidence: "Nessun grid cutoff. La radiazione diffusa non è ripulita dal Bucky.",
+      evidence: "Nessun grid cutoff. La radiazione diffusa raggiunge il detettore.",
     });
   } else {
     rows.push({
@@ -906,7 +937,7 @@ export function buildGeometryEvidence(
         : `kVp ${formatNum(technique.kvp, 0)}`,
     evidence:
       technique.kvp >= 110 && technique.kvp <= 125
-        ? "Coste ammorbidite: colonna dorsale, vasi retrocardiaci e parenchima restano leggibili."
+        ? "Contrasto osseo ridotto: colonna dorsale, vasi retrocardiaci e parenchima restano leggibili."
         : technique.kvp < 96
           ? "Basso voltaggio: coste molto radiopache e mediastino poco penetrato."
           : "Contrasto intermedio rispetto alla tecnica toracica ad alto voltaggio (110–125 kVp).",
@@ -933,7 +964,7 @@ export function buildGeometryEvidence(
   for (const item of rejected) {
     const coherent = defectsOf(item.technique, district?.district && district.district !== "torace" ? district : undefined).includes(item.reason);
     rows.push({
-      cause: `Scatto scartato · ${rejectLabel(item.reason)}`,
+      cause: `Esposizione scartata · ${rejectLabel(item.reason)}`,
       evidence: coherent
         ? "Il motivo di rifiuto corrisponde a un difetto misurato su quell'esposizione."
         : "Il motivo di rifiuto non corrisponde ai difetti misurati su quell'esposizione.",

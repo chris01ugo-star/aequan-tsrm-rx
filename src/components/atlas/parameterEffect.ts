@@ -27,10 +27,10 @@ export function telemetryOf(dosimetry: Dosimetry, physics: ExposurePhysics): Stu
 function exposureReadout(di: number): string | null {
   if (di > 3) {
     const signed = `+${di.toFixed(1)}`;
-    return `DI ${signed}: sovraesposizione, rischio di saturazione dei tessuti molli periferici. Il contrasto cala e la lastra si scurisce un poco; corticale e trabecolatura restano visibili.`;
+    return `DI ${signed}: sovraesposizione, rischio di saturazione dei tessuti molli periferici. Il contrasto utile si riduce e la dose aumenta; corticale e trabecolatura restano valutabili.`;
   }
   if (di < -3) {
-    return `DI ${di.toFixed(1)}: sottoesposizione. Sale il rumore quantico e la lastra diventa più chiara e slavata, senza schermo bianco.`;
+    return `DI ${di.toFixed(1)}: sottoesposizione. La fluenza al detettore è ridotta: aumenta il rumore quantico e i dettagli a basso contrasto risultano mascherati.`;
   }
   return null;
 }
@@ -59,31 +59,31 @@ export function describeParameterEffect(
   const weightHint = Math.abs(current.ei - baseline.ei) > 40 && Math.abs(kvpDelta) < 8 && technique.mas === baselineTechnique.mas;
 
   if (technique.gridMode === "none" && baselineTechnique.gridMode !== "none" && scatterUp > 0.04) {
-    return `Senza griglia lo scatter sale di ${(scatterUp * 100).toFixed(0)} punti percentuali: ${concerned(entries, "griglia")} perde contrasto prima delle altre strutture.`;
+    return `In assenza di griglia la radiazione diffusa aumenta di ${(scatterUp * 100).toFixed(0)} punti percentuali: ${concerned(entries, "griglia")} è la struttura che perde contrasto per prima.`;
   }
   if (cutoffUp > 0.15) {
-    return `Il grid cutoff sale a ${current.gridCutoff.toFixed(2)}: i bordi si spengono e ${concerned(entries, "griglia")} non è più uniforme.`;
+    return `Il grid cutoff aumenta a ${current.gridCutoff.toFixed(2)}: l'attenuazione periferica del fascio primario rende ${concerned(entries, "griglia")} non uniforme.`;
   }
   if (technique.respiration === "LIBERO" && motionUp > 0.8) {
-    return `Il respiro libero alza il motion blur: ${concerned(entries, "respiro")} si sdoppia e il criterio proiettivo non è più giudicabile.`;
+    return `Il respiro libero introduce un artefatto cinetico: ${concerned(entries, "respiro")} presenta margini sdoppiati e il criterio di correttezza non è valutabile.`;
   }
   if (kvpDelta >= 20) {
-    return `+${kvpDelta} kVp appiattisce il contrasto fotoelettrico. ${concerned(entries, "kVp")} si legge meno, anche se l'EI può restare accettabile.`;
+    return `+${kvpDelta} kVp riduce la quota fotoelettrica dell'interazione e quindi il contrasto. ${concerned(entries, "kVp")} risulta meno definito, anche con EI adeguato.`;
   }
   if (kvpDelta <= -20) {
-    return `${Math.abs(kvpDelta)} kVp in meno alzano il contrasto e, se i mAs non calano, anche la dose. ${concerned(entries, "kVp")} diventa più marcato e il resto più rumoroso.`;
+    return `${Math.abs(kvpDelta)} kVp in meno aumentano il contrasto ma riducono penetrazione e fluenza. ${concerned(entries, "kVp")} appare più contrastato, con incremento del rumore; il compenso con i mAs aumenta la dose.`;
   }
   if (ugUp > 0.08 || Math.abs(technique.dff - baselineTechnique.dff) >= 40) {
-    return `La DFF a ${technique.dff} cm porta la penombra Ug a ${current.ugMm.toFixed(2)} mm. ${concerned(entries, "DFF")} perde il margine corticale.`;
+    return `La DFF a ${technique.dff} cm porta la penombra Ug a ${current.ugMm.toFixed(2)} mm. ${concerned(entries, "DFF")} perde definizione dei margini.`;
   }
   if (Math.abs(technique.patientRotationDeg - baselineTechnique.patientRotationDeg) >= 8) {
-    return `L'obliquità passa da ${baselineTechnique.patientRotationDeg}° a ${technique.patientRotationDeg}°: ${concerned(entries, "rotazione")} non è più nella proiezione di partenza.`;
+    return `L'obliquità passa da ${baselineTechnique.patientRotationDeg}° a ${technique.patientRotationDeg}°: ${concerned(entries, "rotazione")} non rispetta più la proiezione di partenza.`;
   }
   if (weightHint && current.ei < baseline.ei - 30) {
-    return `A parità di esposizione l'habitus più spesso abbassa l'EI a ${Math.round(current.ei)}. ${concerned(entries, "griglia")} resta, ma coperta dal rumore.`;
+    return `A parità di esposizione l'aumento dello spessore del paziente riduce l'EI a ${Math.round(current.ei)}. ${concerned(entries, "griglia")} resta riconoscibile, ma mascherata dal rumore quantico.`;
   }
   if (current.dap > baseline.dap * 1.25) {
-    return `Il DAP passa da ${baseline.dap.toFixed(2)} a ${current.dap.toFixed(2)} dGy·cm². La lastra è più fluente, senza un guadagno automatico su ${concerned(entries, "kVp")}.`;
+    return `Il DAP passa da ${baseline.dap.toFixed(2)} a ${current.dap.toFixed(2)} dGy·cm². L'incremento di dose non comporta un miglioramento proporzionale di ${concerned(entries, "kVp")}.`;
   }
-  return `EI ${Math.round(current.ei)}, DI ${current.di.toFixed(1)}. ${concerned(entries, "kVp")} resta leggibile finché scatter, penombra e mosso non si discostano dallo scatto di partenza.`;
+  return `EI ${Math.round(current.ei)}, DI ${current.di.toFixed(1)}. ${concerned(entries, "kVp")} resta valutabile finché radiazione diffusa, penombra e movimento non si discostano dall'acquisizione di partenza.`;
 }

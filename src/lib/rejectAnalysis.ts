@@ -8,13 +8,13 @@ export type DefectContext = {
 };
 
 export const REJECT_OPTIONS: { id: RejectReason; label: string }[] = [
-  { id: "posizionamento", label: "Posizionamento / Rotazione" },
-  { id: "centratura", label: "Centratura / Taglio anatomico" },
-  { id: "esposizione", label: "Esposizione / DI fuori fascia" },
-  { id: "cinetico", label: "Artefatto cinetico / Respiro" },
-  { id: "griglia", label: "Errore griglia / Grid Cutoff" },
-  { id: "scapole", label: "Scapole nei campi polmonari" },
-  { id: "aec", label: "Errore selezione camere AEC" },
+  { id: "posizionamento", label: "Posizionamento o rotazione" },
+  { id: "centratura", label: "Centratura o taglio anatomico" },
+  { id: "esposizione", label: "Esposizione inadeguata (DI fuori intervallo)" },
+  { id: "cinetico", label: "Artefatto cinetico" },
+  { id: "griglia", label: "Errore di griglia o grid cutoff" },
+  { id: "scapole", label: "Scapole sovrapposte ai campi polmonari" },
+  { id: "aec", label: "Selezione errata delle camere AEC" },
 ];
 
 /** Difetti realmente presenti su uno scatto, usati per giudicare il rifiuto. */

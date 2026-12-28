@@ -48,9 +48,9 @@ export function FlashcardCaseBridge({
       <section data-flash-bridge className="print-card mt-3 rounded-[24px] border border-[#e9edeb] bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="font-display text-[17px] font-semibold">Fissa i concetti chiave di questo caso</h2>
+            <h2 className="font-display text-[17px] font-semibold">Consolidamento dei concetti chiave del caso</h2>
             <p className="mt-1 text-[13px] text-slate-500">
-              {ids.length} flashcard {faults ? "dagli errori e dai punti di miglioramento" : "sul distretto di questo caso"}.
+              {ids.length} flashcard {faults ? "selezionate in base ai rilievi della valutazione" : "sul distretto di questo caso"}.
             </p>
           </div>
           <button
@@ -58,7 +58,7 @@ export function FlashcardCaseBridge({
             className="no-print rounded-lg bg-[#1d5c4b] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#174a3c]"
             onClick={() => setOpen(true)}
           >
-            Ripassa ora ({ids.length} carte)
+            Avviare il ripasso ({ids.length} flashcard)
           </button>
         </div>
         <ul className="mt-3 space-y-1 text-[13px] text-slate-600">
@@ -70,7 +70,7 @@ export function FlashcardCaseBridge({
         </ul>
       </section>
       {open ? (
-        <FlashcardStudySession cardIds={ids} onClose={() => setOpen(false)} closeLabel="Torna al referto" />
+        <FlashcardStudySession cardIds={ids} onClose={() => setOpen(false)} closeLabel="Tornare al referto" />
       ) : null}
     </>
   );

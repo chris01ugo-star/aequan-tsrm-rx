@@ -31,8 +31,8 @@ export function FlashcardDeckHub({ onStart }: { onStart: (cardIds: string[]) => 
     <div data-flash-hub className="flex h-full min-h-0 flex-col gap-4 overflow-hidden">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-[12px] font-medium tracking-wide text-[#1d5c4b] uppercase">Active recall · SM-2</p>
-          <h2 className="font-display text-[26px] leading-tight font-semibold text-[#141a18]">Studio flashcard</h2>
+          <p className="text-[12px] font-medium tracking-wide text-[#1d5c4b] uppercase">Richiamo attivo · ripetizione dilazionata SM-2</p>
+          <h2 className="font-display text-[26px] leading-tight font-semibold text-[#141a18]">Ripasso con flashcard</h2>
         </div>
         <p className="text-[13px] text-slate-500">
           Padronanza <strong className="text-[#1d5c4b] tabular-nums">{stats.mastery}%</strong>
@@ -43,7 +43,7 @@ export function FlashcardDeckHub({ onStart }: { onStart: (cardIds: string[]) => 
 
       <div className="grid gap-2 sm:grid-cols-3">
         <Stat k="In scadenza" v={stats.due} />
-        <Stat k="Da errori in simulazione" v={stats.boosted} />
+        <Stat k="Con rilievi in simulazione" v={stats.boosted} />
         <Stat k="Nuove" v={stats.fresh} />
       </div>
 
@@ -71,11 +71,11 @@ export function FlashcardDeckHub({ onStart }: { onStart: (cardIds: string[]) => 
               errorsOnly ? "border-[#1d5c4b] bg-[#e6f1ec] text-[#1d5c4b]" : "border-[#e3e7ed] text-slate-600"
             }`}
           >
-            Solo errori dai miei casi
+            Solo argomenti con rilievi in simulazione
           </button>
 
-          <p className="mt-4 text-[12px] font-medium text-slate-500">Lunghezza sessione</p>
-          <div className="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Lunghezza sessione">
+          <p className="mt-4 text-[12px] font-medium text-slate-500">Numero di flashcard</p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Numero di flashcard">
             {LIMITS.map((item) => (
               <button
                 key={item.id}
@@ -94,7 +94,7 @@ export function FlashcardDeckHub({ onStart }: { onStart: (cardIds: string[]) => 
 
           <div className="mt-auto flex items-center justify-between gap-3 pt-4">
             <p className="text-[13px] text-slate-500">
-              {queue.length === 0 ? "Nessuna carta in questa selezione." : `${queue.length} carte pronte`}
+              {queue.length === 0 ? "Nessuna flashcard corrisponde ai filtri selezionati." : `${queue.length} flashcard disponibili`}
             </p>
             <button
               type="button"
@@ -102,7 +102,7 @@ export function FlashcardDeckHub({ onStart }: { onStart: (cardIds: string[]) => 
               onClick={() => onStart(queue)}
               className="rounded-lg bg-[#1d5c4b] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#174a3c] disabled:opacity-40"
             >
-              Inizia sessione
+              Avviare il ripasso
             </button>
           </div>
         </section>

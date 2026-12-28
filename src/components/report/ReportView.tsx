@@ -9,9 +9,11 @@ import { SessionPlate } from "@/components/report/SessionPlate";
 import { primaryBtn, secondaryBtn } from "@/components/ui/buttons";
 import { getCase } from "@/data/cases";
 import { PROFILE_LABEL } from "@/lib/osceEvaluation";
+import { rejectLabel } from "@/lib/rejectAnalysis";
+import { caseTargets, districtTeaching } from "@/data/districtTeaching";
 import { deterministicDebrief, type TutorDebrief, type TutorRequest } from "@/lib/tutorDebrief";
 import { formatNum } from "@/lib/number";
-import type { Evaluation, ExposureShot, PillarStatus } from "@/types/rx";
+import type { Dosimetry, Evaluation, ExposureShot, PillarStatus, RejectReason, Technique } from "@/types/rx";
 
 export function ReportView({
   evaluation,
@@ -88,10 +90,10 @@ export function ReportView({
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <AequanLogo variant="horizontal" />
-              <p className="mt-3 text-[12px] font-medium tracking-wide text-[#1d5c4b]">Referto OSCE · Tirocinio TSRM</p>
+              <p className="mt-3 text-[12px] font-medium tracking-wide text-[#1d5c4b]">Referto di valutazione OSCE · Tirocinio TSRM</p>
               <h1 className="mt-1 font-display text-[28px] leading-tight font-semibold tracking-[-0.02em]">{caseTitle}</h1>
               <p className="mt-1 text-[13px] text-slate-500">
-                {savedAt || "Sessione corrente"} · {sessionCode || "senza codice"} · {clock} netti
+                {savedAt || "Sessione corrente"} · {sessionCode || "senza codice"} · durata netta {clock}
               </p>
               <p className="mt-2 inline-flex rounded-full bg-[#e6f1ec] px-3 py-1 text-[12px] font-medium text-[#1d5c4b]">
                 {PROFILE_LABEL[profile]}
@@ -99,10 +101,10 @@ export function ReportView({
             </div>
             <div className="no-print flex flex-wrap gap-2">
               <button type="button" onClick={() => window.print()} className={secondaryBtn}>
-                Esporta PDF / Stampa Referto
+                Stampare o esportare in PDF
               </button>
               <button type="button" onClick={onLibrary} className={primaryBtn}>
-                Nuova Simulazione / Torna ai Casi
+                Tornare agli scenari clinici
               </button>
             </div>
           </div>
@@ -115,8 +117,8 @@ export function ReportView({
               <p className="mt-1 text-[13px] text-slate-500">{score100}/100 · {band}</p>
             </div>
             <div className={`flex items-center rounded-2xl px-4 py-3 text-[15px] font-semibold ${passed ? "bg-[#e6f1ec] text-[#1d5c4b]" : "bg-rose-50 text-rose-800"}`}>
-              {passed ? "IDONEO / SUPERATO" : "NON SUPERATO"}
-              {neverEvents.length > 0 ? " (Criticità Maggiore)" : ""}
+              {passed ? "IDONEO · PROVA SUPERATA" : "PROVA NON SUPERATA"}
+              {neverEvents.length > 0 ? " (criticità maggiore)" : ""}
             </div>
           </div>
         </header>
@@ -137,9 +139,9 @@ export function ReportView({
 
         <section className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div className="print-card rounded-[24px] border border-[#e9edeb] bg-white p-4">
-            <h2 className="font-display text-[17px] font-semibold">Dove il gesto ha retto</h2>
-            <p className="mt-1 text-[13px] leading-snug text-slate-500">Ogni barra è una competenza. La frase sotto è il gesto che l’ha alzata o abbassata, non un’etichetta.</p>
-            {pillars.length > 0 ? <PillarRadarChart pillars={pillars} /> : <p className="mt-3 text-sm text-slate-500">Radar non archiviato su questa sessione.</p>}
+            <h2 className="font-display text-[17px] font-semibold">Competenze valutate</h2>
+            <p className="mt-1 text-[13px] leading-snug text-slate-500">Punteggio dei sei pilastri, con il peso attribuito dal profilo del caso e il rilievo che ha determinato l’esito.</p>
+            {pillars.length > 0 ? <PillarRadarChart pillars={pillars} /> : <p className="mt-3 text-sm text-slate-500">Grafico non disponibile per questa sessione.</p>}
             <ul className="mt-2 space-y-2">
               {pillars.map((pillar) => (
                 <li key={pillar.id}>
@@ -160,7 +162,7 @@ export function ReportView({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display text-[17px] font-semibold">Immagine acquisita</h2>
               <button type="button" className={`${primaryBtn} no-print`} onClick={() => setStudyOpen(true)}>
-                Studia anatomia & simula parametri
+                Anatomia e simulazione dei parametri
               </button>
             </div>
             <SessionPlate inline={snapshot} thumbnailId={thumbnailId} />
@@ -168,13 +170,13 @@ export function ReportView({
               <Meta k="Proiezione" v={technique?.projection ?? "—"} />
               <Meta k="kVp" v={technique ? formatNum(technique.kvp, 0) : "—"} />
               <Meta k="mAs" v={technique ? formatNum(technique.mas, 1) : "—"} />
-              <Meta k="SID" v={technique ? `${formatNum(technique.dff, 0)} cm` : "—"} />
+              <Meta k="DFF" v={technique ? `${formatNum(technique.dff, 0)} cm` : "—"} />
               <Meta k="EI / EI_T" v={dose ? `${formatNum(dose.ei, 0)} / ${formatNum(dose.eiTarget, 0)}` : "—"} />
               <Meta k="DI" v={dose ? `${di > 0 ? "+" : ""}${formatNum(di, 1)}` : "—"} tone={dose ? (Math.abs(di) > 3 ? "bad" : Math.abs(di) > 1 ? "warn" : "ok") : undefined} />
               <Meta k="DAP" v={dose ? `${formatNum(dose.dapDGyCm2, 2)} dGy·cm²` : `${formatNum(cumulativeDap, 2)}`} />
-              <Meta k="Scatti" v={String(shotCount)} />
-              <Meta k="Apnea" v={practice?.breathCommandGiven ? "Comando dato" : practice?.breathCommandGiven === false ? "Non dato" : "—"} />
-              <Meta k="Metalli" v={shot ? (shot.foreignMetal ? "Residui nel fascio" : "Rimossi") : "—"} />
+              <Meta k="Esposizioni" v={String(shotCount)} />
+              <Meta k="Comando vocale" v={practice?.breathCommandGiven ? "Impartito" : practice?.breathCommandGiven === false ? "Non impartito" : "—"} />
+              <Meta k="Oggetti metallici" v={shot ? (shot.foreignMetal ? "Residui nel fascio" : "Rimossi") : "—"} />
             </dl>
           </div>
         </section>
@@ -185,12 +187,14 @@ export function ReportView({
           evaluation={evaluation}
         />
 
+        <ExposureRationale technique={technique} dose={dose} breathHeld={practice?.breathCommandGiven ?? null} caseId={caseId} />
+
         <TutorCard input={tutorInput} />
 
         <section className="print-card mt-3 rounded-[24px] border border-[#e9edeb] bg-white p-4">
           <h2 className="font-display text-[17px] font-semibold">Riferimenti normativi e linee guida</h2>
           {(evaluation.citations ?? []).length === 0 ? (
-            <p className="mt-2 text-sm text-slate-500">Nessuna citazione aggiuntiva oltre al voto Item A–G.</p>
+            <p className="mt-2 text-sm text-slate-500">Nessun riferimento documentale associato ai rilievi di questa sessione.</p>
           ) : (
             <ul className="mt-3 grid gap-2 md:grid-cols-2">
               {(evaluation.citations ?? []).map((item) => (
@@ -206,14 +210,14 @@ export function ReportView({
         </section>
 
         <details open className="print-card mt-3 rounded-[24px] border border-[#e9edeb] bg-white">
-          <summary className="cursor-pointer px-4 py-3 font-display text-[17px] font-semibold">Item A–G, colloquio e reject analysis</summary>
+          <summary className="cursor-pointer px-4 py-3 font-display text-[17px] font-semibold">Item A–G, colloquio e analisi degli scarti</summary>
           <div className="px-4 pb-4">
             <table className="w-full text-left text-[13px]">
               <thead className="text-[11px] tracking-wide text-slate-500 uppercase">
                 <tr>
                   <th className="py-1 font-medium">Voce</th>
-                  <th className="py-1 font-medium">Tuo valore</th>
-                  <th className="py-1 font-medium">Target</th>
+                  <th className="py-1 font-medium">Punteggio</th>
+                  <th className="py-1 font-medium">Riferimento</th>
                   <th className="py-1 font-medium">Esito</th>
                 </tr>
               </thead>
@@ -233,8 +237,8 @@ export function ReportView({
                         <tr key={`${section.id}-${line.label}`} className="border-t border-[#eef1ef]">
                           <td className="py-1.5 pr-2">{section.id} · {line.label}</td>
                           <td className="tabular-nums">{formatNum(line.points, 1)}/{formatNum(line.max, 1)}</td>
-                          <td>Punteggio pieno della voce</td>
-                          <td className={ok ? "text-[#1d5c4b]" : "text-rose-700"}>{ok ? "In linea" : "Sotto soglia"}</td>
+                          <td>{formatNum(line.max, 1)}</td>
+                          <td className={ok ? "text-[#1d5c4b]" : "text-rose-700"}>{ok ? "Conforme" : "Sotto soglia"}</td>
                         </tr>
                       );
                     }),
@@ -244,27 +248,27 @@ export function ReportView({
             </table>
             <div className="mt-3 grid gap-3 md:grid-cols-2">
               <div>
-                <h3 className="text-[13px] font-semibold">Colloquio paziente</h3>
+                <h3 className="text-[13px] font-semibold">Colloquio con il paziente</h3>
                 <p className="mt-1 text-[13px] leading-snug text-slate-600">
                   {practice?.chat
-                    ? `${practice.chat.turns} scambi · tono ${practice.chat.tone ?? "non valutato"} · chiarezza ${practice.chat.clarityScore ?? "—"} · milestone ${Object.values(practice.chat.milestones).filter(Boolean).length}`
-                    : "Telemetria di chat non presente su questa sessione."}
+                    ? `${practice.chat.turns} scambi · tono ${practice.chat.tone ?? "non valutato"} · chiarezza ${practice.chat.clarityScore ?? "—"} · argomenti affrontati: ${Object.values(practice.chat.milestones).filter(Boolean).length}`
+                    : "Colloquio non registrato per questa sessione."}
                 </p>
               </div>
               <div>
-                <h3 className="text-[13px] font-semibold">Reject analysis</h3>
+                <h3 className="text-[13px] font-semibold">Analisi degli scarti</h3>
                 <p className="mt-1 text-[13px] leading-snug text-slate-600">
                   {shotCount > 1
                     ? practice?.rejectReasons?.length
-                      ? practice.rejectReasons.join(", ")
-                      : "Più scatti senza motivo archiviato."
-                    : "Un solo scatto: nota di scarto non obbligatoria."}
-                  {practice?.correctiveAction ? ` Azione: ${practice.correctiveAction}` : ""}
+                      ? practice.rejectReasons.map((reason) => rejectLabel(reason as RejectReason)).join(", ")
+                      : "Esposizioni multiple prive di motivazione registrata."
+                    : "Esposizione singola: motivazione di scarto non richiesta."}
+                  {practice?.correctiveAction ? ` Azione correttiva: ${practice.correctiveAction}` : ""}
                 </p>
               </div>
             </div>
             <p className="mt-3 text-[12px] text-slate-500">
-              Item A–G archiviato: {formatNum(evaluation.total, 1)}/{evaluation.max}. {evaluation.summary}
+              Punteggio Item A–G archiviato: {formatNum(evaluation.total, 1)}/{evaluation.max}. {evaluation.summary}
             </p>
           </div>
         </details>
@@ -280,7 +284,7 @@ export function ReportView({
 
         <div className="no-print mt-3 flex flex-wrap gap-2">
           <button type="button" onClick={onRepeat} className={secondaryBtn}>
-            Ripeti caso
+            Ripetere il caso in modalità guidata
           </button>
         </div>
       </article>
@@ -295,6 +299,100 @@ export function ReportView({
         />
       ) : null}
     </div>
+  );
+}
+
+/** Nesso causa-effetto tra parametri impostati e riferimenti del caso. Commento: non modifica il punteggio. */
+function rationaleOf(technique: Technique, dose: Dosimetry | null, breathHeld: boolean | null, caseId: string): { parameter: string; text: string }[] {
+  const clinical = getCase(caseId);
+  const teaching = districtTeaching(clinical);
+  const { guide, kvp, grid } = caseTargets(clinical);
+  const span = ([low, high]: [number, number]) => `${formatNum(low, 0)}–${formatNum(high, 0)}`;
+  const rows: { parameter: string; text: string }[] = [];
+  rows.push({
+    parameter: `${formatNum(technique.kvp, 0)} kVp`,
+    text:
+      technique.kvp < kvp[0]
+        ? `Tensione inferiore al riferimento di ${span(kvp)} kVp: ${teaching.lowKvp}.`
+        : technique.kvp > kvp[1]
+          ? `Tensione superiore al riferimento di ${span(kvp)} kVp: ${teaching.highKvp}.`
+          : `Tensione compresa nel riferimento di ${span(kvp)} kVp: penetrazione e contrasto sono adeguati allo spessore ${teaching.of}.`,
+  });
+  if (dose) {
+    rows.push({
+      parameter: `${formatNum(technique.mas, 1)} mAs · DI ${dose.di > 0 ? "+" : ""}${formatNum(dose.di, 1)}`,
+      text:
+        dose.di > 1
+          ? "Fluenza superiore al valore di riferimento: il rumore si riduce, ma ESD e DAP crescono in proporzione ai mAs senza un equivalente guadagno diagnostico."
+          : dose.di < -1
+            ? "Fluenza inferiore al valore di riferimento: aumenta il rumore quantico e si riduce la visibilità dei dettagli a basso contrasto."
+            : "Fluenza prossima al valore di riferimento: rumore quantico e dose risultano bilanciati.",
+    });
+  }
+  rows.push({
+    parameter: `DFF ${formatNum(technique.dff, 0)} cm`,
+    text:
+      technique.dff < guide.sidCm[0]
+        ? `Distanza inferiore al riferimento di ${span(guide.sidCm)} cm: aumentano ingrandimento geometrico, penombra e dose cutanea.`
+        : technique.dff > guide.sidCm[1]
+          ? `Distanza superiore al riferimento di ${span(guide.sidCm)} cm: a parità di mAs la fluenza si riduce con il quadrato della distanza e aumenta il rumore.`
+          : `Distanza compresa nel riferimento di ${span(guide.sidCm)} cm: ingrandimento geometrico e penombra sono contenuti.`,
+  });
+  const gridIn = technique.gridMode !== "none";
+  rows.push({
+    parameter: gridIn ? "Griglia inserita" : "Griglia non inserita",
+    text:
+      gridIn === grid
+        ? grid
+          ? "Scelta coerente con lo spessore del distretto: la griglia assorbe la radiazione diffusa e recupera contrasto."
+          : "Scelta coerente con lo spessore ridotto del distretto: si evita un incremento di dose privo di beneficio."
+        : `Scelta non coerente con il distretto: ${teaching.grid}.`,
+  });
+  const wide = technique.collW > guide.collWCm[1] || technique.collH > guide.collHCm[1];
+  const narrow = technique.collW < guide.collWCm[0] || technique.collH < guide.collHCm[0];
+  rows.push({
+    parameter: `Campo ${formatNum(technique.collW, 0)}×${formatNum(technique.collH, 0)} cm`,
+    text: narrow
+      ? `Campo inferiore al riferimento di ${span(guide.collWCm)}×${span(guide.collHCm)} cm: rischio di escludere ${teaching.include}.`
+      : wide
+        ? `Campo superiore al riferimento di ${span(guide.collWCm)}×${span(guide.collHCm)} cm: aumentano DAP e radiazione diffusa, con irradiazione di ${teaching.excess}.`
+        : "Campo limitato al distretto: DAP e radiazione diffusa sono contenuti.",
+  });
+  if (breathHeld !== null) {
+    rows.push({
+      parameter: breathHeld ? "Comando vocale impartito" : "Comando vocale assente",
+      text: breathHeld
+        ? "L’immobilità durante l’esposizione previene l’artefatto cinetico e preserva la definizione dei margini."
+        : `Esposizione senza comando: ${teaching.motion}.`,
+    });
+  }
+  return rows;
+}
+
+function ExposureRationale({
+  technique,
+  dose,
+  breathHeld,
+  caseId,
+}: {
+  technique: Technique | null;
+  dose: Dosimetry | null;
+  breathHeld: boolean | null;
+  caseId: string;
+}) {
+  if (!technique) return null;
+  return (
+    <section className="print-card mt-3 rounded-[24px] border border-[#e9edeb] bg-white p-4">
+      <h2 className="font-display text-[17px] font-semibold">Effetto dei parametri su immagine e dose</h2>
+      <dl className="mt-3 grid gap-2 md:grid-cols-2">
+        {rationaleOf(technique, dose, breathHeld, caseId).map((row) => (
+          <div key={row.parameter} className="rounded-2xl bg-[#f5f7f6] px-3 py-3">
+            <dt className="text-[13px] font-semibold tabular-nums">{row.parameter}</dt>
+            <dd className="mt-1 text-[13px] leading-snug text-slate-700">{row.text}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
@@ -325,9 +423,9 @@ function TutorCard({ input }: { input: TutorRequest }) {
   return (
     <section className="print-card mt-3 rounded-[24px] border border-[#e9edeb] bg-white p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-display text-[17px] font-semibold">Cosa rifare al prossimo turno</h2>
+        <h2 className="font-display text-[17px] font-semibold">Commento del tutor</h2>
         <span className="rounded-full bg-[#f2f4f3] px-2 py-0.5 text-[11px] text-slate-600">
-          {debrief?.source === "ai" ? "Tutor clinico" : "Lettura sul tuo esame"}
+          {debrief?.source === "ai" ? "Commento assistito da AI" : "Commento generato dal motore di valutazione"}
         </span>
       </div>
       {debrief ? (
@@ -339,7 +437,7 @@ function TutorCard({ input }: { input: TutorRequest }) {
               <li key={item}>{item}</li>
             ))}
           </ul>
-          <p className="font-medium">Al prossimo turno</p>
+          <p className="font-medium">Obiettivi di miglioramento</p>
           <ul className="list-disc pl-5">
             {debrief.priorityImprovements.map((item) => (
               <li key={item}>{item}</li>

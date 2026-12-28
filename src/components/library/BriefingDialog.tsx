@@ -28,9 +28,9 @@ export function BriefingDialog({
       >
         <header className="flex items-start justify-between gap-3 px-6 pt-6 pb-2">
           <div>
-            <p className="text-[13px] text-slate-500">Accettazione RIS · {clinical.id}</p>
+            <p className="text-[13px] text-slate-500">Richiesta RIS · {clinical.id}</p>
             <h2 id="briefing-title" className="mt-1 font-display text-[24px] leading-tight font-semibold tracking-[-0.01em]">
-              Quesito di accesso alla stazione
+              Richiesta clinica
             </h2>
           </div>
           <button type="button" onClick={onClose} className={ghostBtn}>
@@ -47,31 +47,31 @@ export function BriefingDialog({
           {readOnly ? null : (
             <>
               <div className="rounded-2xl bg-[#f4faf7] px-4 py-3">
-                <p className="text-[12px] font-semibold tracking-[0.06em] text-[#1d5c4b] uppercase">Cosa farai, in ordine</p>
+                <p className="text-[12px] font-semibold tracking-[0.06em] text-[#1d5c4b] uppercase">Fasi della simulazione</p>
                 <ol className="mt-2 space-y-1.5 text-[13px] leading-snug text-[#1f3b33]">
-                  <li>1. In accettazione confermi identità, richiesta, metalli e consenso. Senza questo la lastra può finire sulla persona sbagliata.</li>
-                  <li>2. In sala metti il paziente in piedi, in PA, con le spalle avanti. Distanza, campo e marker decidono se il cuore e il lato sono credibili.</li>
-                  <li>3. Dalla consolle, a porta chiusa, dai l’apnea e scatti una volta. kV, camere e griglia si vedono sulla dose e sul contrasto.</li>
-                  <li>4. Sul PACS giudichi la lastra: se non risponde al quesito, si ripete con un motivo, non per abitudine.</li>
+                  <li>1. Accettazione: identificazione attiva, verifica della richiesta, oggetti metallici, stato di gravidanza e consenso.</li>
+                  <li>2. Sala RX: posizionamento del paziente, geometria del fascio, collimazione e marker di lateralità.</li>
+                  <li>3. Sala comandi: parametri di esposizione, comando vocale al paziente e acquisizione.</li>
+                  <li>4. Qualità e PACS: valutazione dell’immagine, analisi degli scarti e archiviazione.</li>
                 </ol>
               </div>
-              <p className="pt-2 text-[12px] font-medium text-slate-500">Scegli la modalità</p>
+              <p className="pt-2 text-[12px] font-medium text-slate-500">Modalità di svolgimento</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <ModeCard
                   on={mode === "guided"}
                   title="Modalità guidata"
-                  text="Ogni scelta ti dice cosa succede alla lastra e alla dose. È il modo per imparare il gesto, non per indovinare il pulsante."
+                  text="Ogni scelta è accompagnata dalla spiegazione dell’effetto fisico su immagine e dose, con riferimenti al distretto in esame."
                   onClick={() => setMode("guided")}
                 />
                 <ModeCard
                   on={mode === "exam"}
                   title="Esame a stazioni"
-                  text="Dieci minuti, nessun suggerimento. Gli errori di persona, lato o gravidanza restano nel referto."
+                  text="Dieci minuti, senza suggerimenti, guida o atlante. Il riscontro è disponibile soltanto dopo la consegna, nel referto."
                   onClick={() => setMode("exam")}
                 />
               </div>
               <button type="button" onClick={() => onStart?.(mode)} className={`${primaryBtn} w-full`}>
-                Entra in accettazione →
+                Accedere all’accettazione →
               </button>
             </>
           )}

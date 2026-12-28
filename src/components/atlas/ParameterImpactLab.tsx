@@ -127,7 +127,7 @@ export function ParameterImpactLab({
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [telemetry, setTelemetry] = useState<StudyTelemetry | null>(null);
   const [baseline, setBaseline] = useState<StudyTelemetry | null>(null);
-  const [status, setStatus] = useState("Preparazione del motore…");
+  const [status, setStatus] = useState("Preparazione del motore di calcolo…");
   const [archivedUrl, setArchivedUrl] = useState<string | null>(null);
   const simCanvas = useRef<HTMLCanvasElement>(null);
   const baseCanvas = useRef<HTMLCanvasElement>(null);
@@ -248,7 +248,7 @@ export function ParameterImpactLab({
           const next = paint(simCanvas.current, sandbox, weightKg, cooperation);
           if (!next) return;
           setTelemetry(next);
-          setStatus(clinical.builtInImages ? "Lastra reale · motore 2D" : "DRR · motore volumetrico");
+          setStatus(clinical.builtInImages ? "Radiografia reale · motore 2D" : "DRR · motore volumetrico");
         } catch (error) {
           setStatus(error instanceof Error ? error.message : "Motore non disponibile");
         }
@@ -263,7 +263,7 @@ export function ParameterImpactLab({
 
   const effect = baseline && telemetry
     ? describeParameterEffect(origin, sandbox, baseline, telemetry, district)
-    : "Muovi un parametro: la frase segue il delta fisico, non il voto.";
+    : "Modificare un parametro per visualizzarne l'effetto fisico su immagine e dose.";
 
   function chooseLandmark(id: string) {
     setActiveId(id);
@@ -294,7 +294,7 @@ export function ParameterImpactLab({
   const originDi = baseline?.di ?? null;
   const exposureBanner =
     originDi !== null && Math.abs(originDi) >= 3 && plateView !== "optimal"
-      ? `Scatto ${originDi > 0 ? "sovraesposto" : "sottoesposto"} (DI ${originDi > 0 ? "+" : ""}${formatNum(originDi, 1)}): passa a Tecnica ottimale per studiare l'anatomia sulla lastra nitida`
+      ? `Immagine ${originDi > 0 ? "sovraesposta" : "sottoesposta"} (DI ${originDi > 0 ? "+" : ""}${formatNum(originDi, 1)}): selezionare «Tecnica di riferimento» per studiare l'anatomia su un'immagine correttamente esposta`
       : null;
 
   return (
@@ -302,11 +302,11 @@ export function ParameterImpactLab({
       <div className="mx-auto flex h-full max-h-full min-h-0 w-full max-w-[1440px] flex-col overflow-hidden rounded-[24px] border border-[#e9edeb] bg-[#eef1ef] shadow-2xl">
         <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#e9edeb] bg-white px-4 py-2">
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold tracking-wide text-[#1d5c4b] uppercase">Laboratorio · non modifica lo scatto né il voto</p>
+            <p className="text-[11px] font-semibold tracking-wide text-[#1d5c4b] uppercase">Laboratorio dei parametri · non modifica l’esposizione né la valutazione</p>
             <h2 className="truncate font-display text-[18px] leading-tight font-semibold">{clinical.id} — {clinical.title}</h2>
             <div className="mt-1 flex h-8 w-fit items-center rounded-full bg-[#f2f4f3] p-0.5">
               <button type="button" aria-pressed={!anatomy3d} onClick={() => setAnatomy3d(false)} className={`h-7 rounded-full px-3 text-[12px] font-medium ${anatomy3d ? "text-[#3b4743]" : "bg-[#1d5c4b] text-white"}`}>
-                Solo Lastra 2D
+                Solo radiografia 2D
               </button>
               <button type="button" aria-pressed={anatomy3d} onClick={() => setAnatomy3d(true)} className={`h-7 rounded-full px-3 text-[12px] font-medium ${anatomy3d ? "bg-[#1d5c4b] text-white" : "text-[#3b4743]"}`}>
                 Affianca Anatomia 3D
@@ -314,12 +314,12 @@ export function ParameterImpactLab({
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex h-9 items-center rounded-full bg-[#f2f4f3] p-0.5" role="group" aria-label="Lastra del laboratorio">
+            <div className="flex h-9 items-center rounded-full bg-[#f2f4f3] p-0.5" role="group" aria-label="Immagine del laboratorio">
               <button type="button" aria-pressed={plateView === "optimal"} onClick={showOptimal} className={`h-8 rounded-full px-2.5 text-[12px] font-medium ${plateView === "optimal" ? "bg-[#1d5c4b] text-white" : "text-[#3b4743]"}`}>
-                Tecnica ottimale
+                Tecnica di riferimento
               </button>
               <button type="button" aria-pressed={plateView === "yours"} onClick={showStudentShot} className={`h-8 rounded-full px-2.5 text-[12px] font-medium ${plateView === "yours" ? "bg-[#1d5c4b] text-white" : "text-[#3b4743]"}`}>
-                Tuo scatto
+                Immagine consegnata
               </button>
             </div>
             <button
@@ -329,7 +329,7 @@ export function ParameterImpactLab({
               onPointerUp={() => setCompare(false)}
               onPointerLeave={() => setCompare(false)}
             >
-              Tieni premuto per confrontare con il tuo scatto
+              Tenere premuto per il confronto con l’esposizione consegnata
             </button>
             <button type="button" className="grid h-9 w-9 place-items-center rounded-full hover:bg-[#f2f4f3]" onClick={onClose} aria-label="Chiudi laboratorio">
               <X size={18} />
@@ -341,7 +341,7 @@ export function ParameterImpactLab({
           <p className="flex shrink-0 items-center gap-2 border-b border-[#eadcc4] bg-[#fbf6ee] px-4 py-1 text-[12px] leading-none text-[#6d5424]">
             <span className="min-w-0 truncate">{exposureBanner}</span>
             <button type="button" className="shrink-0 font-semibold text-[#1d5c4b]" onClick={showOptimal}>
-              Tecnica ottimale
+              Tecnica di riferimento
             </button>
           </p>
         ) : null}
@@ -424,7 +424,7 @@ export function ParameterImpactLab({
               <div className="mt-1.5 flex flex-wrap gap-1">
                 <FilterChip on={drawStyle === "etichette"} label="Etichette" onClick={() => setDrawStyle("etichette")} />
                 <FilterChip on={drawStyle === "contorni"} label="Contorni" onClick={() => setDrawStyle("contorni")} />
-                <FilterChip on={drawStyle === "off"} label="Off" onClick={() => setDrawStyle("off")} />
+                <FilterChip on={drawStyle === "off"} label="Nascosti" onClick={() => setDrawStyle("off")} />
               </div>
               <label className={`mt-1 block text-[10px] text-slate-500 ${drawStyle === "contorni" ? "" : "opacity-40"}`}>
                 <span className="flex justify-between">
@@ -446,7 +446,7 @@ export function ParameterImpactLab({
               <div className="mt-1 flex flex-wrap gap-1">
                 <FilterChip on={category === "tutte"} label="Tutte" onClick={() => setCategory("tutte")} />
                 <FilterChip on={category === "osseo"} label="Osseo" onClick={() => setCategory("osseo")} />
-                <FilterChip on={category === "visceri"} label="Visceri/Vasi" onClick={() => setCategory("visceri")} />
+                <FilterChip on={category === "visceri"} label="Visceri e vasi" onClick={() => setCategory("visceri")} />
                 <FilterChip on={category === "criteri"} label="Criteri" onClick={() => setCategory("criteri")} />
               </div>
               <p className="mt-1 text-[10px] text-slate-400">Vista {labelView(projection, views)}</p>
@@ -472,13 +472,13 @@ export function ParameterImpactLab({
               <p className="text-[12px] font-semibold">Paziente</p>
               <div className="mt-1 flex flex-wrap gap-1">
                 <FilterChip on={weightKg <= clinical.weightKg - 12} label="Esile" onClick={() => setWeightKg(Math.max(40, Math.round(clinical.weightKg * 0.75)))} />
-                <FilterChip on={weightKg === clinical.weightKg} label="Reale del caso" onClick={() => setWeightKg(clinical.weightKg)} />
+                <FilterChip on={weightKg === clinical.weightKg} label="Peso del caso" onClick={() => setWeightKg(clinical.weightKg)} />
                 <FilterChip on={weightKg >= clinical.weightKg + 20} label="Robusto" onClick={() => setWeightKg(clinical.weightKg + 25)} />
               </div>
               <Range label="Peso" min={40} max={140} step={1} value={weightKg} unit="kg" onChange={setWeightKg} />
               <div className="mt-1 flex flex-wrap gap-1">
-                <FilterChip on={sandbox.respiration === "INSP"} label="Inspirio" onClick={() => patch({ respiration: "INSP" })} />
-                <FilterChip on={sandbox.respiration === "ESP"} label="Espirio" onClick={() => patch({ respiration: "ESP" })} />
+                <FilterChip on={sandbox.respiration === "INSP"} label="Inspirazione" onClick={() => patch({ respiration: "INSP" })} />
+                <FilterChip on={sandbox.respiration === "ESP"} label="Espirazione" onClick={() => patch({ respiration: "ESP" })} />
                 <FilterChip on={sandbox.respiration === "LIBERO"} label="Libero" onClick={() => patch({ respiration: "LIBERO" })} />
               </div>
               <div className="mt-1 flex flex-wrap gap-1">
@@ -515,7 +515,7 @@ export function ParameterImpactLab({
                 <FilterChip on={false} label="kVp +30" onClick={() => patch({ kvp: Math.min(150, sandbox.kvp + 30) })} />
                 <FilterChip on={false} label="Respiro libero" onClick={() => patch({ respiration: "LIBERO" })} />
                 <FilterChip on={false} label="Paziente +25 kg" onClick={() => setWeightKg((value) => Math.min(140, value + 25))} />
-                <FilterChip on={false} label="DFF errata" onClick={() => patch({ dff: district === "torace" ? 100 : 70 })} />
+                <FilterChip on={false} label="DFF ridotta" onClick={() => patch({ dff: district === "torace" ? 100 : 70 })} />
                 <FilterChip
                   on={false}
                   label="Ripristina"
@@ -592,13 +592,13 @@ function Range({
 }
 
 function StructureCard({ entry }: { entry: AtlasEntry | null }) {
-  if (!entry) return <p className="shrink-0 px-3 py-2 text-[11px] text-slate-400">Passa su un&apos;etichetta. Il click blocca la scheda.</p>;
+  if (!entry) return <p className="shrink-0 px-3 py-2 text-[11px] text-slate-400">Selezionare un&apos;etichetta per consultare la scheda della struttura.</p>;
   return (
     <div className="shrink-0 border-b border-[#e9edeb] px-3 py-2">
       <p className="text-[12px] font-semibold">{entry.label}</p>
       <p className="text-[10px] font-medium text-[#1d5c4b]">{ATLAS_CATEGORY_LABEL[entry.category]}</p>
       <p className="mt-1 text-[11px] leading-snug text-slate-600">{entry.clinicalNote}</p>
-      <p className="mt-1 text-[11px] text-slate-500">Si degrada prima per: {entry.artifactSensitivity}.</p>
+      <p className="mt-1 text-[11px] text-slate-500">Fattore di degradazione prevalente: {entry.artifactSensitivity}.</p>
     </div>
   );
 }
@@ -607,10 +607,10 @@ const METRICS: { key: keyof StudyTelemetry; label: string; digits: number; lower
   { key: "ei", label: "EI", digits: 0, lowerIsBetter: false },
   { key: "di", label: "DI", digits: 1, lowerIsBetter: false },
   { key: "dap", label: "DAP", digits: 2, lowerIsBetter: true },
-  { key: "scatter", label: "Scatter", digits: 2, lowerIsBetter: true },
+  { key: "scatter", label: "Radiazione diffusa", digits: 2, lowerIsBetter: true },
   { key: "gridCutoff", label: "Grid cutoff", digits: 2, lowerIsBetter: true },
   { key: "ugMm", label: "Penombra Ug", digits: 2, lowerIsBetter: true },
-  { key: "motionPx", label: "Motion blur", digits: 1, lowerIsBetter: true },
+  { key: "motionPx", label: "Sfocatura cinetica", digits: 1, lowerIsBetter: true },
 ];
 
 function TelemetryBar({ baseline, current }: { baseline: StudyTelemetry | null; current: StudyTelemetry | null }) {

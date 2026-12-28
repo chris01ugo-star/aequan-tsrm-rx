@@ -10,6 +10,7 @@ import { Teach, acceptanceLesson } from "@/components/sim/stations/lesson";
 import {
   caseMetals,
   examGap,
+  expectedDistrict,
   guidedGap,
   metalStillOn,
   pregnancyApplicable,
@@ -25,29 +26,35 @@ import {
   type PatientMilestones,
   type PatientTurn,
 } from "@/lib/patientChat";
+import { districtTeaching } from "@/data/districtTeaching";
 import type { ClinicalCase, SimMode } from "@/types/rx";
 
 const STEPS = [
-  { title: "Metodica" },
-  { title: "Dialogo" },
-  { title: "Metalli" },
-  { title: "Fascicolo" },
-  { title: "Protezione" },
-  { title: "Istruzione" },
+  { title: "Metodica e distretto" },
+  { title: "Colloquio" },
+  { title: "Oggetti metallici" },
+  { title: "Documentazione" },
+  { title: "Radioprotezione" },
+  { title: "Istruzioni" },
 ] as const;
 
 const MODALITIES = [
-  ["RX", "RX convenzionale"],
-  ["TC", "TC"],
-  ["RM", "RM"],
-  ["MN", "Medicina nucleare"],
+  ["RX", "Radiologia convenzionale (RX)"],
+  ["TC", "Tomografia computerizzata (TC)"],
+  ["RM", "Risonanza magnetica (RM)"],
+  ["MN", "Medicina nucleare (MN)"],
 ] as const;
 
 const DISTRICTS = [
   ["TORACE", "Torace"],
-  ["GINOCCHIO", "Ginocchio"],
   ["ADDOME", "Addome"],
   ["RACHIDE", "Rachide"],
+  ["SPALLA", "Spalla"],
+  ["POLSO", "Polso"],
+  ["FEMORE", "Femore"],
+  ["GINOCCHIO", "Ginocchio"],
+  ["CAVIGLIA", "Caviglia"],
+  ["PIEDE", "Piede"],
 ] as const;
 
 export function StationAcceptance({
@@ -63,13 +70,16 @@ export function StationAcceptance({
   onChange: (patch: Partial<Acceptance>) => void;
   onNext: () => void;
 }) {
+  const guided = mode === "guided";
+  const expected = expectedDistrict(clinical);
+  const teaching = districtTeaching(clinical);
   const wrong =
     acceptance.modality !== null &&
     acceptance.district !== null &&
-    (acceptance.modality !== "RX" || acceptance.district !== "TORACE");
+    (acceptance.modality !== "RX" || acceptance.district !== expected);
   const metals = caseMetals(clinical);
   const removed = [...removedMetalIds(acceptance)];
-  const gap = mode === "guided" ? guidedGap(acceptance) : examGap(acceptance);
+  const gap = guided ? guidedGap(acceptance, expected, clinical) : examGap(acceptance);
   const dialogueDone =
     acceptance.identity &&
     acceptance.documents &&
@@ -78,7 +88,8 @@ export function StationAcceptance({
   const checks = [
     Boolean(acceptance.modality && acceptance.district),
     dialogueDone,
-    !metalStillOn(acceptance, clinical),
+    // In esame il segno indica l'azione svolta, non la sua correttezza.
+    guided ? !metalStillOn(acceptance, clinical) : removed.length > 0,
     Boolean(acceptance.risMatch && acceptance.sideChecked && acceptance.consentObtained && acceptance.pregnancyStatus),
     acceptance.protection !== null,
     acceptance.instruction !== null,
@@ -90,7 +101,7 @@ export function StationAcceptance({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      {mode === "guided" ? <Teach {...acceptanceLesson(acceptance, clinical)} /> : null}
+      {guided ? <Teach {...acceptanceLesson(acceptance, clinical)} /> : null}
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
         <nav aria-label="Verifiche di accettazione" className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:flex lg:flex-col">
           {STEPS.map((step, index) => {
@@ -120,7 +131,7 @@ export function StationAcceptance({
 
         <div className="min-h-0 overflow-y-auto rx-scroll">
           {current === 0 ? (
-            <StationCard step={1} title="Metodica e distretto" subtitle="Quale esame descrive la richiesta" done={checks[0] && !wrong}>
+            <StationCard step={1} title="Metodica e distretto" subtitle="Coerenza tra richiesta, metodica e distretto anatomico" done={checks[0] && !(guided && wrong)}>
               <p className="mb-2 text-[13px] text-slate-500">Metodica</p>
               <div className="flex flex-wrap gap-2">
                 {MODALITIES.map(([id, label]) => (
@@ -137,24 +148,25 @@ export function StationAcceptance({
                   </Pick>
                 ))}
               </div>
-              {wrong && mode === "guided" ? (
+              {wrong && guided ? (
                 <p className="mt-4 text-[14px] leading-snug text-[#7a4a0c]">
-                  La richiesta parla di tosse e dolore toracico: è una radiografia del torace.
+                  La selezione non è coerente con la richiesta: «{clinical.indication}». L&apos;indagine da eseguire è la radiografia {teaching.of}.
                 </p>
               ) : null}
             </StationCard>
           ) : null}
 
           {current === 1 ? (
-            <StationCard step={2} title="Dialogo con il paziente" subtitle="Identità, esami precedenti, collaborazione" done={checks[1]}>
+            <StationCard step={2} title="Colloquio con il paziente" subtitle="Identificazione attiva, esami precedenti, collaborazione" done={checks[1]}>
               <PatientChat clinical={clinical} mode={mode} acceptance={acceptance} onChange={onChange} />
             </StationCard>
           ) : null}
 
           {current === 2 ? (
-            <StationCard step={3} title="Cosa ha addosso" subtitle="Togli solo ciò che il fascio del torace attraverserebbe" done={checks[2]}>
+            <StationCard step={3} title="Ispezione degli oggetti metallici" subtitle={guided ? `Rimuovere gli oggetti compresi nel fascio ${teaching.on}` : "Verifica degli oggetti da rimuovere prima dell'esposizione"} done={checks[2]}>
               <MetalInspectionPanel
                 mode={mode}
+                clinical={clinical}
                 metals={metals}
                 removed={removed}
                 onCommit={(ids) => onChange(withMetalsRemoved(acceptance, ids))}
@@ -166,33 +178,33 @@ export function StationAcceptance({
           {current === 3 ? <LegalRecord clinical={clinical} mode={mode} acceptance={acceptance} onChange={onChange} /> : null}
 
           {current === 4 ? (
-            <StationCard step={5} title="Protezione" subtitle="Come ottimizzi la dose su questo torace" done={checks[4]}>
+            <StationCard step={5} title="Radioprotezione del paziente" subtitle="Misura di ottimizzazione della dose per l'esame richiesto" done={checks[4]}>
               <div className="grid gap-2">
                 <Pick on={acceptance.protection === "collimation"} onClick={() => onChange({ protection: "collimation" })}>
-                  Nessuna schermatura di routine: collimazione e tecnica
+                  Collimazione del fascio e parametri ottimizzati, senza schermatura di routine
                 </Pick>
                 <Pick on={acceptance.protection === "contact"} onClick={() => onChange({ protection: "contact" })}>
-                  Schermatura dentro il campo
+                  Schermatura a contatto nel campo di esposizione
                 </Pick>
                 <Pick on={acceptance.protection === "apron"} onClick={() => onChange({ protection: "apron" })}>
-                  Camice piombato sul distretto
+                  Camice piombato esterno al campo di esposizione
                 </Pick>
               </div>
             </StationCard>
           ) : null}
 
           {current === 5 ? (
-            <StationCard step={6} title="Prima di entrare in sala" done={checks[5]}>
+            <StationCard step={6} title="Istruzioni prima dell'ingresso in sala" done={checks[5]}>
               <div className="grid gap-2">
                 <Pick on={acceptance.instruction === "posture"} onClick={() => onChange({ instruction: "posture" })}>
-                  Spiega postura, spalle in avanti e apnea inspiratoria
+                  {guided ? teaching.instruction : "Illustrare postura, immobilità e comando respiratorio previsti per l'esame"}
                 </Pick>
                 <Pick on={acceptance.instruction === "none"} onClick={() => onChange({ instruction: "none" })}>
-                  Nessuna istruzione
+                  Nessuna istruzione preventiva
                 </Pick>
               </div>
               <div className="mt-5 rounded-2xl bg-[#f6f8f7] p-4">
-                <p className="text-[12px] text-slate-500">Richiesta</p>
+                <p className="text-[12px] text-slate-500">Richiesta clinica</p>
                 <p className="mt-1 text-[15px] font-medium">{clinical.title}</p>
                 <p className="mt-2 text-[14px] leading-relaxed text-slate-600">{clinical.question}</p>
                 <div className="mt-3">
@@ -211,7 +223,7 @@ export function StationAcceptance({
         <button type="button" disabled={gap !== null} onClick={onNext} className={primaryBtn}>
           {gap ?? (
             <>
-              Accompagna in Sala RX
+              Accompagnare in sala RX
               <ArrowRight size={16} />
             </>
           )}
@@ -235,11 +247,11 @@ function LegalRecord({
   const applicable = pregnancyApplicable(clinical);
   const risDone = Boolean(acceptance.risMatch && acceptance.sideChecked && acceptance.consentObtained && acceptance.pregnancyStatus);
   return (
-    <StationCard step={4} title="Tutela, consenso e lato" subtitle="Registra ciò che hai verificato. La scelta resta nel fascicolo." done={risDone}>
+    <StationCard step={4} title="Richiesta, consenso e lateralità" subtitle="Registrazione delle verifiche nella documentazione dell'esame" done={risDone}>
       <div className="space-y-4">
         <div>
           <div className="mb-2 flex items-center justify-between gap-2">
-            <p className="text-[13px] font-medium">Richiesta RIS e lato</p>
+            <p className="text-[13px] font-medium">Richiesta RIS e lateralità</p>
             <StatusPill done={Boolean(acceptance.risMatch && acceptance.sideChecked)} />
           </div>
           <div className="flex flex-wrap gap-2">
@@ -247,7 +259,7 @@ function LegalRecord({
               Corrispondenza confermata
             </Pick>
             <Pick on={acceptance.risMatch === "mismatch"} onClick={() => onChange({ risMatch: "mismatch" })}>
-              Richiesta non coerente
+              Richiesta discordante
             </Pick>
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -270,7 +282,7 @@ function LegalRecord({
             <StatusPill done={acceptance.consentObtained && Boolean(acceptance.pregnancyStatus)} />
           </div>
           <Pick on={acceptance.consentObtained} onClick={() => onChange({ consentObtained: true })}>
-            Informativa compresa e consenso acquisito
+            Informativa fornita e consenso acquisito
           </Pick>
           {applicable ? (
             <div className="mt-2 flex flex-wrap gap-2">
@@ -288,16 +300,16 @@ function LegalRecord({
             </div>
           ) : (
             <div className="mt-2">
-              <p className="text-[12px] text-slate-500">Non applicabile per profilo paziente</p>
+              <p className="text-[12px] text-slate-500">Screening non applicabile al profilo del paziente</p>
               <div className="mt-2">
                 <Pick on={acceptance.pregnancyStatus === "na"} onClick={() => onChange({ pregnancyStatus: "na", pregnancy: true })}>
-                  Registro: screening non applicabile
+                  Registrare: screening non applicabile
                 </Pick>
               </div>
             </div>
           )}
           {mode === "guided" && acceptance.pregnancyStatus === "possible" ? (
-            <p className="mt-2 text-[12px] text-slate-500">Una gravidanza possibile va discussa prima di esporre.</p>
+            <p className="mt-2 text-[12px] text-slate-500">Una gravidanza possibile richiede la rivalutazione di giustificazione e ottimizzazione con il medico radiologo prima dell&apos;esposizione.</p>
           ) : null}
         </div>
       </div>
@@ -307,15 +319,23 @@ function LegalRecord({
 
 function StatusPill({ done }: { done: boolean }) {
   if (!done) return null;
-  return <span className="shrink-0 text-[12px] font-medium text-[#1d5c4b]">Confermato</span>;
+  return <span className="shrink-0 text-[12px] font-medium text-[#1d5c4b]">Registrato</span>;
 }
 
 const DIALOGUE_PROMPTS = [
-  { id: "identity", label: "Identità", text: "Può confermarmi nome, cognome e data di nascita?" },
-  { id: "documents", label: "Documentazione", text: "Ha con sé lastre o esami precedenti?" },
-  { id: "tolerance", label: "Collaborazione", text: "Riesce a stare in piedi e a trattenere il respiro?" },
-  { id: "pregnancy", label: "Controindicazioni", text: "Devo escludere una gravidanza o altre controindicazioni?" },
+  { id: "identity", label: "Identificazione attiva", text: "Può confermarmi nome, cognome e data di nascita?" },
+  { id: "documents", label: "Esami precedenti", text: "Ha con sé esami o referti precedenti?" },
+  { id: "tolerance", label: "Dolore e collaborazione", text: "Riesce a collaborare durante l'esame? Avverte dolore?" },
+  { id: "pregnancy", label: "Gravidanza e controindicazioni", text: "È possibile una gravidanza, o vi sono altre controindicazioni?" },
 ] as const;
+
+/** In guidata la domanda anticipa la condizione richiesta dal caso; in esame resta neutra. */
+function tolerancePrompt(clinical: ClinicalCase): string {
+  if (clinical.breathTarget === "STILL") return "Riesce a mantenere immobile l'arto per qualche secondo? Avverte dolore?";
+  if (clinical.district === "addome" || clinical.district === "rachide")
+    return "Riesce a stare disteso e a trattenere il respiro per qualche secondo?";
+  return "Riesce a stare in piedi e a trattenere il respiro per qualche secondo?";
+}
 
 function PatientChat({
   clinical,
@@ -346,6 +366,7 @@ function PatientChat({
   const pregnancyNeeded = pregnancyApplicable(clinical);
   const topics = DIALOGUE_PROMPTS.filter((topic) => topic.id !== "pregnancy" || pregnancyNeeded).map((topic) => ({
     ...topic,
+    text: topic.id === "tolerance" && mode === "guided" ? tolerancePrompt(clinical) : topic.text,
     done:
       topic.id === "identity"
         ? acceptance.identity
@@ -378,6 +399,7 @@ function PatientChat({
         history: clinical.history,
         question: clinical.question,
         indication: clinical.indication,
+        district: clinical.district,
         hiddenMetals: caseMetals(clinical).map((metal) => metal.label),
       },
       history,
@@ -422,7 +444,7 @@ function PatientChat({
       <div ref={threadRef} className="flex h-[200px] flex-col gap-2 overflow-y-auto rounded-2xl bg-[#f5f7f6] p-3 rx-scroll" aria-live="polite">
         {messages.length === 0 ? (
           <p className="m-auto max-w-sm text-center text-[13px] leading-relaxed text-slate-500">
-            Chiedi identità, esami precedenti e collaborazione. Puoi scriverlo o toccare i temi qui sotto.
+            Condurre il colloquio con il paziente formulando le domande per iscritto o selezionando un argomento.
           </p>
         ) : (
           messages.map((turn, index) => (
@@ -471,7 +493,7 @@ function PatientChat({
           id="patient-chat"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          placeholder="Scrivi al paziente"
+          placeholder="Domanda o istruzione al paziente"
           maxLength={600}
           className="h-11 min-w-0 flex-1 rounded-full border border-[#e3e8e5] bg-white px-4 text-[14px] outline-none focus:border-[#1d5c4b]"
         />
@@ -482,8 +504,10 @@ function PatientChat({
       </form>
       <p className="text-[12px] leading-snug text-slate-500">
         {missing.length === 0
-          ? "Dialogo registrato."
-          : `Per chiudere il dialogo manca: ${missing.join(", ")}.${mode === "guided" && note ? ` ${note}` : ""}`}
+          ? "Colloquio completato e registrato."
+          : mode === "guided"
+            ? `Argomenti da completare: ${missing.join(", ")}.${note ? ` ${note}` : ""}`
+            : "Il colloquio viene registrato e valutato alla consegna."}
       </p>
     </div>
   );

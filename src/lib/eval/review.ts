@@ -38,7 +38,7 @@ export function exposurePoints(ei: number, di: number, generic = false): { point
         {
           level: "ok",
           text: generic
-            ? `${index}: banda ottimale −1 … +1. Fluenza al detettore coerente con il bersaglio di questo distretto.`
+            ? `${index}: banda ottimale −1 … +1. Fluenza al detettore coerente con il valore di riferimento del distretto.`
             : `${index}: banda ottimale −1 … +1. Fluenza al detettore compatibile con un torace digitale.`,
         },
       ],
@@ -52,7 +52,7 @@ export function exposurePoints(ei: number, di: number, generic = false): { point
           level: "error",
           text: generic
             ? `${index}: sottoesposizione. Il rumore quantico maschera il dettaglio di questo distretto.`
-            : `${index}: sottoesposizione. Il rumore quantico maschera i vasi e il tenue addensamento basale.`,
+            : `${index}: sottoesposizione. Il rumore quantico maschera la trama vascolare e gli addensamenti tenui.`,
         },
       ],
     };
@@ -94,8 +94,8 @@ export function exposurePoints(ei: number, di: number, generic = false): { point
 
 const CLAIM_LABEL: Record<Exclude<ArtifactClaim, "none">, string> = {
   noise: "Rumore quantico",
-  scatter: "Scatter da griglia assente",
-  motion: "Sfocatura cinetica",
+  scatter: "Radiazione diffusa non controllata",
+  motion: "Artefatto cinetico",
   heart: "Ingrandimento cardiaco geometrico",
   clip: "Taglio anatomico da collimazione",
   penetration: "Penetrazione insufficiente",
@@ -144,13 +144,13 @@ export function scoreJustification(
   if (saidNone && present.length === 0) {
     findings.push({
       level: "ok",
-      text: "Hai dichiarato l'immagine priva di artefatti rilevanti, e sullo scatto consegnato non ce ne sono di quelli in checklist.",
+      text: "Immagine dichiarata priva di artefatti rilevanti: il giudizio è confermato dalle misure sull'esposizione consegnata.",
     });
   } else if (saidNone && present.length > 0) {
     points -= 2.4;
     findings.push({
       level: "error",
-      text: `Hai segnato «nessun artefatto», ma sullo scatto restano: ${present.map((item) => CLAIM_LABEL[item]).join(", ")}.`,
+      text: `Dichiarata l'assenza di artefatti, ma l'immagine consegnata presenta: ${present.map((item) => CLAIM_LABEL[item]).join(", ")}.`,
     });
   } else {
     for (const item of present) {
@@ -163,7 +163,7 @@ export function scoreJustification(
         points -= 1.05;
         findings.push({
           level: "error",
-          text: `${CLAIM_LABEL[item]} è presente sullo scatto e non è stato dichiarato in review.`,
+          text: `${CLAIM_LABEL[item]} è presente nell'immagine consegnata e non è stato dichiarato nella valutazione.`,
         });
       }
     }
@@ -172,7 +172,7 @@ export function scoreJustification(
         points -= 0.7;
         findings.push({
           level: "warn",
-          text: `${CLAIM_LABEL[item]} è stato dichiarato, ma non è un difetto reale di questo scatto.`,
+          text: `${CLAIM_LABEL[item]} è stato dichiarato, ma non corrisponde a un difetto misurato su questa esposizione.`,
         });
       }
     }
@@ -193,25 +193,25 @@ export function scoreJustification(
     points += 0.35;
     findings.push({
       level: "ok",
-      text: "Giudizio corretto: l'immagine non è adeguata al quesito e i difetti sono stati messi in discussione.",
+      text: "Giudizio corretto: l'immagine non è adeguata al quesito e i difetti sono stati riconosciuti.",
     });
   } else if (review.adequate && present.length === 0 && !faults.includes("burn")) {
     findings.push({
       level: "ok",
-      text: "Giudizio di adeguatezza coerente con uno scatto senza artefatti di checklist.",
+      text: "Giudizio di adeguatezza coerente con un'immagine priva degli artefatti valutati.",
     });
   } else if (!review.adequate && present.length === 0) {
     points -= 0.8;
     findings.push({
       level: "warn",
-      text: "L'immagine è stata scartata come non adeguata, ma non emergono gli artefatti della checklist.",
+      text: "L'immagine è stata scartata come non adeguata, ma non presenta gli artefatti valutati.",
     });
   }
 
   if (findings.length === 0) {
     findings.push({
       level: "ok",
-      text: "La dichiarazione in review è coerente con lo scatto consegnato.",
+      text: "La valutazione dichiarata è coerente con l'immagine consegnata.",
     });
   }
 
@@ -221,13 +221,13 @@ export function scoreJustification(
     if (coherent) {
       findings.push({
         level: "ok",
-        text: `Reject Analysis: «${rejectLabel(item.reason)}» coincide con un difetto misurato sullo scatto scartato.`,
+        text: `Analisi degli scarti: «${rejectLabel(item.reason)}» corrisponde a un difetto misurato sull'esposizione scartata.`,
       });
     } else {
       points -= 0.7;
       findings.push({
         level: "error",
-        text: `Reject Analysis: «${rejectLabel(item.reason)}» non è il difetto di quello scatto${
+        text: `Analisi degli scarti: «${rejectLabel(item.reason)}» non corrisponde ai difetti di quell'esposizione${
           defects.length ? ` (presenti: ${defects.map(rejectLabel).join(", ")})` : ""
         }.`,
       });
@@ -235,7 +235,7 @@ export function scoreJustification(
   }
 
   lines.push({
-    label: "Coerenza tra dichiarazione e scatto",
+    label: "Coerenza tra valutazione e immagine",
     points: clampScore(points, 5),
     max: 5,
   });

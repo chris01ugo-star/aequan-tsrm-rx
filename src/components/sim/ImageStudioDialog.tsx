@@ -116,7 +116,7 @@ export function ImageStudioDialog({ onClose }: { onClose: () => void }) {
       >
         <header className="flex items-center justify-between border-b border-[#e6eae8] px-4 py-3">
           <h2 id="studio-title" className="font-display text-[17px] font-semibold">
-            Studio Casi · Carica RX
+            Studio Casi · Caricamento di radiografie
           </h2>
           <button type="button" onClick={onClose} className={ghostBtn}>
             Chiudi
@@ -125,10 +125,10 @@ export function ImageStudioDialog({ onClose }: { onClose: () => void }) {
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3 rx-scroll">
           <div className="flex gap-1 rounded-lg border border-[#e6eae8] bg-[#f3f5f4] p-1">
             <ModeButton on={mode === "drr"} onClick={() => setMode("drr")}>
-              Motore 3D DRR (Volume TC)
+              Motore 3D DRR (volume TC)
             </ModeButton>
             <ModeButton on={mode === "plate"} onClick={() => setMode("plate")}>
-              Radiografia Reale Caricata (2D Universale)
+              Radiografia reale caricata (motore 2D)
             </ModeButton>
           </div>
 
@@ -173,7 +173,7 @@ export function ImageStudioDialog({ onClose }: { onClose: () => void }) {
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <Num label="kVp ref" value={refKv} onChange={setRefKv} />
                 <Num label="mAs ref" value={refMas} onChange={setRefMas} />
-                <Num label="SID ref" value={refSid} onChange={setRefSid} />
+                <Num label="DFF di riferimento (cm)" value={refSid} onChange={setRefSid} />
                 <Num label="Spessore (cm)" value={thickness} onChange={setThickness} />
               </div>
               <label className="flex items-center gap-2 text-xs text-[#141a18]">
@@ -219,7 +219,7 @@ export function ImageStudioDialog({ onClose }: { onClose: () => void }) {
             </>
           ) : (
             <p className="text-xs leading-relaxed text-slate-500">
-              Lo scatto torna sul volume TC e sul ray-marching conico. Le lastre già salvate restano nello studio.
+              L’immagine viene calcolata dal volume TC con proiezione conica. Le radiografie salvate restano disponibili nello studio.
             </p>
           )}
           <p className="text-[11px] leading-relaxed text-slate-500">

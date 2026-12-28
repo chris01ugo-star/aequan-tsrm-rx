@@ -7,31 +7,35 @@ const TABS = [
   {
     id: "accettazione",
     label: "Accettazione",
-    title: "Accettazione e paziente",
+    title: "Accettazione, identificazione e preparazione",
     points: [
-      "Identità e richiesta si confermano a voce: la lastra altrimenti finisce sul fascicolo sbagliato.",
-      "Metalli nel campo coprono la base polmonare. Si tolgono prima di posizionare, non dopo lo scatto.",
-      "Spalle avanti e apnea inspiratoria si spiegano ora. Allo scatto il paziente deve già sapere cosa fare.",
+      "Identificazione attiva: il paziente dichiara nome, cognome e data di nascita, da confrontare con richiesta e braccialetto. Previene l’esposizione della persona errata.",
+      "Oggetti metallici: rimuovere quelli compresi nel fascio. Generano artefatti radiopachi che si sovrappongono all’anatomia in esame e impongono la ripetizione.",
+      "Stato di gravidanza, lateralità e consenso si registrano prima dell’ingresso in sala, perché condizionano la giustificazione dell’esposizione.",
+      "Postura, immobilità e comando respiratorio si illustrano in anticipo: un paziente istruito riduce il rischio di artefatto cinetico.",
     ],
   },
   {
     id: "sala",
     label: "Sala e consolle",
-    title: "Sala 3D e consolle",
+    title: "Posizionamento e parametri di esposizione",
     points: [
-      "In piedi e in PA il cuore non si ingrandisce. Il supino, anche con la scritta PA, è un AP.",
-      "180 cm, campo sul torace, marker DX. Poi esci: a porta aperta il fascio non parte, e non deve partire.",
-      "110–125 kV, camere laterali, griglia inserita, un solo scatto durante l’apnea.",
+      "DFF: una distanza maggiore riduce ingrandimento geometrico e penombra; a parità di mAs riduce anche la fluenza al detettore.",
+      "Collimazione del fascio: limitare il campo al distretto riduce il DAP e la radiazione diffusa, quindi migliora il contrasto.",
+      "kVp e mAs: la tensione regola penetrazione e contrasto, il carico regola fluenza, rumore quantico e dose.",
+      "Griglia antidiffusione: recupera contrasto nei distretti di spessore elevato (torace, addome, rachide, spalla, femore); in polso, piede e caviglia incrementa la dose senza beneficio.",
+      "Fase respiratoria: apnea inspiratoria per il torace, espiratoria per addome e rachide lombosacrale, immobilità per gli arti.",
     ],
   },
   {
     id: "pacs",
     label: "PACS e referto",
-    title: "Controllo PACS e referto",
+    title: "Controllo di qualità e archiviazione",
     points: [
-      "Guarda apici, seni, clavicole e diaframma prima di dare un voto. Il preset cambia la finestra, non la geometria.",
-      "Il quesito è un addensamento a destra. Segna ciò che vedi, non il titolo del caso.",
-      "Archivia quando sai dire se la lastra risponde. Uno scatto in più senza motivo è dose.",
+      "Verificare inclusione anatomica, simmetria, penetrazione, contrasto e assenza di artefatti secondo i criteri di correttezza anatomo-radiografica.",
+      "Indice di esposizione (EI) e indice di deviazione (DI): un DI compreso tra −1 e +1 indica una fluenza prossima al valore di riferimento.",
+      "La finestratura modifica la visualizzazione, non l’informazione acquisita: un difetto di posizionamento o di esposizione non si corregge al monitor.",
+      "La ripetizione è giustificata soltanto da un difetto che compromette la risposta al quesito, poiché il DAP si somma.",
     ],
   },
 ] as const;
@@ -50,7 +54,7 @@ export function QuickGuideDialog({ onClose }: { onClose: () => void }) {
       >
         <header className="flex items-center justify-between gap-3 border-b border-[#e6eae8] px-4 py-3">
           <h2 id="quick-guide-title" className="font-display text-[17px] font-semibold">
-            Guida rapida
+            Guida operativa
           </h2>
           <button type="button" onClick={onClose} className={ghostBtn}>
             Chiudi

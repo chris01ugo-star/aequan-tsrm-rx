@@ -1,4 +1,7 @@
-import { metalStillOn, type Acceptance } from "@/components/sim/examSession";
+import { expectedDistrict, metalStillOn, pregnancyApplicable, type Acceptance } from "@/components/sim/examSession";
+import { getCase } from "@/data/cases";
+import { caseTargets, districtTeaching } from "@/data/districtTeaching";
+import { formatNum } from "@/lib/number";
 import type { ClinicalCase, Technique } from "@/types/rx";
 
 export function Teach({ tone = "now", text }: { tone?: "now" | "watch" | "ready"; text: string }) {
@@ -12,219 +15,297 @@ export function Teach({ tone = "now", text }: { tone?: "now" | "watch" | "ready"
   );
 }
 
-export function acceptanceLesson(acceptance: Acceptance, clinical: ClinicalCase): { tone: "now" | "watch" | "ready"; text: string } {
+type Lesson = { tone: "now" | "watch" | "ready"; text: string };
+
+const DISTRICT_NAME: Record<NonNullable<Acceptance["district"]>, string> = {
+  TORACE: "torace",
+  GINOCCHIO: "ginocchio",
+  ADDOME: "addome",
+  RACHIDE: "rachide",
+  SPALLA: "spalla",
+  POLSO: "polso",
+  FEMORE: "femore",
+  PIEDE: "piede",
+  CAVIGLIA: "caviglia",
+};
+
+const range = ([low, high]: [number, number], digits = 0) => `${formatNum(low, digits)}–${formatNum(high, digits)}`;
+
+const joinViews = (views: string[]) => views.map((view) => (view === "OBLIQUA" ? "obliqua" : view)).join(", ");
+
+export function acceptanceLesson(acceptance: Acceptance, clinical: ClinicalCase): Lesson {
+  const district = districtTeaching(clinical);
+  const { side } = caseTargets(clinical);
+  const expected = expectedDistrict(clinical);
   if (acceptance.modality && acceptance.modality !== "RX") {
     return {
       tone: "watch",
-      text: "La TC, la RM o la medicina nucleare non rispondono a questa richiesta. Esporre un’altra metodica dà una lastra inutile e una dose che il quesito di polmonite non chiedeva.",
+      text: `La richiesta riporta: «${clinical.indication}». L'indagine prescritta è la radiologia convenzionale; una metodica diversa non risponde al quesito nei termini richiesti e, se impiega radiazioni ionizzanti, comporta una dose non giustificata.`,
     };
   }
-  if (acceptance.district && acceptance.district !== "TORACE") {
+  if (acceptance.district && acceptance.district !== expected) {
     return {
       tone: "watch",
-      text: "Il dolore è toracico. Un ginocchio, un addome o un rachide non mostrano la polmonite: il paziente avrebbe preso dose sul distretto sbagliato.",
+      text: `Il distretto selezionato (${DISTRICT_NAME[acceptance.district]}) non corrisponde al quesito: «${clinical.indication}». L'esposizione di un distretto estraneo alla richiesta produce dose senza beneficio diagnostico e obbliga a ripetere l'esame.`,
     };
   }
   if (!acceptance.modality || !acceptance.district) {
     return {
       tone: "now",
-      text: "La richiesta parla di tosse, febbre e dolore toracico. Il quesito di polmonite si risponde con una radiografia del torace: metodica e distretto si leggono dalla clinica, non si indovinano.",
+      text: `Metodica e distretto si desumono dalla richiesta: «${clinical.indication}». La coerenza tra quesito, metodica e distretto è il presupposto della giustificazione dell'esposizione.`,
     };
   }
   if (!acceptance.identity) {
     return {
       tone: "now",
-      text: "Fatti dire nome e data di nascita. Il braccialetto si legge, ma è il paziente a confermare di essere quella persona: altrimenti la lastra finisce nel fascicolo di un altro.",
+      text: "Eseguire l'identificazione attiva: il paziente dichiara nome, cognome e data di nascita, da confrontare con richiesta e braccialetto. L'omissione espone al rischio di irradiare la persona errata e di archiviare l'esame in un altro fascicolo.",
     };
   }
   if (!acceptance.documents) {
     return {
       tone: "now",
-      text: "Chiedi se esistono lastre precedenti. Un addensamento già noto cambia il significato di quello di oggi; senza storia giudichi un’immagine isolata.",
+      text: `Acquisire gli esami precedenti ${district.of}. Il confronto distingue i reperti già noti da quelli di nuova insorgenza e può evitare un'esposizione non necessaria.`,
     };
   }
   if (!acceptance.tolerance) {
     return {
       tone: "now",
-      text: "Chiedi se sta in piedi e se riesce a trattenere il respiro. Se non collabora, il PA in apnea non è eseguibile: si cambia proiezione prima di entrare, non a tubo acceso.",
+      text: `Valutare dolore, mobilità e collaborazione. ${district.respiration}. Se il paziente non può garantire queste condizioni, la tecnica va adattata prima dell'ingresso in sala: un artefatto cinetico impone la ripetizione e raddoppia la dose.`,
     };
   }
   if (!acceptance.risMatch) {
     return {
       tone: "now",
-      text: "Confronta la richiesta con la persona che hai davanti. Confermare la corrispondenza vuol dire: stesso paziente, stesso esame. Se qualcosa non torna, si ferma qui.",
+      text: "Verificare la corrispondenza tra richiesta RIS, paziente ed esame. Una discordanza sospende la procedura: l'esposizione non è giustificata finché la richiesta non viene chiarita.",
     };
   }
   if (!acceptance.sideChecked) {
     return {
       tone: "now",
-      text: "Il torace è bilaterale, ma il quesito è a destra. Segnare il lato ti obbliga a non dare per scontato il marker che metterai sulla lastra.",
+      text: side
+        ? `La richiesta indica il lato ${side === "DX" ? "destro" : "sinistro"}. La verifica del lato prima dell'ingresso in sala determina la scelta del marker piombato e previene l'errore di lateralità.`
+        : `La richiesta non specifica il lato. Accertarlo con il paziente e registrarlo prima dell'ingresso in sala: un'immagine ${district.of} priva di lateralità certa non è refertabile in sicurezza.`,
     };
   }
   if (!acceptance.consentObtained) {
     return {
       tone: "now",
-      text: "Il consenso è questo: ha capito che farai una radiografia del torace e accetta. Non è una voce da chiudere per sbloccare il pulsante.",
+      text: `Fornire l'informativa sulla radiografia ${district.of} e registrare il consenso. Un paziente informato collabora al posizionamento e riduce la probabilità di ripetizioni.`,
     };
   }
   if (!acceptance.pregnancyStatus) {
     return {
       tone: "now",
-      text: /^f/i.test(clinical.sex.trim())
-        ? "Registra lo screening. Una gravidanza possibile si discute prima del fascio, non dopo la lastra."
-        : "Per questo paziente lo screening gravidanza non si applica. Registralo lo stesso: nel fascicolo deve restare che ci hai pensato.",
+      text: pregnancyApplicable(clinical)
+        ? "Registrare lo stato di gravidanza prima dell'esposizione. Una gravidanza possibile modifica la valutazione di giustificazione e ottimizzazione e va condivisa con il medico radiologo."
+        : "Lo screening di gravidanza non è applicabile a questo profilo. La registrazione documenta comunque che la verifica è stata eseguita.",
     };
   }
   if (metalStillOn(acceptance, clinical)) {
     return {
       tone: "watch",
-      text: "Guarda cosa il fascio attraverserebbe. Il metallo lì diventa un’ombra bianca e può coprire proprio la base dove cerchi la polmonite. Quello fuori dal torace può restare.",
+      text: `Individuare gli oggetti metallici compresi nel fascio. L'elevato numero atomico produce un artefatto radiopaco che può sovrapporsi a ${district.overlap}. Gli oggetti esterni al campo non modificano l'immagine e possono rimanere in sede.`,
     };
   }
   if (!acceptance.protection) {
     return {
       tone: "now",
-      text: "Sul torace dell’adulto non si mette piombo dentro il fascio. La protezione, qui, è collimare e non ripetere lo scatto. Le altre due voci coprono o non cambiano ciò che devi vedere.",
+      text: `Selezionare la misura di radioprotezione. ${sentence(district.on)} la dose si riduce con la collimazione del fascio, con parametri ottimizzati e con un'unica esposizione diagnostica, secondo il principio ALARA.`,
     };
   }
   if (acceptance.protection === "contact") {
     return {
       tone: "watch",
-      text: "La schermatura dentro il campo copre il torace che devi leggere e non è la pratica di routine. La dose si riduce chiudendo il campo, non coprendo il polmone.",
+      text: `La schermatura a contatto nel campo può coprire ${district.overlap}, altera la lettura dell'AEC e può imporre la ripetizione. La riduzione della dose si ottiene con la collimazione del fascio.`,
     };
   }
   if (acceptance.protection === "apron") {
     return {
       tone: "watch",
-      text: "Il camice fuori dal torace non modifica questa lastra. L’atto che protegge, in questo esame, è la collimazione sul volume polmonare.",
+      text: `Un camice esterno al campo non modifica l'immagine e incide in misura trascurabile sulla dose, dovuta quasi interamente al fascio primario e alla diffusione interna. La misura efficace ${district.on} è la collimazione, che riduce volume irradiato, DAP e radiazione diffusa.`,
     };
   }
   if (!acceptance.instruction) {
     return {
       tone: "now",
-      text: "Digli cosa dovrà fare in sala: spalle in avanti e apnea inspiratoria. Allo scatto non c’è tempo di spiegarlo, e senza quell’istruzione le basi escono mosse.",
+      text: `${district.instruction} prima dell'ingresso in sala. Senza istruzioni preventive aumenta il rischio di artefatto cinetico: ${district.motion}.`,
     };
   }
   if (acceptance.instruction === "none") {
     return {
       tone: "watch",
-      text: "Senza istruzione trattiene il respiro a caso o si muove. La lastra si ripete: è dose in più, non prudenza.",
+      text: `In assenza di istruzioni il paziente non può mantenere la posizione al momento dell'esposizione: ${district.motion}. La ripetizione comporta dose aggiuntiva senza beneficio.`,
     };
   }
   return {
     tone: "ready",
-    text: "Accettazione coerente con la richiesta. In sala vedrai l’effetto di queste scelte: metalli rimossi, lato noto, paziente che sa come respirare.",
+    text: `Accettazione coerente con la richiesta ${district.of}: identità, lateralità, consenso, metalli e istruzioni sono verificati. È possibile procedere al posizionamento in sala.`,
   };
 }
 
-export function roomLesson(technique: Technique): string {
-  if (technique.decubitus === "SUPINO") {
-    return "Il paziente è disteso. Anche se più avanti selezioni PA, il tubo è sopra e il detettore sotto: è un AP. Il cuore si ingrandisce e le basi possono restare fuori. Questo paziente cammina: la proiezione di riferimento è in piedi.";
+export function roomLesson(technique: Technique, clinical?: ClinicalCase): string {
+  const source = clinical ?? getCase("");
+  const district = districtTeaching(source);
+  const { guide, views, side } = caseTargets(source);
+  const reference = views[0] ?? "PA";
+  const rotation = Math.abs(technique.patientRotationDeg);
+
+  if (guide.decubitus !== "ANY" && technique.decubitus !== guide.decubitus) {
+    return `${district.decubitus}. Il decubito impostato non corrisponde a quello di riferimento per questo caso.`;
   }
-  if (technique.projection === "AP") {
-    return "In AP il fascio entra da davanti e il cuore si allontana dal detettore, quindi sembra più grande. Per una polmonite in un deambulante il detettore sta davanti al petto e il tubo dietro: è il PA.";
+  if (guide.chest && technique.projection === "AP") {
+    return "In proiezione AP il cuore è più distante dal detettore e subisce un ingrandimento geometrico che può simulare una cardiomegalia. Nel paziente deambulante la proiezione di riferimento è la PA in ortostatismo, con la parete toracica anteriore a contatto del detettore.";
   }
-  if (technique.respiration === "ESP") {
-    return "L’apnea espiratoria schiaccia i polmoni contro il diaframma. L’addensamento basale che stai cercando si confonde con l’addome. Si chiede un’inspirazione profonda, poi lo stop.";
+  if (!views.includes(technique.projection)) {
+    return `Per questo caso ${district.of} sono previste le incidenze ${joinViews(views)}. Una proiezione differente modifica i rapporti di sovrapposizione e non documenta le strutture richieste: ${district.include}.`;
   }
-  if (technique.respiration === "LIBERO") {
-    return "A respiro libero lo scatto prende il diaframma che sale. L’immagine esce mossa proprio alla base, dove la clinica mette la polmonite.";
+  if (guide.respiration !== "ANY" && technique.respiration !== guide.respiration) {
+    return technique.respiration === "LIBERO"
+      ? `In respiro libero ${district.motion}. ${district.respiration}.`
+      : `${district.respiration}. La fase respiratoria impostata non corrisponde a quella di riferimento.`;
   }
-  if (technique.projection === "PA" && !technique.shouldersRolledForward) {
-    return "In PA, se le spalle restano indietro, le scapole cadono sui polmoni e imitano un’opacità. Il paziente abbraccia il detettore e porta le spalle in avanti: le scapole escono dal campo polmonare.";
+  if (guide.chest && technique.projection === "PA" && !technique.shouldersRolledForward) {
+    return "Senza antiversione delle spalle i margini mediali delle scapole si sovrappongono ai campi polmonari e possono simulare un'opacità. L'antiversione le proietta all'esterno del parenchima.";
   }
-  if (Math.abs(technique.patientRotationDeg) > 3) {
-    return "È ruotato di lato. Le clavicole non sono più equidistanti dalle spinose: un’opacità può sembrare più estesa solo perché il torace è storto.";
+  if (rotation > guide.rotationDeg) {
+    return rotation >= 10 && views.includes("OBLIQUA")
+      ? `Con una rotazione di ${formatNum(rotation, 0)}° l'incidenza corrisponde all'obliqua, prevista dal caso come proiezione complementare. Per la proiezione ${reference} riportare la rotazione entro ±${guide.rotationDeg}°: oltre tale limite ${district.rotation}.`
+      : `Rotazione di ${formatNum(rotation, 0)}°, oltre la tolleranza di ±${guide.rotationDeg}°: ${district.rotation}.`;
   }
-  if (technique.dff < 170) {
-    return "Il tubo è vicino. Il cuore si ingrandisce e la penombra aumenta: a 100 cm un cuore normale può sembrare malato. Il torace PA dell’adulto si fa a 180 cm.";
+  if (technique.dff < guide.sidCm[0]) {
+    return `DFF di ${formatNum(technique.dff, 0)} cm, inferiore al riferimento di ${range(guide.sidCm)} cm. La riduzione della distanza aumenta ingrandimento geometrico, penombra e dose cutanea, che cresce con l'inverso del quadrato della distanza.`;
+  }
+  if (technique.dff > guide.sidCm[1]) {
+    return `DFF di ${formatNum(technique.dff, 0)} cm, superiore al riferimento di ${range(guide.sidCm)} cm. La fluenza al detettore si riduce con il quadrato della distanza: a parità di mAs l'EI diminuisce e aumenta il rumore quantico.`;
   }
   if (Math.abs(technique.tubeAngulationCCDeg) > 3 || Math.abs(technique.tubeAngulationMLDeg) > 3) {
-    return "Il tubo non è perpendicolare al detettore. Coste e reperi si deformano: in PACS non potrai fidarti dei confini che vedi.";
+    return `Il raggio centrale non è perpendicolare al detettore. L'angolazione produce distorsione geometrica di ${district.include} e, con griglia inserita, può determinare grid cutoff.`;
   }
-  if (Math.abs(technique.centeringOffsetXCm) > 2 || Math.abs(technique.centeringOffsetYCm) > 2) {
-    return "Il raggio centrale non è sul torace. Da una parte tagli il polmone, dall’altra includi collo o addome: dose senza informazione.";
+  if (Math.abs(technique.centeringOffsetXCm) > guide.centerCm || Math.abs(technique.centeringOffsetYCm) > guide.centerCm) {
+    return `Il raggio centrale va posizionato ${district.centring}. Il decentramento rischia di escludere ${district.include} e di irradiare ${district.excess} senza beneficio diagnostico.`;
   }
-  if (technique.collW < 30 || technique.collH < 32) {
-    return "Il campo è stretto. Senza apici o seni costofrenici non puoi dire se l’addensamento tocca il diaframma.";
+  if (technique.collW < guide.collWCm[0] || technique.collH < guide.collHCm[0]) {
+    return `Campo di ${formatNum(technique.collW, 0)}×${formatNum(technique.collH, 0)} cm, insufficiente a includere ${district.include}. Il riferimento è ${range(guide.collWCm)}×${range(guide.collHCm)} cm: un taglio anatomico impone la ripetizione dell'esposizione.`;
   }
-  if (technique.collW > 43 || technique.collH > 43) {
-    return "Il campo è aperto oltre il torace. Irradi collo e addome senza aggiungere nulla sulla polmonite, e la dose sale.";
+  if (technique.collW > guide.collWCm[1] || technique.collH > guide.collHCm[1]) {
+    return `Campo di ${formatNum(technique.collW, 0)}×${formatNum(technique.collH, 0)} cm, eccedente il distretto (riferimento ${range(guide.collWCm)}×${range(guide.collHCm)} cm). L'ampliamento irradia ${district.excess}, incrementa il DAP e aumenta la radiazione diffusa, con riduzione del contrasto.`;
   }
   if (technique.markerSide === "none") {
-    return "Manca il marker. Senza DX o SX non puoi affermare da che lato è l’addensamento: è un errore di lato, non un dettaglio grafico.";
+    return "Il marker piombato è assente. Senza indicazione di lateralità nel campo esposto il lato anatomico non è documentato e l'immagine espone a un errore di lato in fase di refertazione.";
   }
-  if (technique.markerSide === "SX") {
-    return "Hai marcato il sinistro. Il quesito è a destra: in PA il destro del paziente sta a sinistra della lastra, ed è lì che va il marker DX.";
+  if (side && technique.markerSide !== side) {
+    return `Il marker impostato è ${technique.markerSide}, mentre la richiesta riguarda il lato ${side === "DX" ? "destro" : "sinistro"}. Un marker discordante genera un errore di lateralità: verificare il lato con il paziente e correggere.`;
   }
-  return "Sala coerente con un torace PA: in piedi, spalle avanti, apnea inspiratoria, tubo a 180 cm, campo sul torace, marker DX. Esci e chiudi la porta. Lo scatto si comanda da fuori.";
+  return `Posizionamento coerente con la radiografia ${district.of}: proiezione ${technique.projection}, DFF ${formatNum(technique.dff, 0)} cm, campo ${formatNum(technique.collW, 0)}×${formatNum(technique.collH, 0)} cm, marker ${technique.markerSide}. Uscire dalla sala e chiudere la porta: l'esposizione si comanda dalla consolle schermata.`;
 }
 
-export function consoleLesson(technique: Technique, doorClosed: boolean, breathHeld: boolean, shots: number): { tone: "now" | "watch" | "ready"; text: string } {
+export function consoleLesson(
+  technique: Technique,
+  clinical: ClinicalCase,
+  doorClosed: boolean,
+  breathHeld: boolean,
+  shots: number,
+): Lesson {
+  const district = districtTeaching(clinical);
+  const { guide, kvp, mas, grid, aec, fineFocus } = caseTargets(clinical);
   if (!doorClosed) {
     return {
       tone: "watch",
-      text: "La porta è aperta e il generatore non parte. Chi è ancora in sala starebbe nel fascio diffuso. Si esce, si chiude, e solo allora si parla al paziente dall’interfono.",
+      text: "Porta aperta: l'interlock inibisce il generatore. La chiusura della porta schermata protegge operatore e accompagnatori dalla radiazione diffusa; solo in seguito si impartisce il comando al paziente tramite interfono.",
     };
   }
-  if (technique.kvp < 100) {
+  if (technique.kvp < kvp[0]) {
     return {
       tone: "watch",
-      text: `Sei a ${technique.kvp} kV. Sotto i 100 kV il mediastino dell’adulto non si penetra: per vedere attraverso il cuore alzi i mAs e la dose cresce. Il torace PA digitale sta di solito tra 110 e 125 kV.`,
+      text: `Tensione di ${formatNum(technique.kvp, 0)} kVp, inferiore al riferimento di ${range(kvp)} kVp ${district.on}: ${district.lowKvp}.`,
     };
   }
-  if (technique.kvp > 130) {
+  if (technique.kvp > kvp[1]) {
     return {
       tone: "watch",
-      text: `${technique.kvp} kV appiattisce osso e polmone. Un addensamento poco denso sparisce nel grigio proprio quando ti serve vederlo.`,
+      text: `Tensione di ${formatNum(technique.kvp, 0)} kVp, superiore al riferimento di ${range(kvp)} kVp ${district.on}: ${district.highKvp}.`,
     };
   }
   if (technique.exposureMode === "aec") {
     const { left, center, right } = technique.aecChambers;
+    if (!aec) {
+      return {
+        tone: "watch",
+        text: `L'esposimetro automatico non è indicato ${district.on}: il distretto non copre in modo uniforme le camere di ionizzazione, che ricevono fascio diretto e interrompono l'esposizione in anticipo. L'immagine risulta sottoesposta; impostare i mAs in modalità manuale.`,
+      };
+    }
     if (!left && !center && !right) {
       return {
         tone: "watch",
-        text: "AEC senza camere: il generatore non sa quando fermare il fascio. Sul PA si accendono le due laterali, quelle che leggono il polmone, non la colonna.",
+        text: "AEC attiva senza camere selezionate: il generatore non dispone di un segnale di terminazione e l'esposizione è inibita. Selezionare le camere corrispondenti al distretto in esame.",
       };
     }
-    if (center || left !== right) {
+    if (guide.chest && (center || left !== right)) {
       return {
         tone: "watch",
         text: center
-          ? "La camera centrale legge la colonna, più densa del polmone, e chiude tardi. L’immagine viene troppo nera e la dose sale. Per il PA lascia solo le camere laterali."
-          : "Le due camere laterali vanno insieme: leggono i due polmoni. Una sola camera espone in modo asimmetrico e il lato non letto resta rumoroso.",
+          ? "La camera centrale misura la regione mediastinica, più attenuante del parenchima: l'esposizione termina in ritardo, i campi polmonari risultano sovraesposti e il DAP aumenta. Nel torace PA si selezionano le due camere laterali."
+          : "Una sola camera laterale regola l'esposizione su un unico emitorace: il controlaterale può risultare sotto o sovraesposto. Nel torace PA si selezionano entrambe le camere laterali.",
+      };
+    }
+    if (!guide.chest && !center) {
+      return {
+        tone: "watch",
+        text: `Le camere laterali non sono coperte in modo uniforme dal distretto e possono ricevere fascio diretto, con terminazione anticipata e sottoesposizione. ${sentence(district.on)} la camera centrale misura la regione di interesse.`,
       };
     }
   }
-  if (!technique.grid) {
+  if (grid && !technique.grid) {
     return {
       tone: "watch",
-      text: "Senza griglia, a questi kV, la radiazione diffusa vela il polmone. Il contrasto crolla e l’addensamento si legge male. Sul torace adulto la griglia resta inserita.",
+      text: `Griglia non inserita: ${district.grid}. ${sentence(district.on)} la griglia antidiffusione è indicata; l'incremento di mAs è giustificato dal recupero di contrasto.`,
     };
   }
-  if (technique.focal === "GROSSA") {
+  if (!grid && technique.grid) {
     return {
       tone: "watch",
-      text: "Il fuoco grosso allarga la penombra sui piccoli vasi. Sul parenchima si usa il fuoco fine: è ciò che distingue un vaso da un piccolo nodulo.",
+      text: `Griglia inserita: ${district.grid}. ${sentence(district.on)} l'esposizione si esegue fuori griglia.`,
     };
   }
-  if (technique.exposureMode === "manual" && technique.mas > 8) {
+  if (fineFocus && technique.focal === "GROSSA") {
     return {
       tone: "watch",
-      text: `${technique.mas} mAs manuali sono tanti per un torace digitale intorno ai 120 kV. Se l’immagine è scura, si rivede il kV, non si aggiunge dose.`,
+      text: `Macchia focale grossa: ${district.focus}. ${sentence(district.on)} è indicata la macchia focale fine, che riduce la penombra Ug a parità di geometria.`,
+    };
+  }
+  if (technique.exposureMode === "manual" && technique.mas > mas[1]) {
+    return {
+      tone: "watch",
+      text: `Carico di ${formatNum(technique.mas, 1)} mAs, superiore al riferimento di ${range(mas, 1)} mAs. EI, ESD e DAP crescono in proporzione ai mAs: oltre il valore necessario il rumore non si riduce in modo diagnosticamente utile e si configura dose creep.`,
+    };
+  }
+  if (technique.exposureMode === "manual" && technique.mas < mas[0]) {
+    return {
+      tone: "watch",
+      text: `Carico di ${formatNum(technique.mas, 1)} mAs, inferiore al riferimento di ${range(mas, 1)} mAs. La fluenza al detettore è insufficiente: EI e DI diminuiscono e il rumore quantico maschera il dettaglio ${district.of}.`,
     };
   }
   if (!breathHeld) {
+    const command =
+      guide.respiration === "INSP"
+        ? "il comando «Inspirare e trattenere il respiro»"
+        : guide.respiration === "ESP"
+          ? "il comando «Mantenere l'immobilità», con la fase espiratoria già impostata in sala"
+          : "il comando «Mantenere l'immobilità»";
     return {
       tone: "now",
       text:
         shots > 0
-          ? "Hai già una lastra. Un altro scatto senza un difetto vero (movimento, campo tagliato, esposizione) è solo dose. Se ripeti, dai di nuovo l’apnea inspiratoria e scatta nella finestra in cui trattiene."
-          : "Dall’interfono: inspiri a fondo e trattieni. Se scatti a respiro libero il diaframma si muove e le basi, dove cerchi la polmonite, escono mosse. Il comando dura pochi secondi: eroga dentro quella finestra.",
+          ? `Un'acquisizione è già disponibile. Una nuova esposizione è giustificata soltanto da un difetto documentato (movimento, taglio anatomico, esposizione inadeguata), poiché il DAP si somma. In caso di ripetizione impartire ${command} ed esporre entro la finestra utile.`
+          : `Impartire tramite interfono ${command}, quindi esporre entro la finestra utile di pochi secondi. In assenza del comando ${district.motion}.`,
     };
   }
   return {
     tone: "ready",
-    text: "Il paziente sta trattenendo il respiro e la tecnica è nel range del torace PA. È la finestra dello scatto: una sola esposizione, poi lo fai respirare.",
+    text: `Paziente immobile e parametri coerenti con il riferimento ${district.of} (${range(kvp)} kVp). Eseguire una singola esposizione entro la finestra utile, quindi autorizzare la ripresa del respiro.`,
   };
+}
+
+function sentence(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

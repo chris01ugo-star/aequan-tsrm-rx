@@ -175,28 +175,28 @@ export function modalityRecognized(acceptance: Acceptance, expected: Acceptance[
 }
 
 export function guidedGap(acceptance: Acceptance, expected: Acceptance["district"] = "TORACE", clinical?: ClinicalCase): string | null {
-  if (!acceptance.modality || !acceptance.district) return "Seleziona metodica e distretto";
-  if (acceptance.modality !== "RX" || acceptance.district !== expected) return "Correggi metodica e distretto";
-  if (!acceptance.identity) return "Conferma l'identità con il paziente";
-  if (!acceptance.documents) return "Chiedi la documentazione precedente";
-  if (!acceptance.tolerance) return "Verifica se può collaborare";
-  if (!acceptance.risMatch) return "Verifica la richiesta RIS";
-  if (!acceptance.sideChecked) return "Verifica il lato anatomico";
-  if (!acceptance.consentObtained) return "Registra informativa e consenso";
-  if (!acceptance.pregnancyStatus) return "Registra lo screening gravidanza";
-  if (metalStillOn(acceptance, clinical)) return "Rimuovi i metalli nel fascio";
-  if (!acceptance.protection) return "Registra la radioprotezione";
-  if (!acceptance.instruction) return "Dai l'istruzione pre-posizionamento";
+  if (!acceptance.modality || !acceptance.district) return "Selezionare metodica e distretto";
+  if (acceptance.modality !== "RX" || acceptance.district !== expected) return "Correggere metodica e distretto";
+  if (!acceptance.identity) return "Confermare l'identità con il paziente";
+  if (!acceptance.documents) return "Richiedere la documentazione precedente";
+  if (!acceptance.tolerance) return "Valutare la collaborazione del paziente";
+  if (!acceptance.risMatch) return "Verificare la richiesta RIS";
+  if (!acceptance.sideChecked) return "Verificare il lato anatomico";
+  if (!acceptance.consentObtained) return "Registrare informativa e consenso";
+  if (!acceptance.pregnancyStatus) return "Registrare lo screening di gravidanza";
+  if (metalStillOn(acceptance, clinical)) return "Rimuovere i metalli compresi nel fascio";
+  if (!acceptance.protection) return "Registrare la misura di radioprotezione";
+  if (!acceptance.instruction) return "Fornire le istruzioni preliminari";
   return null;
 }
 
 export function examGap(acceptance: Acceptance): string | null {
-  if (!acceptance.modality || !acceptance.district) return "Seleziona metodica e distretto";
-  if (!acceptance.risMatch) return "Verifica la richiesta RIS";
-  if (!acceptance.sideChecked) return "Verifica il lato anatomico";
-  if (!acceptance.consentObtained) return "Registra informativa e consenso";
-  if (!acceptance.pregnancyStatus) return "Registra lo screening gravidanza";
-  if (!acceptance.protection) return "Registra la radioprotezione";
+  if (!acceptance.modality || !acceptance.district) return "Selezionare metodica e distretto";
+  if (!acceptance.risMatch) return "Verificare la richiesta RIS";
+  if (!acceptance.sideChecked) return "Verificare il lato anatomico";
+  if (!acceptance.consentObtained) return "Registrare informativa e consenso";
+  if (!acceptance.pregnancyStatus) return "Registrare lo screening di gravidanza";
+  if (!acceptance.protection) return "Registrare la misura di radioprotezione";
   return null;
 }
 

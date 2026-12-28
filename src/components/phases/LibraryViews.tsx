@@ -16,13 +16,13 @@ export function ArchiveView({
 }) {
   return (
     <div className="mx-auto max-w-[1180px] px-4 py-6 sm:px-8 sm:py-8">
-      <h2 className="font-display text-[30px] font-semibold text-[#141a18]">Archivio sessioni</h2>
+      <h2 className="font-display text-[30px] font-semibold text-[#141a18]">Archivio delle sessioni</h2>
       <p className="mt-1 max-w-2xl text-sm text-slate-500">
-        Ogni scheda è un esame che hai chiuso su questo browser. Il referto non è solo il voto: dice quale gesto ha cambiato la lastra.
+        Esami completati e archiviati in questo browser. Il referto riporta il punteggio e il nesso tra scelte tecniche, qualità dell’immagine e dose.
       </p>
       {sessions.length === 0 ? (
         <p className="mt-6 rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-8 text-sm text-slate-500">
-          Nessun esame chiuso. Quando archivi la lastra, qui resta il referto con ciò che è successo in sala.
+          Nessun esame archiviato. Al termine di una simulazione il referto è consultabile in questa sezione.
         </p>
       ) : (
         <ul className="mt-4 grid gap-3">
@@ -37,7 +37,7 @@ export function ArchiveView({
                 {session.caseTitle}
                 {onOpen ? (
                   <button type="button" onClick={() => onOpen(session)} className="mt-1 block text-[13px] font-medium text-[#1d5c4b]">
-                    Apri referto
+                    Consultare il referto
                   </button>
                 ) : null}
                 </span>
@@ -45,7 +45,7 @@ export function ArchiveView({
               <span className="tabular-nums text-[#1d5c4b]">
                 {formatNum(session.score, 1)} / {session.max}
               </span>
-              <span className="tabular-nums text-slate-600">{session.shots} scatti</span>
+              <span className="tabular-nums text-slate-600">{session.shots} {session.shots === 1 ? "esposizione" : "esposizioni"}</span>
               <span className="tabular-nums text-slate-600">{formatNum(session.cumulativeDap, 2)} dGy·cm²</span>
               <span className="text-xs text-slate-400">{session.savedAt}</span>
             </li>
@@ -67,7 +67,7 @@ const BANK = CASES.map((item) => ({
 export function CaseBankView() {
   return (
     <div className="mx-auto max-w-[1180px] px-4 py-6 sm:px-8 sm:py-8">
-      <h2 className="font-display text-[30px] font-semibold text-[#141a18]">Casi del corso</h2>
+      <h2 className="font-display text-[30px] font-semibold text-[#141a18]">Repertorio dei casi</h2>
       <p className="mt-1 max-w-2xl text-sm text-slate-500">
         Dodici casi di radiologia convenzionale: torace, addome, rachide, spalla, polso, femore, piede e caviglia.
       </p>
@@ -99,14 +99,14 @@ export function ReportHub({
     sessions.length === 0 ? 0 : sessions.reduce((sum, item) => sum + item.score, 0) / sessions.length;
   return (
     <div className="mx-auto max-w-[1180px] px-4 py-6 sm:px-8 sm:py-8">
-      <h2 className="font-display text-[30px] font-semibold text-[#141a18]">Cosa hai imparato</h2>
+      <h2 className="font-display text-[30px] font-semibold text-[#141a18]">Esiti e competenze</h2>
       <p className="mt-1 max-w-2xl text-sm text-slate-500">
-        Il voto arriva dopo la lastra. Apri una sessione per vedere quale scelta ha retto e quale va rifatta al turno dopo.
+        Sintesi delle simulazioni completate. Il referto di ciascuna sessione indica le competenze consolidate e gli obiettivi di miglioramento.
       </p>
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
         <Stat label="Sessioni" value={String(sessions.length)} />
         <Stat label="Voto medio" value={sessions.length ? formatNum(average, 1) : "—"} />
-        <Stat label="Ultimo DAP" value={latest ? `${formatNum(latest.cumulativeDap, 2)}` : "—"} />
+        <Stat label="Ultimo DAP cumulativo (dGy·cm²)" value={latest ? `${formatNum(latest.cumulativeDap, 2)}` : "—"} />
       </div>
       {latest ? (
         <article className="mt-4 rounded-2xl border border-[#e6eae8] bg-white p-5 shadow-sm">
@@ -117,14 +117,14 @@ export function ReportHub({
             <span className="text-xl text-slate-400"> / {latest.max}</span>
           </p>
           <p className="mt-1 text-sm text-slate-500">
-            {latest.shots} scatti · {formatNum(latest.cumulativeDap, 2)} dGy·cm² · {latest.savedAt}
+            {latest.shots} {latest.shots === 1 ? "esposizione" : "esposizioni"} · {formatNum(latest.cumulativeDap, 2)} dGy·cm² · {latest.savedAt}
           </p>
         </article>
       ) : (
         <article className="mt-4 rounded-2xl border border-dashed border-slate-200 bg-white p-6 text-sm text-slate-500">
-          Ancora nessun esame chiuso. Esegui un caso e archivia la lastra: qui compare cosa hai fatto.
+          Nessun esame archiviato. La sintesi è disponibile dopo il completamento della prima simulazione.
           <button type="button" onClick={onOpenPractical} className={`${primaryBtn} mt-4`}>
-            Apri simulazione
+            Avviare la simulazione
           </button>
         </article>
       )}
@@ -137,11 +137,11 @@ export function SettingsView() {
     <div className="mx-auto max-w-3xl px-4 py-6 sm:px-8 sm:py-8">
       <h2 className="font-display text-[30px] font-semibold text-[#141a18]">Impostazioni</h2>
       <p className="mt-1 text-sm leading-relaxed text-slate-500">
-        AEQUAN Imaging & Clinical Simulation è un ambiente universitario. Sessioni e ripassi flashcard restano nel browser, senza account clinico.
+        AEQUAN è un ambiente didattico universitario. Sessioni, avanzamento e ripassi sono conservati esclusivamente in questo browser, senza trasmissione di dati clinici.
       </p>
       <article className="mt-4 rounded-2xl border border-[#e6eae8] bg-white p-5 shadow-sm">
         <h3 className="font-semibold">Dati locali</h3>
-        <p className="mt-1 text-sm text-slate-500">Cancella archivio sessioni e avanzamento del caso in corso.</p>
+        <p className="mt-1 text-sm text-slate-500">Eliminazione dell’archivio delle sessioni, dell’avanzamento del caso in corso e del percorso di tirocinio. L’operazione è irreversibile.</p>
         <button
           type="button"
           className={`${primaryBtn} mt-4`}
@@ -151,7 +151,7 @@ export function SettingsView() {
             window.localStorage.removeItem("aequan.tirocinio.v2");
           }}
         >
-          Azzera dati di questo browser
+          Eliminare i dati di questo browser
         </button>
       </article>
     </div>
