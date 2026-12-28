@@ -28,7 +28,7 @@ import type { ClinicalCase, MarkerSide, Projection, Respiration, SimMode, Techni
 const Room3DViewport = dynamic(() => import("@/components/sim/Room3DViewport").then((mod) => mod.Room3DViewport), {
   ssr: false,
   loading: () => (
-    <div className="grid h-full min-h-[280px] place-items-center bg-[#e7eeea] text-[14px] text-[#5b6661]">Apro la sala…</div>
+    <div className="grid h-full min-h-[280px] place-items-center bg-[#e7eeea] text-[14px] text-[#5b6661]">Caricamento della sala…</div>
   ),
 });
 
@@ -72,7 +72,7 @@ export function StationRoom({
   const [fallbackFs, setFallbackFs] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(true);
   const fullscreen = nativeFs || fallbackFs;
-  const suggested = !posture ? "patient" : !geometry ? "beam" : "marker";
+  const suggested = !hint || !posture ? "patient" : !geometry ? "beam" : "marker";
   const [panel, setPanel] = useState<"patient" | "beam" | "marker" | null>(null);
   const openPanel = panel ?? suggested;
 
@@ -112,7 +112,7 @@ export function StationRoom({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      {hint ? <Teach text={roomLesson(technique)} /> : null}
+      {hint ? <Teach text={roomLesson(technique, clinical)} /> : null}
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
         <section
           ref={stageRef}
@@ -141,7 +141,7 @@ export function StationRoom({
         </section>
 
         <aside className="flex min-h-0 flex-col overflow-y-auto rounded-[24px] border border-[#e9edeb] bg-white px-4 rx-scroll">
-          <Panel label="Paziente" open={openPanel === "patient"} onOpen={() => setPanel("patient")}>
+          <Panel label="Posizionamento del paziente" open={openPanel === "patient"} onOpen={() => setPanel("patient")}>
               <Row label="Decubito">
                 <Segmented
                   label="Decubito"
@@ -167,8 +167,8 @@ export function StationRoom({
                   value={technique.respiration}
                   options={
                     [
-                      ["INSP", "Inspirio"],
-                      ["ESP", "Espirio"],
+                      ["INSP", "Inspirazione"],
+                      ["ESP", "Espirazione"],
                       ["LIBERO", "Libero"],
                     ] as [Respiration, string][]
                   }
@@ -185,13 +185,13 @@ export function StationRoom({
                 max={ROTATION_MAX_DEG}
                 center={hint ? 0 : undefined}
                 onChange={(patientRotationDeg) => onTechnique({ patientRotationDeg })}
-                resetLabel="Rotazione a zero"
+                resetLabel="Riporta l'obliquità a 0°"
                 onReset={() => onTechnique({ patientRotationDeg: 0 })}
               />
               <button
                 type="button"
                 aria-pressed={technique.shouldersRolledForward}
-                title={hint ? "In PA le scapole escono dai campi polmonari." : undefined}
+                title={hint ? (guide.chest ? "In PA proietta le scapole all'esterno dei campi polmonari." : "Manovra propria del torace PA: non applicabile al distretto in esame.") : undefined}
                 onClick={() => onTechnique({ shouldersRolledForward: !technique.shouldersRolledForward })}
                 className="flex w-full items-center justify-between rounded-xl bg-[#f5f7f6] px-3 py-1.5 text-left text-[13px]"
               >
@@ -205,7 +205,7 @@ export function StationRoom({
                 </span>
               </button>
           </Panel>
-          <Panel label="Tubo e fascio" open={openPanel === "beam"} onOpen={() => setPanel("beam")}>
+          <Panel label="Tubo radiogeno e fascio" open={openPanel === "beam"} onOpen={() => setPanel("beam")}>
             <div className="grid grid-cols-3 gap-1">
               <FieldStep dense
                 label="Centratura orizzontale"
@@ -217,7 +217,7 @@ export function StationRoom({
                 max={CENTER_X_MAX_CM}
                 center={hint ? 0 : undefined}
                 onChange={(centeringOffsetXCm) => onTechnique({ centeringOffsetXCm })}
-                resetLabel="Centra in orizzontale"
+                resetLabel="Riporta la centratura orizzontale a 0 cm"
                 onReset={() => onTechnique({ centeringOffsetXCm: 0 })}
               />
               <FieldStep dense
@@ -230,11 +230,11 @@ export function StationRoom({
                 max={CENTER_Y_MAX_CM}
                 center={hint ? 0 : undefined}
                 onChange={(centeringOffsetYCm) => onTechnique({ centeringOffsetYCm })}
-                resetLabel="Centra in verticale"
+                resetLabel="Riporta la centratura verticale a 0 cm"
                 onReset={() => onTechnique({ centeringOffsetYCm: 0 })}
               />
               <FieldStep dense
-                label="Distanza fuoco-detettore"
+                label="DFF (fuoco-detettore)"
                 value={technique.dff}
                 unit="cm"
                 digits={0}
@@ -256,7 +256,7 @@ export function StationRoom({
                 max={TUBE_CC_MAX_DEG}
                 center={hint ? 0 : undefined}
                 onChange={(tubeAngulationCCDeg) => onTechnique({ tubeAngulationCCDeg })}
-                resetLabel="Angolo CC a zero"
+                resetLabel="Riporta l'angolo cranio-caudale a 0°"
                 onReset={() => onTechnique({ tubeAngulationCCDeg: 0 })}
               />
               <FieldStep dense
@@ -269,12 +269,12 @@ export function StationRoom({
                 max={TUBE_ML_MAX_DEG}
                 center={hint ? 0 : undefined}
                 onChange={(tubeAngulationMLDeg) => onTechnique({ tubeAngulationMLDeg })}
-                resetLabel="Angolo ML a zero"
+                resetLabel="Riporta l'angolo medio-laterale a 0°"
                 onReset={() => onTechnique({ tubeAngulationMLDeg: 0 })}
               />
             </div>
           </Panel>
-          <Panel label="Campo e lato" open={openPanel === "marker"} onOpen={() => setPanel("marker")}>
+          <Panel label="Collimazione e marker" open={openPanel === "marker"} onOpen={() => setPanel("marker")}>
               <div className="grid grid-cols-2 gap-1">
               <FieldStep dense
                 label="Larghezza campo"
@@ -317,12 +317,18 @@ export function StationRoom({
 
       <ActionBar>
         <div className="flex flex-wrap items-center gap-2">
-          <Chip on={posture} label="Paziente in posizione" />
-          <Chip on={geometry} label="Tubo allineato" />
-          <Chip on={collimation} label="Campo e lato" />
+          {hint ? (
+            <>
+              <Chip on={posture} label="Posizionamento coerente" />
+              <Chip on={geometry} label="Geometria del fascio coerente" />
+              <Chip on={collimation} label="Collimazione e marker coerenti" />
+            </>
+          ) : (
+            <span className="text-[13px] text-slate-500">Le impostazioni vengono valutate alla consegna.</span>
+          )}
         </div>
         <button type="button" onClick={onNext} className={primaryBtn}>
-          Alla consolle
+          Procedere alla consolle
           <ArrowRight size={16} />
         </button>
       </ActionBar>
@@ -362,7 +368,7 @@ function FullscreenDrawer({
       {open ? (
         <aside className="pointer-events-auto flex w-[min(340px,calc(100vw-88px))] min-h-0 flex-col overflow-hidden rounded-[22px] border border-[#e1e7e4] bg-white/95 shadow-[0_12px_40px_rgba(20,26,24,0.12)] backdrop-blur">
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#eef1ef] px-3 py-2">
-            <p className="text-[13px] font-semibold">Controlli sala</p>
+            <p className="text-[13px] font-semibold">Controlli di sala</p>
             <button
               type="button"
               onClick={onToggle}
@@ -398,8 +404,8 @@ function FullscreenDrawer({
                 value={technique.respiration}
                 options={
                   [
-                    ["INSP", "Inspirio"],
-                    ["ESP", "Espirio"],
+                    ["INSP", "Inspirazione"],
+                    ["ESP", "Espirazione"],
                     ["LIBERO", "Libero"],
                   ] as [Respiration, string][]
                 }
@@ -418,7 +424,7 @@ function FullscreenDrawer({
               </span>
             </button>
             <FieldStep dense
-              label="Rotazione paziente"
+              label="Obliquità"
               value={technique.patientRotationDeg}
               unit="°"
               digits={0}
@@ -427,7 +433,7 @@ function FullscreenDrawer({
               max={ROTATION_MAX_DEG}
               center={hint ? 0 : undefined}
               onChange={(patientRotationDeg) => onTechnique({ patientRotationDeg })}
-              resetLabel="Rotazione a zero"
+              resetLabel="Riporta l'obliquità a 0°"
               onReset={() => onTechnique({ patientRotationDeg: 0 })}
             />
             <FieldStep dense
@@ -440,7 +446,7 @@ function FullscreenDrawer({
               max={CENTER_X_MAX_CM}
               center={hint ? 0 : undefined}
               onChange={(centeringOffsetXCm) => onTechnique({ centeringOffsetXCm })}
-              resetLabel="Centra in orizzontale"
+              resetLabel="Riporta la centratura orizzontale a 0 cm"
               onReset={() => onTechnique({ centeringOffsetXCm: 0 })}
             />
             <FieldStep dense
@@ -453,11 +459,11 @@ function FullscreenDrawer({
               max={CENTER_Y_MAX_CM}
               center={hint ? 0 : undefined}
               onChange={(centeringOffsetYCm) => onTechnique({ centeringOffsetYCm })}
-              resetLabel="Centra in verticale"
+              resetLabel="Riporta la centratura verticale a 0 cm"
               onReset={() => onTechnique({ centeringOffsetYCm: 0 })}
             />
             <FieldStep dense
-              label="Distanza fuoco-detettore"
+              label="DFF (fuoco-detettore)"
               value={technique.dff}
               unit="cm"
               digits={0}
@@ -466,7 +472,7 @@ function FullscreenDrawer({
               max={SID_MAX_CM}
               center={hint ? sidReset : undefined}
               onChange={(dff) => onTechnique({ dff })}
-              resetLabel="DFF di riferimento"
+              resetLabel="DFF di riferimento del distretto"
               onReset={() => onTechnique({ dff: sidReset })}
             />
             <FieldStep dense
@@ -479,7 +485,7 @@ function FullscreenDrawer({
               max={TUBE_CC_MAX_DEG}
               center={hint ? 0 : undefined}
               onChange={(tubeAngulationCCDeg) => onTechnique({ tubeAngulationCCDeg })}
-              resetLabel="Angolo CC a zero"
+              resetLabel="Riporta l'angolo cranio-caudale a 0°"
               onReset={() => onTechnique({ tubeAngulationCCDeg: 0 })}
             />
             <FieldStep dense
@@ -492,11 +498,11 @@ function FullscreenDrawer({
               max={TUBE_ML_MAX_DEG}
               center={hint ? 0 : undefined}
               onChange={(tubeAngulationMLDeg) => onTechnique({ tubeAngulationMLDeg })}
-              resetLabel="Angolo ML a zero"
+              resetLabel="Riporta l'angolo medio-laterale a 0°"
                 onReset={() => onTechnique({ tubeAngulationMLDeg: 0 })}
               />
             <FieldStep dense
-              label="Collimazione L"
+              label="Larghezza campo"
               value={technique.collW}
               unit="cm"
               digits={0}
@@ -506,7 +512,7 @@ function FullscreenDrawer({
               onChange={(collW) => onTechnique({ collW })}
             />
             <FieldStep dense
-              label="Collimazione H"
+              label="Altezza campo"
               value={technique.collH}
               unit="cm"
               digits={0}

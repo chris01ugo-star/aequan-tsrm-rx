@@ -12,8 +12,8 @@ export { presentArtifacts, type RejectedExposure } from "@/lib/eval/review";
  * Assembla il referto. Item A–G arrivano da `officialItems`.
  * I sei pilastri e i sei Never Event arrivano solo da `composeOsce`.
  * Le sezioni di acquisizione arrivano da `scoreAcquisition`: rubrica toracica,
- * oppure rubrica di distretto. L'Item D legge comunque kVp, griglia e fuoco
- * della rubrica toracica, come prima della separazione.
+ * oppure rubrica di distretto. L'Item D legge kVp, griglia e macchia focale
+ * di riferimento del caso attivo.
  */
 export function evaluateExam(
   technique: Technique,
@@ -68,31 +68,28 @@ export function evaluateExam(
     positioning: scored.positioning,
     dose: scored.dose,
     artifacts,
-    kvpPoints: scored.kvp.points,
-    gridPoints: scored.gridPoints,
-    focalPoints: scored.focalPoints,
-    kvpFindings: scored.kvp.findings,
-    gridFindings: scored.gridFindings,
+    itemD: scored.itemD,
     imageFindings: scored.image.findings,
     cumulativeDap,
     dap: dosimetry.dapDGyCm2,
+    district: examContext.district,
   });
   const errors = official.sections.flatMap((section) =>
     section.findings.filter((finding) => finding.level === "error"),
   );
   const sessionNotes = [
-    conduct.practice?.breathCommandGiven === false ? "Comando vocale di apnea non registrato prima dello scatto." : "",
-    conduct.practice?.projectionMismatch ? "La lastra usata non corrisponde alla proiezione impostata in sala." : "",
+    conduct.practice?.breathCommandGiven === false ? "Comando vocale non registrato prima dell'esposizione." : "",
+    conduct.practice?.projectionMismatch ? "L'immagine acquisita non corrisponde alla proiezione impostata in sala." : "",
     conduct.practice?.shotCount && conduct.practice.shotCount > 1
-      ? `Scatti in sessione: ${conduct.practice.shotCount}.`
+      ? `Esposizioni in sessione: ${conduct.practice.shotCount}.`
       : "",
   ].filter(Boolean);
   const base =
     official.blocked
       ? `Criticità bloccante. ${official.blocking[0] ?? "Esito non superato."}`
       : errors.length === 0
-        ? "Percorso consegnabile per questo quesito. L'addensamento basale destro resta il reperto da riconoscere e la dose sta entro i DRL."
-        : `Errori principali: ${errors
+        ? "Esame coerente con il quesito, senza errori tecnici maggiori."
+        : `Rilievi principali: ${errors
             .slice(0, 3)
             .map((finding) => finding.text.replace(/\.$/, ""))
             .join(" · ")}.`;

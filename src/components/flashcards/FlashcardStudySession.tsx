@@ -117,7 +117,7 @@ export function FlashcardStudySession({
 
         {done || !card ? (
           <section className="flex flex-1 flex-col justify-center rounded-[28px] border border-[#e6eae8] bg-white px-6 py-8">
-            <p className="text-[12px] font-medium tracking-wide text-[#1d5c4b] uppercase">Fine sessione</p>
+            <p className="text-[12px] font-medium tracking-wide text-[#1d5c4b] uppercase">Sessione completata</p>
             <h2 className="mt-1 font-display text-[28px] font-semibold">Riepilogo</h2>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               <Summary k="Carte fissate" v={fixed} />
@@ -151,7 +151,7 @@ export function FlashcardStudySession({
                   <span className="mt-6 text-[22px] leading-snug font-semibold text-[#141a18] sm:text-[26px]">
                     <Cloze text={card.front} revealed={false} />
                   </span>
-                  <span className="mt-auto pt-4 text-[12px] text-slate-400">Spazio o Invio per girare</span>
+                  <span className="mt-auto pt-4 text-[12px] text-slate-400">Barra spaziatrice o Invio per visualizzare la risposta</span>
                 </span>
                 <span className="absolute inset-0 flex flex-col overflow-auto rounded-[28px] border border-[#e6eae8] bg-white p-6 shadow-sm [backface-visibility:hidden] [transform:rotateY(180deg)] sm:p-8">
                   <FaceMeta card={card} boosted={(state?.priorityBoost ?? 0) > 0} />
@@ -204,7 +204,7 @@ function FaceMeta({
       <span className="rounded-full bg-[#eef1ef] px-2 py-0.5 text-[11px] font-medium text-slate-600">{formatLabel(card.format)}</span>
       <span className="rounded-full bg-[#eef1ef] px-2 py-0.5 text-[11px] font-medium text-slate-600">{districtLabel(card.district)}</span>
       {boosted ? (
-        <span className="rounded-full bg-[#e6f1ec] px-2 py-0.5 text-[11px] text-[#1d5c4b]">Da un tuo errore in simulazione</span>
+        <span className="rounded-full bg-[#e6f1ec] px-2 py-0.5 text-[11px] text-[#1d5c4b]">Argomento con rilievi in simulazione</span>
       ) : null}
     </span>
   );

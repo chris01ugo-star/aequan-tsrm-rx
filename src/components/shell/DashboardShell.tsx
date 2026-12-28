@@ -21,21 +21,21 @@ const NAV: { group: string; items: { id: DashView; label: string; icon: typeof H
   {
     group: "Formazione",
     items: [
-      { id: "dashboard", label: "Il percorso", icon: Home },
+      { id: "dashboard", label: "Percorso formativo", icon: Home },
       { id: "library", label: "Scenari clinici", icon: Layers },
     ],
   },
   {
     group: "Risultati",
     items: [
-      { id: "archive", label: "Le tue sessioni", icon: Folder },
-      { id: "report", label: "Cosa hai imparato", icon: BarChart3 },
+      { id: "archive", label: "Archivio delle sessioni", icon: Folder },
+      { id: "report", label: "Esiti e competenze", icon: BarChart3 },
     ],
   },
   {
     group: "Materiali",
     items: [
-      { id: "bank", label: "Casi del corso", icon: Database },
+      { id: "bank", label: "Repertorio dei casi", icon: Database },
       { id: "settings", label: "Impostazioni", icon: Settings },
     ],
   },
@@ -50,6 +50,7 @@ export function DashboardShell({
 }: {
   active: DashView;
   onNavigate: (view: DashView) => void;
+  /** Assente durante una prova: in tal caso il comando non viene mostrato. */
   onGuide?: () => void;
   onTeacher?: () => void;
   query?: string;
@@ -73,12 +74,12 @@ export function DashboardShell({
         </button>
         <Brand />
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
-          <IconButton label="Cos’è AEQUAN" onClick={() => setHelp((value) => !value)}>
+          <IconButton label="Informazioni su AEQUAN" onClick={() => setHelp((value) => !value)}>
             <CircleHelp size={19} />
           </IconButton>
           {onGuide ? (
             <button type="button" onClick={onGuide} className="h-10 rounded-xl px-3 text-sm font-medium text-slate-500 hover:bg-[#f1f3f6] hover:text-[#1d5c4b]">
-              ? Guida
+              Guida operativa
             </button>
           ) : null}
           <span className="mx-2 hidden h-8 w-px bg-[#e6eae8] sm:block" />
@@ -94,7 +95,7 @@ export function DashboardShell({
         </div>
         {help ? (
           <div className="absolute top-[64px] right-4 z-40 w-72 rounded-xl border border-[#e6eae8] bg-white p-4 text-sm leading-relaxed text-slate-600 shadow-lg sm:right-8">
-            AEQUAN ti fa eseguire un torace e poi ti mostra l’effetto di ogni gesto. Non è un dispositivo medico: si valuta la tecnica, non si fa diagnosi sul paziente vero.
+            AEQUAN è un simulatore didattico di tecnica radiografica convenzionale per il Corso di Laurea in TSRM. I casi clinici comprendono otto distretti: torace, addome, rachide, spalla, polso, femore, piede e caviglia. La valutazione riguarda accettazione, posizionamento, parametri di esposizione, radioprotezione e qualità dell’immagine. Non è un dispositivo medico e non formula diagnosi su pazienti reali.
           </div>
         ) : null}
       </header>
@@ -139,7 +140,7 @@ export function Brand() {
       <span className="hidden h-9 w-px bg-[#dde2e9] sm:block" />
       <span className="hidden leading-tight sm:block">
         <span className="block text-[14px] font-medium text-[#141a18]">Formazione in Radiologia</span>
-        <span className="block text-[12px] text-slate-500">Corso di laurea TSRM</span>
+        <span className="block text-[12px] text-slate-500">Corso di Laurea in TSRM</span>
       </span>
     </div>
   );

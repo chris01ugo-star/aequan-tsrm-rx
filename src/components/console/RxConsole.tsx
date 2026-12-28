@@ -153,6 +153,7 @@ export function RxConsole() {
 
   function begin(mode: SimMode, id = caseId) {
     setCaseId(id);
+    setGuideOpen(false);
     resetExam();
     setSimMode(mode);
     setStation(1);
@@ -368,15 +369,18 @@ export function RxConsole() {
     setScreen("dashboard");
   }
 
+  /** Prova in corso: nessun aiuto accessibile fino alla consegna. */
+  const examRunning = screen === "simulation" && simMode === "exam";
+
   const overlays = (
     <>
-      {guideOpen ? <QuickGuideDialog onClose={() => setGuideOpen(false)} /> : null}
+      {guideOpen && !examRunning ? <QuickGuideDialog onClose={() => setGuideOpen(false)} /> : null}
       {studioOpen ? <ImageStudioDialog onClose={() => setStudioOpen(false)} /> : null}
     </>
   );
 
   const shell = (node: ReactNode) => (
-    <DashboardShell active={dash} onNavigate={leaveTo} onGuide={() => setGuideOpen(true)} onTeacher={() => setStudioOpen(true)}>
+    <DashboardShell active={dash} onNavigate={leaveTo} onGuide={examRunning ? undefined : () => setGuideOpen(true)} onTeacher={() => setStudioOpen(true)}>
       {node}
       {overlays}
     </DashboardShell>

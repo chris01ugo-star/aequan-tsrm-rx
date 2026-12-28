@@ -1,3 +1,5 @@
+import type { BodyDistrict } from "@/types/rx";
+
 export type PatientMilestones = {
   identityVerified: boolean;
   examExplained: boolean;
@@ -20,6 +22,8 @@ export type PatientProfile = {
   history: string;
   question: string;
   indication: string;
+  /** Assente nelle richieste precedenti: si legge come torace. */
+  district?: BodyDistrict;
   hiddenMetals: string[];
 };
 
@@ -103,50 +107,128 @@ function clarityOf(text: string, tone: PatientTone): number {
 
 function noteFor(tone: PatientTone, milestones: PatientMilestones): string {
   const covered = MILESTONE_KEYS.filter((key) => milestones[key]).length;
-  if (tone === "frettoloso") return "Frase troppo rapida: il paziente fatica a capire cosa le viene chiesto.";
-  if (tone === "empatico") return `Tono rispettoso. Temi clinici toccati finora: ${covered} di ${MILESTONE_KEYS.length}.`;
-  return `Domanda comprensibile. Temi clinici toccati finora: ${covered} di ${MILESTONE_KEYS.length}.`;
+  if (tone === "frettoloso") return "Formulazione troppo sintetica: la richiesta può non essere compresa e la collaborazione ne risente.";
+  if (tone === "empatico") return `Comunicazione adeguata e rispettosa. Argomenti clinici affrontati: ${covered} di ${MILESTONE_KEYS.length}.`;
+  return `Formulazione comprensibile. Argomenti clinici affrontati: ${covered} di ${MILESTONE_KEYS.length}.`;
 }
 
 function male(profile: PatientProfile): boolean {
   return /^m/i.test(profile.sex.trim());
 }
 
-function replyFor(message: string, profile: PatientProfile, detected: PatientMilestones): string {
+/**
+ * Voce del paziente: lessico quotidiano, mai tecnico. Non suggerisce postura,
+ * respiro o altre scelte che lo studente deve indicare.
+ */
+const EXAM_WORDS: Record<BodyDistrict, string> = {
+  torace: "al torace",
+  addome: "alla pancia",
+  rachide: "alla schiena",
+  spalla: "alla spalla",
+  polso: "al polso",
+  femore: "alla coscia",
+  piede: "al piede",
+  caviglia: "alla caviglia",
+};
+
+type CaseVoice = { opening: string; ability: string };
+
+const DISTRICT_VOICE: Record<BodyDistrict, CaseVoice> = {
+  torace: {
+    opening: "Ho tosse e un po’ di dolore quando respiro a fondo.",
+    ability: "Mi muovo da solo. Un po’ di dolore c’è, soprattutto quando respiro a fondo, ma la seguo.",
+  },
+  addome: {
+    opening: "Ho un mal di pancia forte, mi è venuto all’improvviso.",
+    ability: "Preferisco stare sdraiato, perché la pancia mi fa male. Per qualche secondo però resisto.",
+  },
+  rachide: {
+    opening: "Ho mal di schiena da mesi, qui in basso.",
+    ability: "Se sto in piedi a lungo la schiena mi fa male. Per il resto riesco a fare quello che mi chiede.",
+  },
+  spalla: {
+    opening: "Sono caduto sulla spalla e mi fa male solo a sfiorarla.",
+    ability: "Cammino bene, ma il braccio non riesco ad alzarlo: lo tengo attaccato al corpo perché fa male.",
+  },
+  polso: {
+    opening: "Mi fa male qui quando muovo il polso.",
+    ability: "Mi fa male quando lo giro, ma se lo appoggio riesco a non muoverlo.",
+  },
+  femore: {
+    opening: "Mi fa molto male la coscia, dopo l’incidente non riesco ad appoggiare la gamba.",
+    ability: "In piedi non ci riesco, la gamba non la appoggio. Se sto sdraiato il dolore si sopporta.",
+  },
+  piede: {
+    opening: "Mi è caduto un peso sul piede e mi fa male davanti, verso le dita.",
+    ability: "Cammino, ma zoppico: mi fa male la parte davanti del piede. Se lo appoggio piano riesco a non muoverlo.",
+  },
+  caviglia: {
+    opening: "Ho preso una storta correndo e la caviglia si è gonfiata.",
+    ability: "Sulla caviglia non riesco a caricare. Da seduto va meglio e riesco a non muoverla.",
+  },
+};
+
+const CASE_VOICE: Record<string, CaseVoice> = {
+  "RX-02": {
+    opening: "Sono caduto dalla bici e mi fa male il fianco destro, qui sulle costole.",
+    ability: "Cammino, ma ogni respiro mi dà una fitta. Fermo ci sto a fatica, facciamo in fretta se si può.",
+  },
+  "RX-03": {
+    opening: "Ho questa tosse da tre settimane e non passa.",
+    ability: "Nessun problema a muovermi, e dolore non ne ho. Mi dica lei.",
+  },
+  "RX-04": {
+    opening: "Ho la tosse e un po’ di febbre. Mi scusi, ma se parla piano la seguo meglio.",
+    ability: "In piedi mi stanco presto. Se mi spiega una cosa alla volta, ci provo.",
+  },
+  "RX-09": {
+    opening: "Sono qui per il controllo del polso rotto, ho ancora il gesso.",
+    ability: "Il polso è nel gesso e fa male solo se lo urto. Mi dia il tempo di appoggiarlo con calma.",
+  },
+};
+
+function agree(text: string, profile: PatientProfile): string {
+  if (male(profile)) return text;
+  return text
+    .replace(/\bsdraiato\b/g, "sdraiata")
+    .replace(/\bseduto\b/g, "seduta")
+    .replace(/\bcaduto\b/g, "caduta")
+    .replace(/\bda solo\b/g, "da sola")
+    .replace(/\bFermo\b/g, "Ferma");
+}
+
+function pregnancyReply(profile: PatientProfile, caseId: string): string {
+  if (male(profile)) return "Sono un uomo: la gravidanza non mi riguarda.";
+  if (profile.ageYears > 55) return "Alla mia età no, può stare tranquillo.";
+  if (caseId === "RX-03") return "Non saprei dirglielo con certezza. Il ciclo è regolare, ma non posso escluderlo.";
+  return "No, non sono incinta e non ho altri problemi, che io sappia.";
+}
+
+function replyFor(message: string, profile: PatientProfile, detected: PatientMilestones, caseId: string): string {
   const parts: string[] = [];
-  if (detected.identityVerified && flagsFrom(message).identityVerified) {
-    parts.push(`Sì, sono io: ${profile.pseudoId}, ${profile.ageYears} anni. I dati sul braccialetto coincidono.`);
+  const asked = flagsFrom(message);
+  const where = EXAM_WORDS[profile.district ?? "torace"];
+  const voice = CASE_VOICE[caseId] ?? DISTRICT_VOICE[profile.district ?? "torace"];
+  if (detected.identityVerified && asked.identityVerified) {
+    parts.push(`Sì, sono io: ${profile.pseudoId}, ${profile.ageYears} anni. È scritto anche sul braccialetto.`);
   }
   if (mentionsPriorStudies(message)) {
-    parts.push("Una radiografia del torace di due anni fa è già in archivio. Oggi non ho fogli con me.");
-  }
-  if (flagsFrom(message).pregnancyScreened) {
-    parts.push(male(profile) ? "Sono un uomo: la gravidanza non mi riguarda." : "No, non sono in gravidanza e non ho altre controindicazioni che io sappia.");
-  }
-  if (flagsFrom(message).mobilityAndPainChecked) {
-    const stands = /deambul|in piedi|collabor/i.test(profile.mobility);
     parts.push(
-      stands
-        ? "Riesco a stare in piedi. Il dolore c’è, ma trattengo il respiro per qualche secondo."
-        : "In piedi faccio fatica. Il dolore c’è e il respiro lo trattengo solo per poco.",
+      caseId === "RX-09"
+        ? "Mi hanno fatto le lastre quando mi hanno messo il gesso, dovreste averle voi. Oggi non ho fogli con me."
+        : `Una lastra ${where} l’ho fatta un paio d’anni fa, dovreste averla voi. Oggi non ho fogli con me.`,
     );
   }
-  if (flagsFrom(message).metalAsked) {
-    const metals = profile.hiddenMetals.length ? profile.hiddenMetals.join(", ") : "una catenina e l’orologio";
-    parts.push(`Sì: ho addosso ${metals}. Se serve li tolgo.`);
+  if (asked.pregnancyScreened) parts.push(pregnancyReply(profile, caseId));
+  if (asked.mobilityAndPainChecked) parts.push(agree(voice.ability, profile));
+  if (asked.metalAsked) {
+    const metals = profile.hiddenMetals.length ? profile.hiddenMetals.join(", ").toLowerCase() : "una catenina e l’orologio";
+    parts.push(`Sì, ho addosso: ${metals}. Se serve li tolgo.`);
   }
-  if (flagsFrom(message).examExplained) {
-    parts.push("Va bene, ho capito che è una radiografia del torace. Mi dica come devo mettermi.");
-  }
-  if (flagsFrom(message).consentObtained) {
-    parts.push("Sì, sono d’accordo. Possiamo procedere.");
-  }
-  if (flagsFrom(message).instructionsGiven) {
-    parts.push("D’accordo: spalle in avanti, respiro profondo e resto fermo quando me lo dice.");
-  }
-  if (parts.length === 0) {
-    return "Buongiorno. Ho tosse e un po’ di dolore quando respiro a fondo. Mi dica pure cosa le serve.";
-  }
+  if (asked.examExplained) parts.push(`Va bene, ho capito: mi fate una lastra ${where}. Mi dica come devo mettermi.`);
+  if (asked.consentObtained) parts.push("Sì, sono d’accordo. Possiamo procedere.");
+  if (asked.instructionsGiven) parts.push("Va bene, faccio come mi dice e poi non mi muovo.");
+  if (parts.length === 0) return `Buongiorno. ${agree(voice.opening, profile)} Mi dica pure cosa le serve.`;
   return parts.slice(0, 3).join(" ");
 }
 
@@ -155,7 +237,7 @@ export function localPatientResponse(request: PatientChatRequest): PatientChatRe
   const detected = mergeMilestones(request.currentMilestones, flagsFrom(message));
   const tone = toneOf(message);
   return {
-    reply: replyFor(message, request.patientProfile, detected),
+    reply: replyFor(message, request.patientProfile, detected, request.caseId),
     detectedMilestones: detected,
     communicationFeedback: {
       tone,
@@ -194,6 +276,10 @@ export function coercePatientResponse(raw: unknown, request: PatientChatRequest)
   };
 }
 
+function asDistrict(value: unknown): BodyDistrict | undefined {
+  return typeof value === "string" && Object.keys(EXAM_WORDS).includes(value) ? (value as BodyDistrict) : undefined;
+}
+
 export function parsePatientRequest(raw: unknown): PatientChatRequest | null {
   if (!raw || typeof raw !== "object") return null;
   const body = raw as Partial<PatientChatRequest>;
@@ -226,6 +312,7 @@ export function parsePatientRequest(raw: unknown): PatientChatRequest | null {
       history: String(profile.history ?? "").slice(0, 800),
       question: String(profile.question ?? "").slice(0, 800),
       indication: String(profile.indication ?? "").slice(0, 240),
+      district: asDistrict(profile.district),
       hiddenMetals: Array.isArray(profile.hiddenMetals) ? profile.hiddenMetals.map((item) => String(item).slice(0, 80)).slice(0, 8) : [],
     },
     history,

@@ -12,6 +12,7 @@ import { formatNum } from "@/lib/number";
 import { playExposureCue, playVoiceCue } from "@/lib/rxAudio";
 import { aecBlocksExposure } from "@/lib/rxPhysics";
 import type {
+  GridMode,
   AecDensityStep,
   Analysis,
   ClinicalCase,
@@ -103,18 +104,18 @@ export function StationConsole({
   const atLimit = shots.length >= 3;
   const blocked = !doorClosed || aecBlocksExposure(technique) || atLimit || acquiring || phase !== "idle";
   const reason = !doorClosed
-    ? "Chiudi la porta per erogare"
+    ? "Chiudere la porta per esporre"
     : aecBlocksExposure(technique)
-      ? "Seleziona almeno una camera AEC"
+      ? "Selezionare almeno una camera AEC"
       : atLimit
-        ? "Limite di tre scatti raggiunto"
+        ? "Limite di tre esposizioni raggiunto"
         : phase === "prep"
-          ? "Preparazione anodo…"
+          ? "Preparazione del rotore anodico…"
           : phase === "beam" || acquiring
-            ? "Raggi X in corso"
+            ? "Emissione di raggi X in corso"
             : shots.length > 0
-          ? "Ripeti acquisizione"
-          : "Eroga RX";
+          ? "Ripetere l'esposizione"
+          : "Eseguire l'esposizione";
   const remaining = Math.max(0, breathUntil - now);
   const breathHeld = (breathKind === "inspire" || breathKind === "still") && remaining > 0;
   const heat = Math.min(99, Math.round(shots.reduce((sum, item) => sum + item.technique.kvp * item.technique.mas, 0) / 80));
@@ -130,7 +131,7 @@ export function StationConsole({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      {mode === "guided" ? <Teach {...consoleLesson(technique, doorClosed, breathHeld, shots.length)} /> : null}
+      {mode === "guided" ? <Teach {...consoleLesson(technique, clinical, doorClosed, breathHeld, shots.length)} /> : null}
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <section className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           {phase !== "idle" ? (
@@ -139,10 +140,11 @@ export function StationConsole({
                 phase === "beam" ? "bg-[#e8a33d] text-[#141a18]" : "bg-white text-[#141a18]"
               }`}
             >
-              {phase === "prep" ? "Prep / Rotore" : "Emissione RX"}
+              {phase === "prep" ? "Preparazione del rotore" : "Emissione di raggi X"}
             </div>
           ) : null}
           <ViewerPanel
+            mode={mode}
             clinical={clinical}
             technique={technique}
             analysis={analysis}
@@ -168,20 +170,20 @@ export function StationConsole({
           <section className="rounded-[24px] border border-[#e9edeb] bg-white px-4 py-3">
             <div className="flex items-center justify-between gap-3">
               <p className="text-[14px] font-medium">
-                {doorClosed ? "Porta chiusa" : "Porta aperta"}
+                {doorClosed ? "Porta schermata chiusa" : "Porta schermata aperta"}
               </p>
               <span className={`h-2 w-2 rounded-full ${doorClosed ? "bg-[#1d5c4b]" : "bg-[#e8a33d]"}`} />
             </div>
             <p className="mt-1 text-[13px] text-slate-500">
-              {doorClosed ? "Puoi esporre da questa consolle." : "Chiudi la porta prima di esporre."}
+              {doorClosed ? "Interlock attivo: esposizione abilitata." : "Interlock aperto: esposizione inibita."}
             </p>
             {doorClosed ? null : (
               <button type="button" onClick={() => onDoor(true)} className={`${primaryBtn} mt-3 w-full`}>
-                Chiudi la porta
+                Chiudere la porta
               </button>
             )}
             <button type="button" onClick={() => setCamera((value) => !value)} className="mt-3 text-[13px] text-slate-500 underline decoration-slate-300 underline-offset-2">
-              {camera ? "Nascondi la sala" : "Vedi la sala"}
+              {camera ? "Nascondere la telecamera di sala" : "Mostrare la telecamera di sala"}
             </button>
             {camera ? (
               <div className="mt-3 h-28 overflow-hidden rounded-2xl">
@@ -191,16 +193,16 @@ export function StationConsole({
           </section>
 
           <section className="rounded-[24px] border border-[#e9edeb] bg-white p-4">
-            <p className="text-[13px] text-slate-500">Generatore</p>
+            <p className="text-[13px] text-slate-500">Parametri di esposizione</p>
             <div className="mt-3 grid grid-cols-2 gap-3">
               <Dial label="kVp" value={formatNum(technique.kvp, 0)} onDec={() => onTechnique({ kvp: Math.max(50, technique.kvp - 1) })} onInc={() => onTechnique({ kvp: Math.min(140, technique.kvp + 1) })} />
               <Dial label="mAs" value={formatNum(technique.mas, 1)} onDec={() => onTechnique({ mas: Math.max(0.5, Math.round((technique.mas - 0.5) * 10) / 10) })} onInc={() => onTechnique({ mas: Math.min(40, Math.round((technique.mas + 0.5) * 10) / 10) })} />
             </div>
             <p className="mt-3 text-[13px] text-slate-500">
-              {formatNum(analysis.dosimetry.exposureTimeMs, 0)} ms · anodo {heat}%
+              {formatNum(analysis.dosimetry.exposureTimeMs, 0)} ms · carico termico anodico {heat}%
             </p>
             <div className="mt-4 space-y-3">
-              <Labeled label="Esposizione">
+              <Labeled label="Controllo dell'esposizione">
                 <Segmented
                   label="Modalità"
                   value={technique.exposureMode}
@@ -211,36 +213,35 @@ export function StationConsole({
                   onChange={(exposureMode) => onTechnique({ exposureMode })}
                 />
               </Labeled>
-              <Labeled label="Fuoco">
+              <Labeled label="Macchia focale">
                 <Segmented
-                  label="Fuoco"
+                  label="Macchia focale"
                   value={technique.focal}
                   options={[
                     ["FINE", "Fine"],
-                    ["GROSSA", "Grosso"],
+                    ["GROSSA", "Grossa"],
                   ] as [FocalSpot, string][]}
                   onChange={(focal) => onTechnique({ focal })}
                 />
               </Labeled>
-              <Labeled label="Griglia">
+              <Labeled label="Griglia antidiffusione">
                 <Segmented
                   label="Griglia"
-                  value={technique.gridMode === "none" ? "none" : "in"}
+                  value={technique.gridMode}
                   options={[
-                    ["in", "Inserita"],
-                    ["none", "Fuori"],
-                  ]}
-                  onChange={(modeId) =>
-                    onTechnique(modeId === "none" ? { gridMode: "none", grid: false } : { gridMode: "focused_100", grid: true })
-                  }
+                    ["none", "Assente"],
+                    ["focused_100", "Foc. 100 cm"],
+                    ["focused_180", "Foc. 180 cm"],
+                  ] as [GridMode, string][]}
+                  onChange={(gridMode) => onTechnique({ gridMode, grid: gridMode !== "none" })}
                 />
               </Labeled>
-              <Labeled label="Camere">
+              <Labeled label="Camere di ionizzazione AEC">
                 <div className="grid grid-cols-3 gap-1.5">
                   {(
                     [
                       ["left", "Sinistra"],
-                      ["center", "Centro"],
+                      ["center", "Centrale"],
                       ["right", "Destra"],
                     ] as const
                   ).map(([key, label]) => (
@@ -259,7 +260,7 @@ export function StationConsole({
                 </div>
               </Labeled>
               {aec ? (
-                <Labeled label="Densità">
+                <Labeled label="Correzione di densità AEC">
                   <Segmented
                     label="Densità AEC"
                     value={technique.aecDensityStep}
@@ -272,11 +273,11 @@ export function StationConsole({
           </section>
 
           <section className="rounded-[24px] border border-[#e9edeb] bg-white p-4">
-            <p className="text-[13px] text-slate-500">Dici al paziente</p>
+            <p className="text-[13px] text-slate-500">Comandi vocali al paziente</p>
             <div className="mt-3 grid gap-2">
-              <VoiceButton on={breathHeld && breathKind === "inspire"} label="Inspira e trattieni" onClick={() => command("inspire")} />
-              <VoiceButton on={breathHeld && breathKind === "still"} label="Resta immobile" onClick={() => command("still")} />
-              <VoiceButton on={breathKind === "free"} label="Respira normalmente" onClick={() => command("free")} />
+              <VoiceButton on={breathHeld && breathKind === "inspire"} label="Inspirare e trattenere il respiro" onClick={() => command("inspire")} />
+              <VoiceButton on={breathHeld && breathKind === "still"} label="Mantenere l'immobilità" onClick={() => command("still")} />
+              <VoiceButton on={breathKind === "free"} label="Riprendere la respirazione" onClick={() => command("free")} />
             </div>
             <div className="mt-3 h-1 overflow-hidden rounded-full bg-[#e9edeb]">
               <div className="h-full bg-[#1d5c4b]" style={{ width: breathHeld ? `${(remaining / 8000) * 100}%` : "0%" }} />
@@ -289,28 +290,28 @@ export function StationConsole({
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           <button type="button" onClick={onBack} className={secondaryBtn}>
             <ArrowLeft size={16} />
-            Torna in sala
+            Tornare in sala
           </button>
           <span className="text-[13px] text-slate-500">
-            Scatti <strong className="font-display text-[16px] text-[#141a18] tabular-nums">{shots.length}/3</strong>
+            Esposizioni <strong className="font-display text-[16px] text-[#141a18] tabular-nums">{shots.length}/3</strong>
           </span>
           <span className="text-[13px] text-slate-500">
-            Dose cumulativa{" "}
+            DAP cumulativo{" "}
             <strong className="font-display text-[16px] text-[#141a18] tabular-nums">{formatNum(cumulativeDap, 2)}</strong> dGy·cm²
           </span>
           {dose && shot ? (
             <span className="flex items-center gap-2 text-[12px] text-slate-600">
               <span>EI {formatNum(dose.ei, 0)}</span>
-              <span>EI_T {formatNum(dose.eiTarget, 0)}</span>
+              {mode === "guided" ? <span>EI_T {formatNum(dose.eiTarget, 0)}</span> : null}
               <span>DI {dose.di > 0 ? "+" : ""}{formatNum(dose.di, 1)}</span>
               <span>DAP {formatNum(dose.dapDGyCm2, 2)}</span>
-              <span className="relative h-1.5 w-16 overflow-hidden rounded-full bg-[#e9edeb]">
+              {mode === "guided" ? <span className="relative h-1.5 w-16 overflow-hidden rounded-full bg-[#e9edeb]">
                 <span
                   className={`absolute top-0 h-full w-1 ${Math.abs(dose.di) > 3 ? "bg-[#9b3a2f]" : Math.abs(dose.di) > 1 ? "bg-[#c9852a]" : "bg-[#1d5c4b]"}`}
                   style={{ left: `${Math.max(0, Math.min(90, ((dose.di + 3) / 6) * 100))}%` }}
                 />
-              </span>
-              {shot.projectionMismatch ? <span>Proiezione sostituita</span> : null}
+              </span> : null}
+              {mode === "guided" && shot.projectionMismatch ? <span>Immagine di altra proiezione</span> : null}
             </span>
           ) : null}
         </div>
@@ -336,7 +337,7 @@ export function StationConsole({
             {reason}
           </button>
           <button type="button" disabled={shots.length < 1 || phase !== "idle"} onClick={onNext} className={primaryBtn}>
-            Valuta la lastra
+            Procedere al controllo di qualità
             <ArrowRight size={16} />
           </button>
         </div>

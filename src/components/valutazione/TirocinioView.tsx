@@ -1,7 +1,9 @@
 "use client";
 
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
-import { useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { FlashcardDeckHub } from "@/components/flashcards/FlashcardDeckHub";
+import { FlashcardStudySession } from "@/components/flashcards/FlashcardStudySession";
 import { card, primaryBtn, secondaryBtn } from "@/components/ui/buttons";
 import { formatNum } from "@/lib/number";
 
@@ -16,66 +18,66 @@ type Question = {
 const QUESTIONS: Question[] = [
   {
     id: "q1",
-    prompt: "Prima di accompagnare il paziente in sala, farsi dire nome e data di nascita serve a:",
+    prompt: "L’identificazione attiva, eseguita prima dell’ingresso in sala, ha lo scopo di:",
     options: [
-      "Essere certi che la lastra finisca nel fascicolo della persona giusta",
-      "Calcolare i mAs in base al peso",
-      "Decidere se inserire la griglia",
-      "Scegliere il lato del marker a caso",
+      "Garantire la corrispondenza tra paziente, richiesta ed esame archiviato",
+      "Calcolare i mAs in funzione del peso corporeo",
+      "Stabilire l’indicazione alla griglia antidiffusione",
+      "Sostituire la verifica della lateralità",
     ],
     answer: 0,
   },
   {
     id: "q2",
-    prompt: "Nello schema PA qui sotto, l’opacità rispetto al paziente sta:",
+    prompt: "Nello schema di proiezione PA, l’opacità è localizzata:",
     options: [
       "Alla base del polmone destro, dal lato del marker DX",
-      "Alla base del polmone sinistro, sotto il cuore",
-      "Nel mediastino, al centro",
-      "Fuori dal torace: è solo il marker",
+      "Alla base del polmone sinistro, in sede retrocardiaca",
+      "Nel mediastino, in sede mediana",
+      "All’esterno del torace: corrisponde al marker",
     ],
     answer: 0,
     image: true,
   },
   {
     id: "q3",
-    prompt: "Nel paziente adulto deambulante, la proiezione di riferimento del torace è:",
+    prompt: "Nel paziente adulto deambulante, la proiezione di riferimento per il torace è:",
     options: ["AP in clinostatismo", "PA in ortostatismo", "Laterale come unica incidenza", "AP lordotica di routine"],
     answer: 1,
   },
   {
     id: "q4",
-    prompt: "Quale distanza fuoco-detettore è lo standard del torace PA?",
+    prompt: "Qual è la distanza fuoco-detettore (DFF) di riferimento per il torace PA?",
     options: ["100 cm", "120 cm", "150 cm", "180 cm"],
     answer: 3,
   },
   {
     id: "q5",
-    prompt: "L’intervallo di tensione atteso per un torace PA digitale dell’adulto è:",
-    options: ["50–70 kV", "80–90 kV", "110–125 kV", "140–150 kV"],
+    prompt: "L’intervallo di tensione di riferimento per il torace PA digitale dell’adulto è:",
+    options: ["50–70 kVp", "80–90 kVp", "110–125 kVp", "140–150 kVp"],
     answer: 2,
   },
   {
     id: "q6",
-    prompt: "L’istruzione respiratoria del torace standard è:",
+    prompt: "Nella radiografia standard del torace, il comando respiratorio corretto è:",
     options: ["Respiro libero", "Apnea espiratoria", "Apnea inspiratoria profonda", "Respirazione rapida durante l’esposizione"],
     answer: 2,
   },
   {
     id: "q7",
-    prompt: "Sul torace PA dell’adulto la griglia antidiffusione va:",
-    options: ["Sempre rimossa", "Inserita, con rapporto elevato (es. 12:1)", "Usata solo sotto i 60 kV", "Sostituita dal fuoco grosso"],
+    prompt: "Nel torace PA dell’adulto la griglia antidiffusione deve essere:",
+    options: ["Sempre rimossa", "Inserita, con rapporto elevato (es. 12:1)", "Impiegata soltanto sotto i 60 kVp", "Sostituita dalla macchia focale grossa"],
     answer: 1,
   },
   {
     id: "q8",
-    prompt: "Per limitare la penombra geometrica sul parenchima polmonare si preferisce:",
-    options: ["Macchia focale fine", "Macchia focale grossa", "Distanza fuoco-detettore di 100 cm", "Campo 43×43 sempre aperto"],
+    prompt: "Per limitare la penombra geometrica sul parenchima polmonare è indicata:",
+    options: ["Macchia focale fine", "Macchia focale grossa", "Distanza fuoco-detettore di 100 cm", "Collimazione alla massima ampiezza (43×43 cm)"],
     answer: 0,
   },
   {
     id: "q9",
-    prompt: "Con il paziente supino, anche se in console è selezionato «PA», il fascio reale è:",
+    prompt: "Con il paziente supino, anche se in consolle è selezionata la proiezione PA, l’incidenza effettiva è:",
     options: ["Ancora un PA", "Un’incidenza laterale", "Un AP, con ingrandimento cardiaco", "Indipendente dal decubito"],
     answer: 2,
   },
@@ -93,16 +95,16 @@ const QUESTIONS: Question[] = [
 ];
 
 const WHY: Record<string, string> = {
-  q1: "Il peso serve dopo, per la tecnica. L’identità serve prima: senza la conferma a voce puoi esporre o archiviare l’esame sulla persona sbagliata.",
-  q2: "In PA il paziente guarda il detettore, quindi il suo destro sta a sinistra della lastra, dov’è il marker DX. L’opacità è sopra il diaframma di quel lato: base destra, come nel quesito di polmonite.",
-  q3: "Il deambulante sta in piedi, detettore davanti al petto. Il cuore non si ingrandisce come in AP e i polmoni si espandono.",
-  q4: "A 180 cm l’ingrandimento del cuore è minimo. A 100 cm un cuore normale può sembrare malato.",
-  q5: "110–125 kV penetrano il mediastino e lasciano contrasto nel polmone. Sotto i 90 kV l’immagine è bianca e, se compensi con i mAs, la dose sale.",
-  q6: "L’inspirazione abbassa il diaframma e scopre le basi, dove in questo caso cerchi l’addensamento. L’apnea ferma il movimento.",
-  q7: "A 120 kV la diffusione vela il polmone. La griglia la toglie. Rimuoverla per «risparmiare dose» spesso obbliga a ripetere lo scatto.",
-  q8: "La macchia focale piccola riduce la penombra sui vasi. Il fuoco grosso serve a parti spesse che chiedono carico, non al dettaglio polmonare.",
-  q9: "Se il paziente è disteso il tubo è sopra e il detettore sotto: è un AP, qualunque etichetta tu abbia premuto. Il cuore si ingrandisce.",
-  q10: "ALARA non è la lastra più chiara possibile. È la dose più bassa con cui si vede ancora ciò che il clinico ha chiesto.",
+  q1: "L’identificazione attiva confronta i dati dichiarati dal paziente con richiesta e braccialetto. La sua omissione può determinare l’esposizione della persona errata, cioè una dose priva di giustificazione, o l’archiviazione dell’esame in un altro fascicolo.",
+  q2: "Per convenzione l’immagine del torace si osserva come se il paziente fosse di fronte all’osservatore: il lato destro del paziente corrisponde alla sinistra dell’immagine, dove è proiettato il marker DX. L’opacità, posta sopra l’emidiaframma di quel lato, è localizzata alla base destra.",
+  q3: "In proiezione PA il cuore è prossimo al detettore e l’ingrandimento geometrico è minimo. L’ortostatismo favorisce l’abbassamento del diaframma, l’espansione delle basi e la valutazione dei livelli liquidi.",
+  q4: "A 180 cm il fascio è meno divergente e l’ingrandimento cardiaco è ridotto. A 100 cm l’ingrandimento geometrico può simulare una cardiomegalia e la dose cutanea aumenta.",
+  q5: "Una tensione di 110–125 kVp penetra il mediastino e riduce il contrasto delle coste sovrapposte al parenchima. Sotto i 90 kVp la penetrazione è insufficiente e il compenso con i mAs incrementa ESD e DAP.",
+  q6: "L’inspirazione profonda abbassa il diaframma, espande le basi e aumenta il contrasto aria-tessuti; l’apnea elimina l’artefatto cinetico durante l’esposizione.",
+  q7: "Alle tensioni elevate la radiazione diffusa riduce il contrasto del parenchima. La griglia la assorbe prima del detettore: l’incremento di mAs richiesto è giustificato dal guadagno diagnostico, mentre un’immagine velata può imporre la ripetizione.",
+  q8: "La penombra geometrica è proporzionale alla dimensione della macchia focale: quella fine preserva la definizione dei piccoli vasi. La macchia focale grossa è riservata ai distretti che richiedono un carico termico elevato.",
+  q9: "In decubito supino il fascio attraversa il paziente in senso antero-posteriore, indipendentemente dalla selezione in consolle. La maggiore distanza tra cuore e detettore determina un ingrandimento geometrico.",
+  q10: "Il principio ALARA richiede la dose minima compatibile con il risultato diagnostico. Una riduzione eccessiva aumenta il rumore quantico, compromette la risposta al quesito e può imporre la ripetizione.",
 };
 
 const COMPETENCES = [
@@ -113,11 +115,11 @@ const COMPETENCES = [
 ];
 
 const STEPS = [
-  { title: "Accesso", detail: "Codice tirocinio" },
+  { title: "Accesso", detail: "Struttura del percorso" },
   { title: "Valutazione teorica", detail: "10 domande" },
   { title: "Valutazione pratica", detail: "Casi clinici" },
   { title: "Autovalutazione", detail: "Competenze e obiettivi" },
-  { title: "Valutazione finale", detail: "Riepilogo e invio" },
+  { title: "Valutazione finale", detail: "Riepilogo e registrazione" },
 ];
 
 type Saved = {
@@ -157,6 +159,8 @@ export function TirocinioView({
 }) {
   const raw = useSyncExternalStore(subscribe, () => window.localStorage.getItem(KEY) ?? "", () => "");
   const state = useMemo(() => parse(raw), [raw]);
+  const [tab, setTab] = useState<"percorso" | "flashcard">("percorso");
+  const [queue, setQueue] = useState<string[] | null>(null);
   const patch = (next: Partial<Saved>) => {
     window.localStorage.setItem(KEY, JSON.stringify({ ...state, ...next }));
     listeners.forEach((listener) => listener());
@@ -170,7 +174,18 @@ export function TirocinioView({
     <div className="mx-auto flex max-w-[1180px] flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
       <Hero done={completed.filter(Boolean).length} onStart={onStartPractical} />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[250px_minmax(0,1fr)]">
+      <div className="flex w-fit gap-1 rounded-full border border-[#e6eae8] bg-white p-1">
+        <Tab on={tab === "percorso"} onClick={() => setTab("percorso")}>
+          Percorso di tirocinio
+        </Tab>
+        <Tab on={tab === "flashcard"} onClick={() => setTab("flashcard")}>
+          Ripasso flashcard
+        </Tab>
+      </div>
+
+      {tab === "flashcard" ? <FlashcardDeckHub onStart={setQueue} /> : null}
+
+      <div className={`${tab === "percorso" ? "grid" : "hidden"} items-start gap-6 lg:grid-cols-[250px_minmax(0,1fr)]`}>
         <aside className={`${card} p-5`}>
           <div className="flex items-start gap-3 border-b border-[#e6eae8] pb-4">
             <div>
@@ -219,15 +234,15 @@ export function TirocinioView({
           {state.step === 0 ? (
             <Section
               step={0}
-              title="Da dove si parte"
-              subtitle="Non è una scheda da compilare. Prima capisci il caso, poi lo esegui, poi rileggi cosa è successo sulla lastra."
+              title="Struttura del percorso"
+              subtitle="Il percorso integra valutazione teorica, simulazione pratica e autovalutazione. Ogni simulazione si articola in quattro stazioni."
             >
               <ol className="grid gap-3 sm:grid-cols-2">
                 {[
-                  ["Accettazione", "Chi è, cosa è stato chiesto, se può collaborare, cosa ha addosso."],
-                  ["Sala", "In piedi, PA, spalle avanti, 180 cm, campo sul torace, marker del lato giusto."],
-                  ["Consolle", "Porta chiusa, apnea inspiratoria, kV e camere che non rifanno lo scatto."],
-                  ["Lastra", "Giudichi se risponde alla polmonite. Uno scatto in più senza motivo è dose."],
+                  ["Accettazione", "Identificazione attiva, verifica della richiesta, collaborazione, oggetti metallici e consenso."],
+                  ["Sala RX", "Posizionamento, DFF, centratura e collimazione adeguati al distretto, marker di lateralità."],
+                  ["Sala comandi", "kVp, mAs o AEC, griglia, macchia focale e comando vocale: contrasto, rumore e dose dipendono da queste scelte."],
+                  ["Qualità e PACS", "Verifica dei criteri di correttezza e della risposta al quesito. Una ripetizione non motivata incrementa la dose."],
                 ].map(([title, text], index) => (
                   <li key={title} className="rounded-xl border border-[#e6eae8] bg-[#f8fafd] p-4">
                     <p className="text-[12px] font-semibold text-[#1d5c4b]">{index + 1}</p>
@@ -236,7 +251,7 @@ export function TirocinioView({
                   </li>
                 ))}
               </ol>
-              <p className="mt-4 text-sm text-slate-500">Il caso di oggi è un adulto con tosse, febbre e sospetta polmonite destra. Il pulsante verde qui sopra ti porta in accettazione.</p>
+              <p className="mt-4 text-sm text-slate-500">La simulazione è disponibile per dodici casi in otto distretti: torace, addome, rachide, spalla, polso, femore, piede e caviglia.</p>
               <Footer onNext={() => patch({ step: 1 })} />
             </Section>
           ) : null}
@@ -253,10 +268,10 @@ export function TirocinioView({
           ) : null}
 
           {state.step === 2 ? (
-            <Section step={2} title="Esegui il caso" subtitle="Entri in accettazione come TSRM. In modalità guidata ogni stazione ti dice perché quel gesto cambia la lastra. Il voto arriva solo alla fine.">
+            <Section step={2} title="Simulazione pratica" subtitle="Esecuzione completa dell’esame, dall’accettazione all’archiviazione. In modalità guidata ogni stazione illustra il nesso tra scelta tecnica, immagine e dose. La valutazione è disponibile dopo la consegna.">
               <div className="flex flex-col gap-4 rounded-xl border border-[#e6eae8] p-5 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="font-display text-[18px] font-semibold">Caso 01 — Torace PA</p>
+                  <p className="font-display text-[18px] font-semibold">Caso 01 — Torace</p>
                   <p className="mt-0.5 text-sm text-slate-500 italic">Sospetta polmonite lobare destra</p>
                   <p className="mt-3 text-sm">
                     {practical ? (
@@ -272,7 +287,7 @@ export function TirocinioView({
                   </p>
                 </div>
                 <button type="button" onClick={onStartPractical} className={primaryBtn}>
-                  {practical ? "Ripeti simulazione" : "Avvia simulazione"}
+                  {practical ? "Ripetere la simulazione" : "Avviare la simulazione"}
                   <ArrowRight size={16} />
                 </button>
               </div>
@@ -281,7 +296,7 @@ export function TirocinioView({
           ) : null}
 
           {state.step === 3 ? (
-            <Section step={3} title="Quanto lo faresti da solo" subtitle="1 il tutor deve starti accanto. 3 lo esegui ma controlli. 5 lo faresti in reparto senza chiedere. Non è un voto: è dove ti senti.">
+            <Section step={3} title="Autovalutazione delle competenze" subtitle="Scala di autonomia: 1, esecuzione con affiancamento del tutor; 3, esecuzione con supervisione; 5, esecuzione autonoma. Il dato orienta gli obiettivi formativi e non sostituisce la valutazione del tutor.">
               <ul className="divide-y divide-[#e6eae8] rounded-xl border border-[#e6eae8]">
                 {COMPETENCES.map((label, index) => (
                   <li key={label} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -325,7 +340,33 @@ export function TirocinioView({
           ) : null}
         </section>
       </div>
+
+      {queue ? (
+        <FlashcardStudySession
+          cardIds={queue}
+          onClose={() => setQueue(null)}
+          onCases={() => {
+            setQueue(null);
+            onStartPractical();
+          }}
+        />
+      ) : null}
     </div>
+  );
+}
+
+function Tab({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`h-9 rounded-full px-4 text-[14px] font-medium transition ${
+        on ? "bg-[#1d5c4b] text-white" : "text-slate-600 hover:bg-[#f3f5f4] hover:text-[#141a18]"
+      }`}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -357,8 +398,8 @@ function Theory({
             {answeredCount} di {QUESTIONS.length} risposte date
           </p>
         </div>
-        <h2 className="mt-1 font-display text-[24px] font-semibold text-[#141a18]">Prima di entrare in sala</h2>
-        <p className="mt-1 text-[15px] text-slate-600">Dieci domande sullo stesso torace che eseguirai. Dopo la risposta leggi perché: puoi tornare indietro e cambiare idea fino all’invio.</p>
+        <h2 className="mt-1 font-display text-[24px] font-semibold text-[#141a18]">Valutazione teorica</h2>
+        <p className="mt-1 text-[15px] text-slate-600">Dieci quesiti sui fondamenti della tecnica radiografica, con il torace come distretto di riferimento. Ogni risposta è seguita dalla motivazione; le risposte sono modificabili fino all’invio.</p>
         <div className="mt-4 flex flex-wrap gap-1.5" aria-label="Domande">
           {QUESTIONS.map((item, i) => {
             const on = i === index;
@@ -419,7 +460,7 @@ function Theory({
               answers[question.id] === question.answer ? "bg-[#e6f1ec] text-[#1d5c4b]" : "bg-[#fdf3e3] text-[#7a4a0c]"
             }`}
           >
-            {answers[question.id] === question.answer ? "Esatto. " : "Non è questa. "}
+            {answers[question.id] === question.answer ? "Risposta corretta. " : "Risposta non corretta. "}
             {WHY[question.id]}
           </p>
         ) : null}
@@ -469,13 +510,13 @@ function Final({
   const selfAvg = self.filter(Boolean).length ? self.reduce((a, b) => a + b, 0) / self.filter(Boolean).length : 0;
   const rows = [
     { label: "Conoscenze teoriche", value: correct, max: 10 },
-    { label: "Lettura della lastra", value: QUESTIONS.filter((q) => q.image && answers[q.id] === q.answer).length * 10, max: 10 },
+    { label: "Lettura dell’immagine", value: QUESTIONS.filter((q) => q.image && answers[q.id] === q.answer).length * 10, max: 10 },
     { label: "Procedure e protocolli", value: practical ? Math.round((practical.score / practical.max) * 10) : 0, max: 10 },
     { label: "Competenze trasversali", value: Math.round(selfAvg * 2), max: 10 },
   ];
 
   return (
-    <Section step={4} title="Valutazione finale" subtitle="Riepilogo delle sezioni. L’invio consolida la valutazione su questo dispositivo.">
+    <Section step={4} title="Valutazione finale" subtitle="Riepilogo delle sezioni. L’invio registra la valutazione su questo dispositivo.">
       <div className="grid gap-5 md:grid-cols-[240px_minmax(0,1fr)]">
         <div className="rounded-xl border border-[#e6eae8] bg-[#f8fafd] p-5">
           <p className="text-[13px] text-slate-500">Punteggio complessivo</p>
@@ -515,7 +556,7 @@ function Final({
       </div>
       {submitted ? (
         <p className="mt-6 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          Valutazione inviata. Il riepilogo resta consultabile in questa sezione.
+          Valutazione registrata su questo dispositivo. Il riepilogo resta consultabile in questa sezione.
         </p>
       ) : null}
       <div className="mt-6 flex items-center justify-between gap-3">
@@ -524,7 +565,7 @@ function Final({
           Indietro
         </button>
         <button type="button" className={primaryBtn} disabled={!ready || submitted} onClick={onSubmit}>
-          {submitted ? "Inviata" : "Invia valutazione"}
+          {submitted ? "Registrata" : "Registrare la valutazione"}
           {submitted ? <Check size={16} /> : <ArrowRight size={16} />}
         </button>
       </div>
@@ -574,14 +615,14 @@ function Hero({ done, onStart }: { done: number; onStart: () => void }) {
         <span className="hidden h-16 w-[2px] bg-[#c9a35c] sm:block" />
         <div className="max-w-xl">
           <h1 className="font-display text-[30px] leading-tight font-semibold text-[#141a18] sm:text-[36px]">
-            Impari a eseguire un torace
+            Tecnica radiografica convenzionale
           </h1>
           <p className="mt-2 text-[15px] leading-relaxed text-slate-600">
-            Sei il TSRM. Il paziente ha tosse e febbre. Accetti, posizioni, esponi e giudichi la lastra: ogni scelta ha un effetto, non è un pulsante da indovinare.
+            Simulazione dell’esame in otto distretti anatomici: accettazione, posizionamento, esposizione e controllo di qualità. Ogni scelta tecnica determina un effetto misurabile su immagine e dose.
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <button type="button" onClick={onStart} className={primaryBtn}>
-              Entra nel caso guidato
+              Avviare la simulazione guidata
               <ArrowRight size={16} />
             </button>
             <div className="h-1.5 w-40 overflow-hidden rounded-full bg-white/80">
@@ -645,7 +686,7 @@ function ChestFigure() {
         <path d="M70 176 Q140 196 210 176" fill="none" stroke="#6a6a6a" strokeWidth="3" />
       </svg>
       <figcaption className="border-t border-white/10 bg-[#111827] px-3 py-1.5 text-xs text-slate-300">
-        Schema PA. Il marker DX segna il destro del paziente, a sinistra dell’immagine.
+        Schema PA. Il marker DX identifica il lato destro del paziente, proiettato a sinistra dell’immagine.
       </figcaption>
     </figure>
   );

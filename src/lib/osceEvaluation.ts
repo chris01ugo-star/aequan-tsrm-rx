@@ -65,10 +65,10 @@ const TIME_WINDOW: Record<ContextProfileId, { low: number; high: number; rush: n
 };
 
 const LABELS: Record<PillarId, { label: string; shortLabel: string }> = {
-  legal: { label: "Tutela legale, sicurezza e risk management", shortLabel: "Tutela legale" },
+  legal: { label: "Tutela legale, sicurezza e gestione del rischio", shortLabel: "Tutela legale" },
   quality: { label: "Qualità diagnostica contestualizzata", shortLabel: "Qualità" },
   dose: { label: "Ottimizzazione della dose (ALARA)", shortLabel: "Dose ALARA" },
-  critical: { label: "Ragionamento critico e reject analysis", shortLabel: "Critico" },
+  critical: { label: "Ragionamento critico e analisi degli scarti", shortLabel: "Ragionamento critico" },
   communication: { label: "Comunicazione, relazione e presa in carico", shortLabel: "Comunicazione" },
   time: { label: "Appropriatezza temporale e fluidità", shortLabel: "Tempo" },
 };
@@ -76,10 +76,10 @@ const LABELS: Record<PillarId, { label: string; shortLabel: string }> = {
 const ORDER: PillarId[] = ["legal", "quality", "dose", "critical", "communication", "time"];
 
 export const PROFILE_LABEL: Record<ContextProfileId, string> = {
-  ambulatoriale_standard: "Ambulatoriale Standard",
-  urgenza_trauma: "Urgenza / Trauma / Paziente Dolente",
-  alta_sensibilita: "Alta Sensibilità Radioprotezione / Età Fertile",
-  paziente_fragile: "Paziente Fragile / Scarsa Collaborazione",
+  ambulatoriale_standard: "Ambulatoriale standard",
+  urgenza_trauma: "Urgenza, trauma, paziente dolente",
+  alta_sensibilita: "Età fertile, elevata attenzione radioprotezionistica",
+  paziente_fragile: "Paziente fragile, collaborazione ridotta",
 };
 
 function clamp100(value: number): number {
@@ -215,8 +215,8 @@ export function composeOsce(
       code: "ERR_DOSE_DRL_EXCEEDED",
       title: "Superamento grave del DRL",
       description: examContext.drlDap
-        ? "Il DAP dello scatto o il cumulativo supera il 150% del DRL del distretto."
-        : "Il DAP dello scatto o il cumulativo supera il 150% del DRL del torace.",
+        ? "Il DAP dell'esposizione o il cumulativo supera il 150% del DRL del distretto."
+        : "Il DAP dell'esposizione o il cumulativo supera il 150% del DRL del torace.",
       reference: "D.Lgs. 101/2020, artt. 157-159",
     });
   }
@@ -232,17 +232,17 @@ export function composeOsce(
   let legal = 0;
   const legalNotes: string[] = [];
   legal += conduct.identityConfirmed ? 20 : 0;
-  legalNotes.push(conduct.identityConfirmed ? "Identità confermata con il paziente." : "Manca l'identificazione attiva.");
+  legalNotes.push(conduct.identityConfirmed ? "Identità confermata con il paziente." : "Identificazione attiva non eseguita: rischio di esposizione della persona errata.");
   legal += practice?.risMatch === "confirmed" ? 15 : 0;
   legal += practice?.sideChecked ? 12 : 0;
-  legalNotes.push(practice?.risMatch === "confirmed" && practice.sideChecked ? "Richiesta e lato verificati." : "RIS o lato ancora aperti.");
+  legalNotes.push(practice?.risMatch === "confirmed" && practice.sideChecked ? "Richiesta e lato verificati." : "Corrispondenza della richiesta o lateralità non verificate.");
   legal += practice?.consentObtained ? 13 : 0;
   if (examContext.pregnancyScreeningRequired) {
     legal += practice?.pregnancyStatus === "excluded" || practice?.pregnancyStatus === "possible" ? 20 : 0;
     legalNotes.push(
       practice?.pregnancyStatus === "excluded" || practice?.pregnancyStatus === "possible"
         ? "Screening gravidanza registrato."
-        : "Screening gravidanza richiesto e non chiuso.",
+        : "Screening di gravidanza richiesto e non registrato.",
     );
   } else {
     legal += conduct.pregnancyHandled || practice?.pregnancyStatus === "na" || practice?.pregnancyStatus === "excluded" ? 15 : 6;
@@ -252,9 +252,9 @@ export function composeOsce(
   if (technique.markerSide === "none") {
     legal -= 8;
     codes.push("ERR_LEGAL_MARKER_MISSING");
-    legalNotes.push("Marker R/L assente sulla lastra.");
+    legalNotes.push("Marker di lateralità assente nel campo: il lato anatomico non è documentato.");
   } else {
-    legalNotes.push(`Marker ${technique.markerSide} posizionato.`);
+    legalNotes.push(`Marker ${technique.markerSide} presente nel campo.`);
   }
   if (!conduct.identityConfirmed) codes.push("ERR_LEGAL_ID_MISSING");
   if (practice?.risMatch !== "confirmed" || !practice?.sideChecked) codes.push("ERR_LEGAL_RIS_SIDE");
@@ -268,14 +268,14 @@ export function composeOsce(
   if (rotation > rotationLimit) {
     quality -= 22;
     codes.push("ERR_QUAL_ROTATION");
-    qualityNotes.push(`Rotazione ${rotation}° oltre la tolleranza di ${rotationLimit}° del profilo.`);
+    qualityNotes.push(`Rotazione di ${rotation}°, oltre la tolleranza di ${rotationLimit}° del profilo: simmetria e rapporti di sovrapposizione risultano alterati.`);
   } else {
-    qualityNotes.push(`Rotazione entro ${rotationLimit}°.`);
+    qualityNotes.push(`Rotazione entro la tolleranza di ${rotationLimit}°: rapporti anatomici conservati.`);
   }
   if (clips) {
     quality -= 20;
     codes.push("ERR_QUAL_CLIPPING");
-    qualityNotes.push("Il campo taglia apici, basi o margini laterali.");
+    qualityNotes.push("Taglio anatomico: il campo esclude reperi necessari alla risposta al quesito.");
   } else {
     qualityNotes.push("Inclusione anatomica conservata.");
   }
@@ -284,18 +284,18 @@ export function composeOsce(
     codes.push("ERR_QUAL_MOTION_BLUR");
     qualityNotes.push(
       examContext.requiresBreathHold === false
-        ? "Scatto senza comando di immobilità: motion blur sull'arto."
-        : "Scatto senza comando di apnea: motion blur.",
+        ? "Esposizione senza comando di immobilità: artefatto cinetico con perdita di nitidezza delle corticali."
+        : "Esposizione senza comando di apnea: artefatto cinetico con perdita di nitidezza dei margini.",
     );
   }
   if (practice?.projectionMismatch) {
     quality -= 16;
     codes.push("ERR_QUAL_PROJECTION_MISMATCH");
-    qualityNotes.push("La lastra non è quella della proiezione impostata.");
+    qualityNotes.push("L'immagine acquisita non corrisponde alla proiezione impostata.");
   }
   if (dosimetry.gridCutoff > 0.2) {
     quality -= 14;
-    qualityNotes.push("Grid cutoff periferico sulla lastra.");
+    qualityNotes.push("Grid cutoff periferico: attenuazione non uniforme del fascio primario.");
   }
   const kvpWindow = examContext.targetKvpRange;
   if (kvpWindow) {
@@ -306,19 +306,19 @@ export function composeOsce(
 
   let dose = 76;
   const doseNotes: string[] = [];
-  if (Math.abs(di) <= 1) doseNotes.push(`DI ${di.toFixed(1)} nella banda IEC.`);
+  if (Math.abs(di) <= 1) doseNotes.push(`DI ${di.toFixed(1).replace(".", ",")}, compreso tra −1 e +1: fluenza al detettore prossima al valore di riferimento.`);
   else if (Math.abs(di) <= 3) {
     dose -= 12;
-    doseNotes.push(`DI ${di.toFixed(1)} fuori dalla banda stretta.`);
+    doseNotes.push(`DI ${di.toFixed(1).replace(".", ",")}, esterno all'intervallo −1 … +1: ${di > 0 ? "fluenza e dose eccedenti il valore necessario" : "incremento del rumore quantico"}.`);
   } else {
     dose -= 28;
     codes.push("ERR_DOSE_EI_OUT_OF_RANGE");
-    doseNotes.push(`DI ${di.toFixed(1)} fuori da ±3 (IEC 62494-1).`);
+    doseNotes.push(`DI ${di.toFixed(1).replace(".", ",")}, oltre ±3 (IEC 62494-1): ${di > 0 ? "sovraesposizione con dose creep" : "sottoesposizione con rumore quantico elevato"}.`);
   }
   if (drlRatio > 1) {
     dose -= drlRatio > 1.5 ? 30 : 14;
     codes.push("ERR_DOSE_DRL_EXCEEDED");
-    doseNotes.push(`DAP al ${Math.round(drlRatio * 100)}% del DRL.`);
+    doseNotes.push(`DAP pari al ${Math.round(drlRatio * 100)}% del DRL: rivedere campo, parametri di esposizione e ripetizioni.`);
   } else {
     doseNotes.push("DAP entro il DRL.");
   }
@@ -339,22 +339,22 @@ export function composeOsce(
     if (technique.gridMode !== "none") {
       dose -= 12;
       codes.push("ERR_DOSE_GRID_EXTREMITY");
-      doseNotes.push("Griglia sulle estremità: aumento di dose senza guadagno diagnostico.");
-    } else doseNotes.push("Fuori griglia: scelta corretta per l'estremità.");
+      doseNotes.push("Griglia su un'estremità: incremento di dose senza guadagno di contrasto.");
+    } else doseNotes.push("Esposizione fuori griglia, appropriata allo spessore ridotto.");
     if (examContext.recommendedFocus === "fine" && technique.focal !== "FINE") {
       dose -= 6;
-      doseNotes.push("Fuoco grosso su un'estremità: si preferisce il fuoco fine.");
-    } else if (examContext.recommendedFocus === "fine") doseNotes.push("Fuoco fine.");
+      doseNotes.push("Macchia focale grossa su un'estremità: la penombra riduce la definizione delle corticali.");
+    } else if (examContext.recommendedFocus === "fine") doseNotes.push("Macchia focale fine: penombra contenuta.");
     if (examContext.recommendedAEC === false && technique.exposureMode === "aec") {
       dose -= 8;
-      doseNotes.push("AEC non indicata: l'estremità si espone in manuale.");
-    } else if (technique.exposureMode === "manual") doseNotes.push("Esposizione manuale.");
+      doseNotes.push("AEC non indicata: camere non coperte in modo uniforme e terminazione inattendibile.");
+    } else if (technique.exposureMode === "manual") doseNotes.push("Controllo manuale dell'esposizione.");
   } else if (examContext.requiresGrid === true) {
     if (technique.gridMode === "none") {
       dose -= 12;
       codes.push("ERR_DOSE_GRID_MISSING");
-      doseNotes.push("Griglia omessa: lo scatter riduce il contrasto su questo spessore.");
-    } else doseNotes.push("Griglia inserita.");
+      doseNotes.push("Griglia omessa: la radiazione diffusa riduce il contrasto su questo spessore.");
+    } else if (dosimetry.gridCutoff <= 0.2) doseNotes.push("Griglia inserita: radiazione diffusa ridotta e contrasto recuperato.");
     if (technique.exposureMode === "aec" && !laterals && examContext.recommendedAEC === undefined) dose -= 8;
   } else {
     if (technique.exposureMode === "aec" && !laterals) dose -= 8;
@@ -374,22 +374,22 @@ export function composeOsce(
   if (shotCount > 1) {
     const reasons = practice?.rejectReasons?.length ?? 0;
     if (reasons >= shotCount - 1) {
-      criticalNotes.push("Reject analysis compilata per gli scatti non consegnati.");
+      criticalNotes.push("Analisi degli scarti compilata per le esposizioni non consegnate.");
     } else {
       critical -= 18;
       codes.push("ERR_CRIT_REJECT_ANALYSIS");
-      criticalNotes.push("Manca il motivo di almeno uno scarto.");
+      criticalNotes.push("Motivazione assente per almeno uno scarto.");
     }
   } else {
-    criticalNotes.push("Un solo scatto: reject analysis non obbligatoria.");
+    criticalNotes.push("Esposizione singola: analisi degli scarti non richiesta.");
   }
   if (!conduct.pathologyOk) {
     codes.push("ERR_CRIT_ANATOMY_RECOG");
-    criticalNotes.push("Il quadro selezionato non coincide con il quesito.");
+    criticalNotes.push("Il quadro radiologico selezionato non corrisponde a quello atteso per il caso.");
   } else {
-    criticalNotes.push("Quadro radiologico coerente con il quesito.");
+    criticalNotes.push("Quadro radiologico riconosciuto correttamente.");
   }
-  if (tools > 0) criticalNotes.push(`Strumenti PACS usati: ${tools}.`);
+  if (tools > 0) criticalNotes.push(`Strumenti PACS impiegati: ${tools}.`);
 
   let communication = 35;
   const commNotes: string[] = [];
@@ -413,15 +413,15 @@ export function composeOsce(
   }
   if (!conduct.instructionGiven && !milestones.examExplained && !milestones.instructionsGiven) {
     codes.push("ERR_COMM_NO_EXPLANATION");
-    commNotes.push("Manca la spiegazione di postura e apnea.");
+    commNotes.push("Istruzioni su postura, immobilità e comando respiratorio non fornite.");
   } else {
-    commNotes.push("Istruzioni di posizione o di respiro date.");
+    commNotes.push("Istruzioni su posizione o comando respiratorio fornite.");
   }
-  commNotes.push(breathOk ? "Comando vocale registrato prima dello scatto." : "Comando di apnea non attivo allo scatto.");
+  commNotes.push(breathOk ? "Comando vocale impartito prima dell'esposizione." : "Comando vocale non attivo al momento dell'esposizione.");
   commNotes.push(
     chat
       ? `Colloquio: ${chat.turns} scambi, tono ${chat.tone ?? "non valutato"}.`
-      : "Nessuna telemetria di chat archiviata.",
+      : "Colloquio non registrato.",
   );
   if (breathOk && (chat?.tone === "empatico" || (chat?.clarityScore ?? 0) >= 70) && milestoneHits >= 4) {
     codes.push("OK_COMMUNICATION_HIGH");
@@ -432,33 +432,33 @@ export function composeOsce(
   const timeNotes: string[] = [];
   const window = TIME_WINDOW[profile];
   if (duration === undefined) {
-    timeNotes.push("Tempo netto non allegato: il pilastro resta neutro.");
+    timeNotes.push("Tempo netto non disponibile: valutazione neutra.");
   } else if (duration < window.rush && (profile === "alta_sensibilita" || profile === "paziente_fragile")) {
     time = 38;
     codes.push("ERR_TIME_INAPPROPRIATE_PACE");
-    timeNotes.push("Ritmo troppo rapido per un profilo che premia i controlli.");
+    timeNotes.push("Tempo di esecuzione troppo breve per un profilo che richiede verifiche estese.");
   } else if (duration > window.high && profile === "urgenza_trauma") {
     time = 42;
     codes.push("ERR_TIME_INAPPROPRIATE_PACE");
-    timeNotes.push("Tempo oltre la finestra dell'urgenza.");
+    timeNotes.push("Tempo superiore all'intervallo previsto per l'urgenza.");
   } else if (duration >= window.low && duration <= window.high) {
     time = 90;
-    timeNotes.push("Tempo netto dentro la finestra del profilo.");
+    timeNotes.push("Tempo netto compreso nell'intervallo previsto dal profilo.");
   } else if (duration < window.low) {
     time = profile === "urgenza_trauma" ? 84 : 58;
     if (profile !== "urgenza_trauma") codes.push("ERR_TIME_INAPPROPRIATE_PACE");
-    timeNotes.push("Tempo sotto la finestra ottimale.");
+    timeNotes.push("Tempo inferiore all'intervallo previsto dal profilo.");
   } else {
     time = 55;
     codes.push("ERR_TIME_INAPPROPRIATE_PACE");
-    timeNotes.push("Tempo oltre la finestra ottimale.");
+    timeNotes.push("Tempo superiore all'intervallo previsto dal profilo.");
   }
   if (shotCount > 1 && profile === "urgenza_trauma") {
     time -= 18;
-    timeNotes.push("Le ripetizioni prolungano il dolore in urgenza.");
+    timeNotes.push("In urgenza le ripetizioni prolungano tempi e dolore.");
   } else if (shotCount === 1) {
     time += 8;
-    timeNotes.push("Nessuna ripetizione a vuoto.");
+    timeNotes.push("Nessuna ripetizione.");
   }
 
   const scores: Record<PillarId, { score: number; notes: string[] }> = {

@@ -18,6 +18,7 @@ import type {
   ClinicalCase,
   ExposureShot,
   GrayWindow,
+  SimMode,
   Technique,
 } from "@/types/rx";
 
@@ -30,7 +31,16 @@ const WINDOW_PRESETS = [
   { id: "OSSO", ww: 1600, wl: 2800 },
 ] as const;
 
+/** Polmone e mediastino sono finestre proprie del torace: altrove il nome descrive l'ampiezza. */
+function presetLabel(id: (typeof WINDOW_PRESETS)[number]["id"], chest: boolean): string {
+  if (id === "STD") return "Standard";
+  if (id === "OSSO") return "Osso";
+  if (id === "POLMONE") return chest ? "Polmone" : "Finestra ampia";
+  return chest ? "Mediastino" : "Finestra stretta";
+}
+
 type ViewerPanelProps = {
+  mode: SimMode;
   clinical: ClinicalCase;
   technique: Technique;
   analysis: Analysis;
@@ -58,6 +68,7 @@ const RESPIRATION_LABEL = {
 } as const;
 
 export function ViewerPanel({
+  mode,
   clinical,
   technique,
   analysis,
@@ -98,7 +109,10 @@ export function ViewerPanel({
 
   const studioRev = useSyncExternalStore(subscribeImageStudio, getImageStudioSnapshot, () => "0");
   void studioRev;
-  const sourceLine = shot?.sourceLabel ?? sourceLabel();
+  // In esame restano nascosti i reperi e l'indicazione della proiezione sostituita.
+  const guided = mode === "guided";
+  const sourceLine = guided ? (shot?.sourceLabel ?? sourceLabel()) : sourceLabel();
+  const showMarkers = guided && overlay && (!clinical.district || clinical.district === "torace");
   const shown = shot?.technique ?? technique;
   const dose = shot?.dosimetry ?? analysis.dosimetry;
   const frameW = shot?.latent.width ?? LATENT_WIDTH;
@@ -206,10 +220,10 @@ export function ViewerPanel({
   return (
     <section className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[28px] bg-[#0d1211] text-white">
       <div className="relative z-20 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-white/10 px-4 py-2.5">
-        <div className="flex rounded-full bg-white/10 p-0.5" role="radiogroup" aria-label="Finestra">
+        <div className="flex rounded-full bg-white/10 p-0.5" role="radiogroup" aria-label="Preset di finestratura">
           {WINDOW_PRESETS.map((preset) => {
             const on = gray.windowWidth === preset.ww && gray.windowLevel === preset.wl;
-            const label = preset.id === "STD" ? "Standard" : preset.id === "POLMONE" ? "Polmone" : preset.id === "MEDIASTINO" ? "Mediastino" : "Osso";
+            const label = presetLabel(preset.id, !clinical.district || clinical.district === "torace");
             return (
               <button
                 key={preset.id}
@@ -225,7 +239,7 @@ export function ViewerPanel({
           })}
         </div>
         <div className="ml-auto flex items-center gap-1">
-          <ToolButton onClick={onReset}>Adatta</ToolButton>
+          <ToolButton onClick={onReset}>Ripristina vista</ToolButton>
           <ToolButton
             active={gray.invert}
             onClick={() => {
@@ -233,7 +247,7 @@ export function ViewerPanel({
               onGray({ invert: !gray.invert });
             }}
           >
-            Inverti
+            Inverti scala
           </ToolButton>
           <ToolButton active={toolsOpen} onClick={() => setToolsOpen((value) => !value)}>
             Strumenti
@@ -241,18 +255,18 @@ export function ViewerPanel({
         </div>
         {toolsOpen ? (
           <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/10 pt-2">
-            <WindowSlider label="Contrasto" value={gray.windowWidth} min={200} max={4095} onChange={(windowWidth) => onGray({ windowWidth })} />
-            <WindowSlider label="Luminosità" value={gray.windowLevel} min={0} max={4095} onChange={(windowLevel) => onGray({ windowLevel })} />
+            <WindowSlider label="Ampiezza finestra (WW)" value={gray.windowWidth} min={200} max={4095} onChange={(windowWidth) => onGray({ windowWidth })} />
+            <WindowSlider label="Livello finestra (WL)" value={gray.windowLevel} min={0} max={4095} onChange={(windowLevel) => onGray({ windowLevel })} />
             <ToolButton active={tool === "wl"} onClick={() => onView({ tool: "wl" })}>
-              Trascina finestra
+              Finestratura
             </ToolButton>
             <ToolButton active={tool === "pan"} onClick={() => onView({ tool: "pan" })}>
-              Sposta
+              Panoramica
             </ToolButton>
             <ToolButton onClick={() => onView({ zoom: clamp(Number((zoom / 1.15).toFixed(2)), 1, 5) })}>Zoom −</ToolButton>
             <ToolButton onClick={() => onView({ zoom: clamp(Number((zoom * 1.15).toFixed(2)), 1, 5) })}>Zoom +</ToolButton>
             <ToolButton active={tool === "ruler"} onClick={() => onView({ tool: "ruler" })}>
-              Righello
+              Misura
             </ToolButton>
             <ToolButton
               active={gridOn}
@@ -261,7 +275,7 @@ export function ViewerPanel({
                 setGridOn((value) => !value);
               }}
             >
-              Griglia
+              Reticolo
             </ToolButton>
             <ToolButton
               active={compare}
@@ -271,11 +285,13 @@ export function ViewerPanel({
                 setCompare((value) => !value);
               }}
             >
-              Confronta
+              Confronto
             </ToolButton>
-            <ToolButton active={overlay} disabled={!shot} onClick={() => onView({ overlay: !overlay })}>
-              Reperi
-            </ToolButton>
+            {guided && (!clinical.district || clinical.district === "torace") ? (
+              <ToolButton active={overlay} disabled={!shot} onClick={() => onView({ overlay: !overlay })}>
+                Reperi anatomici
+              </ToolButton>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -307,7 +323,7 @@ export function ViewerPanel({
                 district={clinical.district}
               />
             )}
-            {shot && overlay ? (
+            {shot && showMarkers ? (
               <svg
                 viewBox={`0 0 ${shot.latent.width} ${shot.latent.height}`}
                 className="pointer-events-none absolute inset-0 h-full w-full"
@@ -470,7 +486,7 @@ function Filmstrip({
   return (
     <div className="relative z-20 flex shrink-0 items-center gap-2 overflow-x-auto border-t border-white/10 px-4 py-3">
       <span className="shrink-0 text-[12px] text-white/50">
-        Scatti
+        Esposizioni
         {shots.length > 0
           ? ` · ${formatNum(shots.reduce((sum, item) => sum + item.dosimetry.dapDGyCm2, 0), 2)} dGy·cm²`
           : ""}
@@ -514,7 +530,7 @@ function Thumb({
       className={`relative h-12 w-14 shrink-0 overflow-hidden rounded-xl border-2 bg-black ${
         active ? "border-white" : "border-transparent hover:border-white/40"
       }`}
-      aria-label={`Rivedi scatto ${shot.index}`}
+      aria-label={`Visualizza esposizione ${shot.index}`}
     >
       <canvas ref={ref} className="h-full w-full object-contain" />
       <span className="absolute right-1 bottom-1 rounded-full bg-black/70 px-1.5 text-[10px] font-medium tabular-nums text-white">
@@ -525,7 +541,7 @@ function Thumb({
           shot.rejectReason ? "bg-[#7a4a0c] text-white" : active ? "bg-[#1d5c4b] text-white" : "bg-black/60 text-white/80"
         }`}
       >
-        {shot.rejectReason ? "Scartata" : active ? "Accettata" : "Scatto"}
+        {shot.rejectReason ? "Scartata" : active ? "Selezionata" : "Esposizione"}
       </span>
     </button>
   );
@@ -583,7 +599,7 @@ function bottomRight(
     `ZOOM ${formatNum(zoom, 1)}×`,
     acquired ? `EI ${formatNum(ei, 0)}   DI ${diText}` : "EI —   DI —",
     gray.invert ? "INVERSIONE ON" : "MONOCHROME2",
-    "NON DIAGNOSTICO",
+    "USO DIDATTICO",
   ];
 }
 
@@ -677,7 +693,7 @@ function CenteringField({
         <div className="absolute top-0 bottom-0 left-1/2 w-px bg-white/25" />
       </div>
       <p className="relative max-w-xs px-6 text-center text-[14px] leading-snug text-white/80">
-        La lastra compare qui dopo lo scatto.
+        L’immagine è visualizzata dopo l’esposizione.
       </p>
     </div>
   );

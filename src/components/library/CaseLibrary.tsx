@@ -16,7 +16,7 @@ type DistrictFilter = "all" | "torace" | "tronco" | "superiore" | "inferiore";
 const DISTRICT_FILTERS: { id: DistrictFilter; label: string }[] = [
   { id: "all", label: "Tutti" },
   { id: "torace", label: "Torace" },
-  { id: "tronco", label: "Addome/Rachide" },
+  { id: "tronco", label: "Addome e rachide" },
   { id: "superiore", label: "Arto superiore" },
   { id: "inferiore", label: "Arto inferiore" },
 ];
@@ -31,7 +31,7 @@ function districtGroup(district: ClinicalCase["district"]): DistrictFilter {
 const DISTRICT_LABEL: Record<DistrictFilter, string> = {
   all: "Tutti",
   torace: "Torace",
-  tronco: "Tronco",
+  tronco: "Addome e rachide",
   superiore: "Arto superiore",
   inferiore: "Arto inferiore",
 };
@@ -83,12 +83,12 @@ export function CaseLibrary({
             Scenari clinici
           </h1>
           <p className="mt-1 max-w-xl text-[15px] text-slate-500">
-            Apri la richiesta, leggi il quesito, poi esegui l’esame. In modalità guidata ogni gesto ti dice cosa cambia sulla lastra.
+            Consultare la richiesta clinica ed eseguire l’esame. In modalità guidata ogni scelta è accompagnata dalla spiegazione dell’effetto su immagine e dose.
           </p>
         </div>
         <button type="button" onClick={() => setDrl(true)} className={secondaryBtn}>
           <BookMarked size={16} />
-          Linee guida e DRL
+          Principi di ottimizzazione e DRL
         </button>
       </header>
 
@@ -123,7 +123,7 @@ export function CaseLibrary({
       </div>
 
       {cases.length === 0 ? (
-        <p className={`${card} px-6 py-10 text-center text-sm text-slate-500`}>Nessun caso in questa categoria.</p>
+        <p className={`${card} px-6 py-10 text-center text-sm text-slate-500`}>Nessun caso corrisponde ai filtri selezionati.</p>
       ) : (
         <ul className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
           {cases.map((item) => (
@@ -153,7 +153,7 @@ export function CaseLibrary({
                 onClick={() => setBriefing(item.source)}
                 className="mt-6 inline-flex items-center gap-2 self-start text-[14px] font-medium text-[#1d5c4b] disabled:text-slate-400"
               >
-                {item.ready ? "Apri richiesta clinica" : "Non ancora disponibile"}
+                {item.ready ? "Consultare la richiesta clinica" : "Non ancora disponibile"}
                 {item.ready ? <ArrowRight size={15} /> : null}
               </button>
             </li>
@@ -162,8 +162,8 @@ export function CaseLibrary({
       )}
 
       <section className={`${card} p-5`}>
-        <h2 className="font-display text-[17px] font-semibold">Altre modalità</h2>
-        <p className="mt-1 text-sm text-slate-500">Disponibili nei prossimi livelli del percorso.</p>
+        <h2 className="font-display text-[17px] font-semibold">Altre metodiche</h2>
+        <p className="mt-1 text-sm text-slate-500">Non incluse nell’attuale versione del simulatore.</p>
         <ul className="mt-4 flex flex-wrap gap-2">
           {OTHER_MODALITIES.map((label) => (
             <li key={label} className="inline-flex items-center gap-1.5 rounded-md border border-[#e6eae8] px-3 py-1.5 text-[13px] text-slate-500">

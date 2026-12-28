@@ -51,7 +51,7 @@ export function SessionPlate({
         <span className={`block h-full w-full ${phase === "loading" ? "animate-pulse bg-white/10" : ""}`} />
       ) : (
         <p className="px-4 py-16 text-center text-[13px] text-white/70">
-          {phase === "loading" ? "Caricamento lastra…" : "Nessuna lastra archiviata su questa sessione."}
+          {phase === "loading" ? "Caricamento della radiografia…" : "Nessuna radiografia archiviata per questa sessione."}
         </p>
       )}
     </div>

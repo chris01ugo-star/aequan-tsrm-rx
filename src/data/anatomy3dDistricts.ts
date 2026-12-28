@@ -489,7 +489,7 @@ export function describeProjectiveGeometry(input: {
     lines.push(`DFF ${Math.round(input.dffCm)} cm: aumento dell'ingrandimento geometrico e della penombra.`);
   }
   if (lines.length === 0) {
-    return "Fascio perpendicolare al detettore e distretto sul piano: la lastra 2D coincide con la vista lungo il raggio centrale.";
+    return "Fascio perpendicolare al detettore e distretto sul piano: l’immagine 2D coincide con la vista lungo il raggio centrale.";
   }
   return lines.slice(0, 2).join(" ");
 }

@@ -55,8 +55,8 @@ export const CASES: ClinicalCase[] = [
   {
     id: "RX-01",
     selectLabel:
-      "Caso 01: RX Torace PA — Sospetta polmonite lobare dx, paziente adulto 70 kg, 175 cm",
-    title: "RX Torace PA",
+      "Caso 01: RX Torace — Sospetta polmonite lobare dx, paziente adulto 70 kg, 175 cm",
+    title: "RX Torace",
     modality: "RX",
     bodyPart: "TORACE",
     indication: "Sospetta polmonite lobare destra",
@@ -113,7 +113,7 @@ export const CASES: ClinicalCase[] = [
   },
   {
     id: "RX-03",
-    selectLabel: "Caso 03: RX Torace — Donna in età fertile, controllo, screening gravidanza obbligatorio",
+    selectLabel: "Caso 03: RX Torace — Donna in età fertile, controllo",
     title: "RX Torace — Età fertile",
     modality: "RX",
     bodyPart: "TORACE",
@@ -129,7 +129,7 @@ export const CASES: ClinicalCase[] = [
     history:
       "Tosse da tre settimane, non febbre alta. Nessun trauma. Riferisce ciclo regolare e non sa dire con certezza se una gravidanza sia possibile.",
     question:
-      "Controllo del parenchima. Lo screening dello stato di gravidanza è obbligatorio prima di qualsiasi esposizione.",
+      "Controllo radiografico del parenchima polmonare in paziente con tosse persistente.",
     personalMetals: [
       { id: "necklace", label: "Catenina", zone: "neck", inField: true },
       { id: "buttons", label: "Bottoni metallici", zone: "clothing", inField: true },
@@ -156,9 +156,9 @@ export const CASES: ClinicalCase[] = [
     mobility: "Collaborazione incostante, si affatica in piedi, ha bisogno di spiegazioni lente",
     sessionId: SESSION_ID,
     history:
-      "Tosse e febbricola da una settimana. Si confonde se le domande sono troppe insieme. Porta una catenina che non vuole togliere se non le si spiega perché.",
+      "Tosse e febbricola da una settimana. Si confonde se le domande sono troppe insieme. Indossa una catenina e chiede spiegazioni prima di separarsene.",
     question:
-      "Cercare un addensamento grossolano. Se la prima lastra è diagnostica, non ripetere solo per perfezione geometrica.",
+      "Ricercare un addensamento parenchimale. Le condizioni generali della paziente consigliano di limitare la durata dell'esame.",
     personalMetals: [
       { id: "necklace", label: "Catenina", zone: "neck", inField: true },
       { id: "buttons", label: "Bottoni metallici", zone: "clothing", inField: true },
@@ -186,8 +186,8 @@ export const CASES: ClinicalCase[] = [
     mobility: "Collabora, resta supino per il dolore",
     sessionId: SESSION_ID,
     history:
-      "Dolore addominale a insorgenza rapida, nausea, alvo chiuso da ieri. In pronto soccorso chiedono un diretto per cercare livelli idroaerei. Porta cintura e jeans con bottone metallico.",
-    question: "Escludere livelli idroaerei e aria libera sottodiaframmatica, in apnea espiratoria.",
+      "Dolore addominale a insorgenza rapida, nausea, alvo chiuso da ieri. Il pronto soccorso richiede una radiografia diretta dell'addome. Porta cintura e jeans con bottone metallico.",
+    question: "Escludere livelli idroaerei e aria libera sottodiaframmatica.",
     personalMetals: [
       { id: "belt", label: "Cintura con fibbia", zone: "clothing", inField: true },
       { id: "button", label: "Bottone dei jeans", zone: "clothing", inField: true },
@@ -226,7 +226,7 @@ export const CASES: ClinicalCase[] = [
     },
     anatomyLabels: {
       bone: "Rachide e pelvi",
-      visceral: "Anse e livelli",
+      visceral: "Anse intestinali",
       landmarks: "Diaframma e creste",
       vascular: "Calcificazioni",
     },
@@ -237,14 +237,16 @@ export const CASES: ClinicalCase[] = [
       { id: "versamento", label: "Versamento pleurico" },
     ],
     expectedFinding: "livelli",
-    quizPrompt: "Sull'addome diretto dell'adulto la griglia va tenuta perché:",
+    quizPrompt: "Nella radiografia diretta dell'addome dell'adulto, quale affermazione è corretta?",
     quizChoices: [
-      { id: "rule15", label: "Lo spessore genera scatter: la griglia resta inserita e il kVp alto permette di contenere i mAs" },
-      { id: "dff", label: "Senza griglia il contrasto dei tessuti molli migliora" },
-      { id: "grid", label: "La griglia si usa solo sul laterale" },
-      { id: "test", label: "Il diretto addominale non richiede apnea" },
+      { id: "rule15", label: "La griglia antidiffusione è indicata perché lo spessore irradiato genera radiazione diffusa" },
+      { id: "dff", label: "La rimozione della griglia migliora il contrasto dei tessuti molli" },
+      { id: "grid", label: "La griglia antidiffusione è indicata soltanto nella proiezione laterale" },
+      { id: "test", label: "La fase respiratoria non influenza la qualità dell'immagine" },
     ],
     quizCorrect: "rule15",
+    quizRationale:
+      "Lo spessore addominale genera una quota elevata di radiazione diffusa: la griglia la assorbe e recupera il contrasto dei tessuti molli. L'incremento di mAs richiesto è giustificato dal guadagno diagnostico; l'apnea riduce spessore e movimento.",
     image: { kind: "procedural", region: "BODY" },
   },
   {
@@ -263,8 +265,8 @@ export const CASES: ClinicalCase[] = [
     mobility: "Collabora, riferisce dolore in stazione eretta prolungata",
     sessionId: SESSION_ID,
     history:
-      "Lombalgia meccanica da mesi, senza trauma recente e senza deficit neurologico acuto. È in età fertile: lo screening di gravidanza è obbligatorio prima di esporre il bacino. Indossa cintura e jeans con bottone.",
-    question: "Documentare il rachide lombo-sacrale. La gravidanza non dichiarata è un Never Event, anche fuori dal torace.",
+      "Lombalgia meccanica da mesi, senza trauma recente e senza deficit neurologico acuto. Indossa cintura e jeans con bottone.",
+    question: "Studio del rachide lombosacrale per lombalgia cronica: valutare allineamento, corpi vertebrali e spazi discali.",
     personalMetals: [
       { id: "belt", label: "Cintura con fibbia", zone: "clothing", inField: true },
       { id: "button", label: "Bottone dei jeans", zone: "clothing", inField: true },
@@ -291,9 +293,9 @@ export const CASES: ClinicalCase[] = [
     },
     eurCriteria: [
       "Corpi vertebrali e spazi discali inclusi",
-      "Griglia inserita: l'omissione fa perdere contrasto da scatter",
+      "Griglia inserita: l'omissione riduce il contrasto per radiazione diffusa",
       "Apnea, senza mosso",
-      "Screening gravidanza registrato prima dello scatto",
+      "Screening di gravidanza registrato prima dell'esposizione",
     ],
     qualityAxes: {
       sharpness: "Inclusione del tratto lombo-sacrale",
@@ -314,14 +316,16 @@ export const CASES: ClinicalCase[] = [
       { id: "versamento", label: "Versamento" },
     ],
     expectedFinding: "degenerativo",
-    quizPrompt: "Prima di esporre il bacino di una donna in età fertile il TSRM deve:",
+    quizPrompt: "Prima di esporre la pelvi di una donna in età fertile, il TSRM deve:",
     quizChoices: [
-      { id: "test", label: "Registrare lo screening di gravidanza: ometterlo è un Never Event" },
-      { id: "grid", label: "Togliere la griglia per risparmiare dose" },
-      { id: "dff", label: "Accorciare la SID sotto i 90 cm" },
-      { id: "rule15", label: "Esporre subito e chiedere dopo" },
+      { id: "test", label: "Verificare e registrare lo stato di gravidanza" },
+      { id: "grid", label: "Rimuovere la griglia per ridurre la dose" },
+      { id: "dff", label: "Ridurre la DFF sotto i 90 cm" },
+      { id: "rule15", label: "Eseguire l'esposizione e completare la verifica in seguito" },
     ],
     quizCorrect: "test",
+    quizRationale:
+      "La pelvi è compresa nel fascio primario: una gravidanza non accertata espone l'embrione senza che la giustificazione sia stata rivalutata. L'omissione della verifica costituisce un Never Event. Ridurre la DFF aumenta la dose cutanea; rimuovere la griglia riduce il contrasto.",
     image: { kind: "procedural", region: "BODY" },
   },
   {
@@ -341,7 +345,7 @@ export const CASES: ClinicalCase[] = [
     sessionId: SESSION_ID,
     history:
       "Caduta sulla spalla sinistra. Dolore e impotenza funzionale. Il quesito è lussazione o frattura della testa omerale. Porta una collana e un gancio metallico sulla maglia.",
-    question: "Documentare la spalla traumatica in AP e, se il paziente tollera, in obliqua.",
+    question: "Escludere una lussazione gleno-omerale o una frattura della testa omerale.",
     personalMetals: [
       { id: "necklace", label: "Collana", zone: "neck", inField: true },
       { id: "hook", label: "Gancio metallico", zone: "clothing", inField: true },
@@ -393,14 +397,16 @@ export const CASES: ClinicalCase[] = [
       { id: "nei_limiti", label: "Spalla non valutabile" },
     ],
     expectedFinding: "in_sede",
-    quizPrompt: "Sulla spalla adulta, a 65–72 kVp, la griglia:",
+    quizPrompt: "Nella radiografia della spalla dell'adulto, la griglia antidiffusione:",
     quizChoices: [
-      { id: "grid", label: "Resta inserita: lo spessore della spalla produce scatter" },
-      { id: "rule15", label: "Va tolta, come su un polso" },
-      { id: "dff", label: "Si usa solo sotto i 55 kVp" },
+      { id: "grid", label: "È indicata, perché lo spessore del cingolo scapolare genera radiazione diffusa" },
+      { id: "rule15", label: "Non è indicata, come nello studio del polso" },
+      { id: "dff", label: "È indicata soltanto alle tensioni più basse" },
       { id: "test", label: "Sostituisce il comando di immobilità" },
     ],
     quizCorrect: "grid",
+    quizRationale:
+      "Lo spessore del cingolo scapolare genera radiazione diffusa: la griglia la assorbe e recupera il contrasto della trabecolatura. Nelle estremità sottili la diffusione è scarsa e la griglia incrementerebbe la dose senza beneficio.",
     image: { kind: "procedural", region: "BODY" },
   },
   {
@@ -420,7 +426,7 @@ export const CASES: ClinicalCase[] = [
     sessionId: SESSION_ID,
     history:
       "Distorsione del polso ieri, durante un'attività sportiva. Dolore sul versante radiale, senza deformità. Porta orologio, bracciale e un anello.",
-    question: "Escludere una frattura del polso. Tecnica da estremità: fuori griglia, manuale, fuoco fine.",
+    question: "Escludere una frattura del radio distale o delle ossa carpali.",
     personalMetals: [
       { id: "watch", label: "Orologio", zone: "wrists", inField: true },
       { id: "bracelet", label: "Bracciale", zone: "wrists", inField: true },
@@ -448,9 +454,9 @@ export const CASES: ClinicalCase[] = [
       OBLIQUA: plate("rx-polso", "Image00003.jpg"),
     },
     eurCriteria: [
-      "Radio distale, ulna e carpo inclusi, dita non obbligatorie",
-      "Collimazione stretta",
-      "Fuori griglia, fuoco fine, esposizione manuale",
+      "Radio e ulna distali, carpo e basi metacarpali inclusi",
+      "Collimazione limitata al distretto",
+      "Fuori griglia, macchia focale fine, esposizione manuale",
       "Immobilità dell'arto, senza mosso",
     ],
     qualityAxes: {
@@ -472,14 +478,16 @@ export const CASES: ClinicalCase[] = [
       { id: "gesso", label: "Polso in apparecchio gessato" },
     ],
     expectedFinding: "nei_limiti",
-    quizPrompt: "La tecnica corretta del polso standard è:",
+    quizPrompt: "Quale combinazione tecnica è appropriata per il polso dell'adulto?",
     quizChoices: [
-      { id: "grid", label: "Fuori griglia, fuoco fine, manuale, collimazione stretta" },
+      { id: "grid", label: "Fuori griglia, macchia focale fine, controllo manuale, campo limitato al distretto" },
       { id: "rule15", label: "Griglia inserita e AEC con camera centrale" },
-      { id: "dff", label: "120 kVp come un torace, per ridurre il contrasto" },
-      { id: "test", label: "Apnea inspiratoria profonda, la stessa del torace" },
+      { id: "dff", label: "Tensione elevata, analoga a quella del torace, per ridurre il contrasto" },
+      { id: "test", label: "Apnea inspiratoria profonda e campo aperto" },
     ],
     quizCorrect: "grid",
+    quizRationale:
+      "Lo spessore ridotto genera poca radiazione diffusa, quindi la griglia imporrebbe più mAs senza guadagno di contrasto. La macchia focale fine limita la penombra; il controllo manuale evita la terminazione errata dell'AEC su camere non coperte; la collimazione riduce il DAP.",
     image: { kind: "procedural", region: "BODY" },
   },
   {
@@ -498,8 +506,8 @@ export const CASES: ClinicalCase[] = [
     mobility: "Collaborazione lenta, il polso è immobilizzato nel gesso",
     sessionId: SESSION_ID,
     history:
-      "Frattura di Colles trattata con apparecchio gessato. Controllo dell'allineamento. Il gesso assorbe: servono circa +5/+8 kVp e +50–100% di mAs rispetto al polso nudo. Un anello è rimasto al dito.",
-    question: "Verificare l'allineamento della frattura attraverso il gesso, senza muovere l'arto.",
+      "Frattura di Colles trattata con apparecchio gessato. Controllo dell'allineamento dei monconi. Un anello è rimasto al dito.",
+    question: "Verificare l'allineamento della frattura in apparecchio gessato.",
     personalMetals: [{ id: "ring", label: "Anello", zone: "wrists", inField: true }],
     contextProfile: "paziente_fragile",
     pregnancyScreeningRequired: false,
@@ -519,7 +527,7 @@ export const CASES: ClinicalCase[] = [
     recommendedStation: "tavolo",
     castTechnique: true,
     teachingNote:
-      "Apparecchio gessato: rispetto al polso nudo aumenta di 5–8 kVp e del 50–100% i mAs. Griglia fuori, fuoco fine, esposizione manuale. Il comando utile è l'immobilità, non l'apnea del torace.",
+      "Apparecchio gessato: l'attenuazione aggiuntiva richiede un incremento di 5–8 kVp e del 50–100% dei mAs rispetto al polso privo di immobilizzazione. Fuori griglia, macchia focale fine, esposizione manuale. Il comando utile è l'immobilità dell'arto.",
     builtInImages: {
       AP: plate("rx-polso-in-gesso", "Image00001.jpg"),
       LL: plate("rx-polso-in-gesso", "Image00002.jpg"),
@@ -527,7 +535,7 @@ export const CASES: ClinicalCase[] = [
     eurCriteria: [
       "Radio distale e carpo visibili attraverso il gesso",
       "kVp e mAs aumentati per compensare il gesso",
-      "Fuori griglia, fuoco fine, manuale",
+      "Fuori griglia, macchia focale fine, manuale",
       "Immobilità: un mosso non permette di giudicare l'allineamento",
     ],
     qualityAxes: {
@@ -538,8 +546,8 @@ export const CASES: ClinicalCase[] = [
     },
     anatomyLabels: {
       bone: "Radio distale",
-      visceral: "Carpo nel gesso",
-      landmarks: "Allineamento radiale",
+      visceral: "Ossa del carpo",
+      landmarks: "Stiloide radiale",
       vascular: "Ulna distale",
     },
     findings: [
@@ -549,14 +557,16 @@ export const CASES: ClinicalCase[] = [
       { id: "scomposta", label: "Scomposizione grave non contenuta dal gesso" },
     ],
     expectedFinding: "colles",
-    quizPrompt: "Per radiografare un polso in apparecchio gessato, rispetto al polso nudo:",
+    quizPrompt: "Rispetto al polso privo di immobilizzazione, l'esposizione attraverso un apparecchio gessato richiede di:",
     quizChoices: [
-      { id: "rule15", label: "Aumenta di 5–8 kVp e del 50–100% i mAs, resta fuori griglia con fuoco fine" },
-      { id: "grid", label: "Inserisci la griglia e usa l'AEC" },
-      { id: "dff", label: "Abbassa il kVp: il gesso è radiotrasparente" },
-      { id: "test", label: "Chiedi un'apnea inspiratoria come sul torace" },
+      { id: "rule15", label: "Incrementare kVp e mAs, fuori griglia e con macchia focale fine" },
+      { id: "grid", label: "Inserire la griglia e impiegare l'AEC" },
+      { id: "dff", label: "Ridurre il kVp, perché il gesso è radiotrasparente" },
+      { id: "test", label: "Impartire un'apnea inspiratoria profonda" },
     ],
     quizCorrect: "rule15",
+    quizRationale:
+      "Il gesso aumenta l'attenuazione del fascio: un incremento di 5–8 kVp e del 50–100% dei mAs ripristina penetrazione e fluenza al detettore. A parametri invariati l'EI diminuisce e il rumore quantico maschera corticali e allineamento.",
     image: { kind: "procedural", region: "BODY" },
   },
   {
@@ -575,8 +585,8 @@ export const CASES: ClinicalCase[] = [
     mobility: "Supina sul tavolo, non carica l'arto",
     sessionId: SESSION_ID,
     history:
-      "Trauma ad alta energia con dolore di coscia. È supina e non va messa in piedi. Il controllo documenta il femore e il mezzo di sintesi, se presente. In tasca ha monete e la cerniera dei pantaloni cade nel fascio.",
-    question: "Includere il femore sul tavolo, con griglia, e non muovere la coscia durante lo scatto.",
+      "Trauma ad alta energia con dolore di coscia. La paziente giunge supina e non può caricare l'arto. Ha monete in tasca e pantaloni con cerniera metallica.",
+    question: "Documentare il femore dopo trauma: valutare continuità ossea, allineamento e articolazione adiacente.",
     personalMetals: [
       { id: "zip", label: "Cerniera dei pantaloni", zone: "clothing", inField: true },
       { id: "coins", label: "Monete in tasca", zone: "pockets", inField: true },
@@ -620,7 +630,7 @@ export const CASES: ClinicalCase[] = [
       bone: "Diafisi femorale",
       visceral: "Testa e collo",
       landmarks: "Trocanteri",
-      vascular: "Mezzo di sintesi",
+      vascular: "Canale midollare",
     },
     findings: [
       { id: "sintesi", label: "Mezzo di sintesi endomidollare in sede" },
@@ -629,14 +639,16 @@ export const CASES: ClinicalCase[] = [
       { id: "lussazione", label: "Lussazione d'anca" },
     ],
     expectedFinding: "sintesi",
-    quizPrompt: "Il femore sul tavolo, a 70–78 kVp, si esegue:",
+    quizPrompt: "Quale condizione tecnica è appropriata per il femore traumatizzato?",
     quizChoices: [
-      { id: "grid", label: "Con griglia, fuoco grosso e comando di immobilità" },
-      { id: "rule15", label: "Fuori griglia, come un polso" },
-      { id: "dff", label: "In ortostatismo, facendo caricare l'arto" },
-      { id: "test", label: "Senza collimare, a campo aperto 43×43" },
+      { id: "grid", label: "Griglia inserita, macchia focale grossa e comando di immobilità" },
+      { id: "rule15", label: "Esposizione fuori griglia, come nello studio del polso" },
+      { id: "dff", label: "Ortostatismo con carico sull'arto" },
+      { id: "test", label: "Campo aperto alla massima ampiezza, senza collimazione" },
     ],
     quizCorrect: "grid",
+    quizRationale:
+      "Lo spessore della coscia genera radiazione diffusa, che la griglia riduce; la macchia focale grossa sostiene il carico termico con tempi brevi e l'immobilità previene l'artefatto cinetico. Il carico sull'arto traumatizzato è controindicato.",
     image: { kind: "procedural", region: "BODY" },
   },
   {
@@ -655,8 +667,8 @@ export const CASES: ClinicalCase[] = [
     mobility: "Cammina con dolore sull'avampiede",
     sessionId: SESSION_ID,
     history:
-      "Schiacciamento dell'avampiede. Metatarsalgia, gonfiore modesto. Va tolta la scarpa: gli occhielli e una cavigliera sono radiopachi.",
-    question: "Studiare il piede con tecnica da estremità, collimazione stretta, senza griglia.",
+      "Schiacciamento dell'avampiede. Metatarsalgia e tumefazione modesta. Indossa scarpe con occhielli metallici e una cavigliera.",
+    question: "Escludere una frattura dei metatarsi o delle falangi.",
     personalMetals: [
       { id: "anklet", label: "Cavigliera", zone: "ankles", inField: true },
       { id: "eyelets", label: "Occhielli della scarpa", zone: "ankles", inField: true },
@@ -683,8 +695,8 @@ export const CASES: ClinicalCase[] = [
       LL: plate("rx-piede", "Image00003.jpg"),
     },
     eurCriteria: [
-      "Avampiede e metatarsi inclusi, collimazione stretta",
-      "Fuori griglia, fuoco fine, manuale",
+      "Falangi, metatarsi e tarso inclusi, collimazione limitata al piede",
+      "Fuori griglia, macchia focale fine, manuale",
       "Scarpa e cavigliera rimosse",
       "Immobilità del piede",
     ],
@@ -707,14 +719,16 @@ export const CASES: ClinicalCase[] = [
       { id: "gesso", label: "Piede in apparecchio gessato" },
     ],
     expectedFinding: "nei_limiti",
-    quizPrompt: "Sul piede la scelta ALARA corretta è:",
+    quizPrompt: "Quale scelta applica il principio ALARA nello studio del piede?",
     quizChoices: [
-      { id: "grid", label: "Fuori griglia, fuoco fine, manuale, campo chiuso sul piede" },
-      { id: "rule15", label: "Griglia e AEC, come sull'addome" },
-      { id: "dff", label: "Lasciare la scarpa: il cuoio non è radiopaco" },
-      { id: "test", label: "kVp da torace per abbassare il contrasto osseo" },
+      { id: "grid", label: "Fuori griglia, macchia focale fine, controllo manuale, campo limitato al piede" },
+      { id: "rule15", label: "Griglia inserita e AEC, come nello studio dell'addome" },
+      { id: "dff", label: "Mantenere la calzatura, perché il cuoio è radiotrasparente" },
+      { id: "test", label: "Tensione elevata, per ridurre il contrasto osseo" },
     ],
     quizCorrect: "grid",
+    quizRationale:
+      "Uno spessore ridotto richiede tensione contenuta e nessuna griglia: la dose si limita con la collimazione. La macchia focale fine riduce la penombra sulle corticali. Gli elementi metallici della calzatura generano artefatti radiopachi.",
     image: { kind: "procedural", region: "BODY" },
   },
   {
@@ -733,8 +747,8 @@ export const CASES: ClinicalCase[] = [
     mobility: "Non carica la caviglia, collabora da seduta",
     sessionId: SESSION_ID,
     history:
-      "Distorsione in inversione durante una corsa. Dolore malleolare e gonfiore. Si sospetta una frattura. Cavigliera e scarpa con occhielli vanno rimossi prima dello scatto.",
-    question: "Documentare la tibio-tarsica in urgenza, fuori griglia, con il piede immobile.",
+      "Distorsione in inversione durante una corsa. Dolore malleolare e gonfiore. Si sospetta una frattura. Indossa una cavigliera e scarpe con occhielli metallici.",
+    question: "Escludere una frattura malleolare e valutare la congruenza della mortasa tibio-tarsica.",
     personalMetals: [
       { id: "anklet", label: "Cavigliera", zone: "ankles", inField: true },
       { id: "eyelets", label: "Occhielli della scarpa", zone: "ankles", inField: true },
@@ -762,7 +776,7 @@ export const CASES: ClinicalCase[] = [
     },
     eurCriteria: [
       "Mortasa, malleoli e astragalo inclusi",
-      "Fuori griglia, fuoco fine, manuale",
+      "Fuori griglia, macchia focale fine, manuale",
       "Collimazione sulla tibio-tarsica, non sull'intero arto",
       "Immobilità, senza far caricare se il dolore è acuto",
     ],
@@ -785,14 +799,16 @@ export const CASES: ClinicalCase[] = [
       { id: "gesso", label: "Caviglia già in gesso" },
     ],
     expectedFinding: "nei_limiti",
-    quizPrompt: "La caviglia traumatica si espone:",
+    quizPrompt: "Quale combinazione tecnica è appropriata per la caviglia traumatizzata?",
     quizChoices: [
-      { id: "dff", label: "A 55–62 kVp, 3–6 mAs, SID 100–110 cm, fuori griglia e fuoco fine" },
-      { id: "grid", label: "Con griglia e AEC, come il rachide" },
-      { id: "rule15", label: "A 120 kVp per ridurre la dose al massimo" },
-      { id: "test", label: "Con la scarpa indossata, per non mobilizzare" },
+      { id: "dff", label: "Tensione e carico contenuti, fuori griglia, macchia focale fine" },
+      { id: "grid", label: "Griglia inserita e AEC, come nello studio del rachide" },
+      { id: "rule15", label: "Tensione elevata, per ridurre la dose al valore minimo" },
+      { id: "test", label: "Calzatura mantenuta in sede, per evitare la mobilizzazione" },
     ],
     quizCorrect: "dff",
+    quizRationale:
+      "Una tensione di 55–62 kVp con 3–6 mAs conserva il contrasto tra corticale e trabecolatura. La griglia incrementerebbe la dose senza beneficio; una tensione elevata appiattirebbe il contrasto e nasconderebbe rime di frattura sottili.",
     image: { kind: "procedural", region: "BODY" },
   },
 ];

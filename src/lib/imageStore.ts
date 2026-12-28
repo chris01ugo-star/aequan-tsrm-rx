@@ -3,7 +3,7 @@
  * se il database è bloccato. Il motore 2D legge i pixel già decodificati.
  */
 
-import { presetById, presetForDistrict } from "@/data/anatomyPresets";
+import { presetById, presetForDistrict, referenceGridMode } from "@/data/anatomyPresets";
 import type { BodyDistrict, ClinicalCase, GridMode, Projection } from "@/types/rx";
 
 export type ArtifactPreset = "none" | "metal_foreign_body" | "grid_lines_moire" | "double_exposure";
@@ -195,7 +195,7 @@ export async function hydrateImageStore(): Promise<void> {
   }
 }
 
-async function decodePlate(plate: StoredPlate): Promise<PlatePixels> {
+async function decodePlate(plate: StoredPlate, builtIn: boolean): Promise<PlatePixels> {
   const blob = new Blob([plate.bytes], { type: plate.mime });
   const bitmap = await createImageBitmap(blob);
   const maxEdge = 512;
@@ -215,8 +215,30 @@ async function decodePlate(plate: StoredPlate): Promise<PlatePixels> {
     const o = i * 4;
     raw[i] = (image.data[o] * 0.2126 + image.data[o + 1] * 0.7152 + image.data[o + 2] * 0.0722 + 0.5) | 0;
   }
+  if (builtIn) clearBurnedExposure(raw, width, height, scale);
   clearWhiteFrame(raw, width, height);
   return { width, height, raw };
+}
+
+/**
+ * I radiogrammi dei casi riportano, impressi in basso a sinistra, i kVp e i mA reali
+ * dell'esame: in modalità esame rivelerebbero i valori di riferimento. L'area (in pixel del
+ * file originale, uguale per tutti) si ricostruisce dai pixel adiacenti sopra e a destra.
+ * I file caricati dal docente non vengono modificati.
+ */
+function clearBurnedExposure(raw: Uint8Array, width: number, height: number, scale: number): void {
+  const right = Math.min(width - 4, Math.ceil(84 * scale));
+  const top = Math.max(3, Math.floor(height - 136 * scale));
+  const bottom = Math.min(height - 1, Math.ceil(height - 86 * scale));
+  for (let y = top; y <= bottom; y += 1) {
+    const side = (raw[y * width + right + 1] + raw[y * width + right + 2] + raw[y * width + right + 3]) / 3;
+    for (let x = 0; x <= right; x += 1) {
+      const above = (raw[(top - 1) * width + x] + raw[(top - 2) * width + x] + raw[(top - 3) * width + x]) / 3;
+      const nearTop = 1 / (y - top + 1);
+      const nearSide = 1 / (right - x + 1);
+      raw[y * width + x] = Math.round((above * nearTop + side * nearSide) / (nearTop + nearSide));
+    }
+  }
 }
 
 /** Bordo quasi bianco attaccato al fotogramma (collare del JPEG): diventa nero radiografico. */
@@ -302,7 +324,7 @@ async function adoptSet(set: UploadedRadiographSet, persistActive: boolean): Pro
   for (const slot of PLATE_SLOTS) {
     const plate = set.slots[slot];
     if (!plate) continue;
-    pixels[slot] = await decodePlate(plate);
+    pixels[slot] = await decodePlate(plate, set.id.startsWith("builtin:"));
     previews[slot] = URL.createObjectURL(new Blob([plate.bytes], { type: plate.mime }));
   }
   memory.active = set;
@@ -457,7 +479,7 @@ export async function armCasePlates(clinical: ClinicalCase): Promise<void> {
     invertSource: false,
     artifactPreset: "none",
     drlDapGyCm2: clinical.drlDap ? clinical.drlDap / 10 : preset.drlDapGyCm2,
-    referenceGrid: clinical.requiresGrid ? "focused_100" : "none",
+    referenceGrid: referenceGridMode(clinical),
     slots,
   };
   transientArmed = true;

@@ -110,7 +110,7 @@ export function Status({ done }: { done: boolean }) {
   return (
     <span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-[#1d5c4b]">
       <Check size={13} strokeWidth={2.5} />
-      Fatto
+      Completato
     </span>
   );
 }
@@ -218,7 +218,7 @@ export function FieldStep({
             onTarget ? (
               <p className="mt-0.5 flex items-center gap-1 text-[11.5px] text-[#1d5c4b]">
                 <Check size={12} strokeWidth={2.6} />
-                Sul riferimento
+                Valore di riferimento
               </p>
             ) : onReset ? (
               <button
@@ -230,7 +230,7 @@ export function FieldStep({
                 <span className="font-medium tabular-nums">{deltaText}</span>
                 <span className="text-slate-300">·</span>
                 <span className="text-slate-500 underline decoration-slate-300 underline-offset-2 hover:text-[#141a18]">
-                  {center === 0 ? "Azzera" : `Porta a ${formatNum(center, digits)}`}
+                  {center === 0 ? "Riportare a 0" : `Riportare a ${formatNum(center, digits)}`}
                 </span>
               </button>
             ) : (

@@ -19,12 +19,13 @@ import type { Analysis, ClinicalCase, ExposureShot, GrayWindow, RejectReason, Si
 
 const STEPS = ["Accettazione", "Sala RX", "Sala comandi", "Qualità e PACS"];
 
+/** Compare in esame: descrive la fase, senza indicazioni tecniche o cliniche sul caso. */
 const STATION_AIM = [
   "",
-  "Confermi chi è il paziente e se questa richiesta si può eseguire senza esporre la persona o il distretto sbagliati.",
-  "Sistemi corpo e tubo così che la lastra mostri i polmoni, non un cuore ingrandito o un campo tagliato.",
-  "Da fuori sala dai il comando di apnea e scegli una tecnica che penetri il torace senza rifare lo scatto.",
-  "Sulla lastra decidi se risponde al quesito di polmonite, e dici perché.",
+  "Verifica della richiesta, dell'identità e delle condizioni di esecuzione dell'esame.",
+  "Posizionamento del paziente, geometria del fascio, collimazione e marcatura.",
+  "Impostazione dei parametri di esposizione e acquisizione dell'immagine.",
+  "Valutazione della qualità dell'immagine, interpretazione tecnica e archiviazione.",
 ];
 
 export function SimulationScreen({
@@ -179,9 +180,11 @@ export function SimulationScreen({
             <IconPill label={audioOn ? "Disattiva audio" : "Attiva audio"} pressed={audioOn} onClick={() => setRxAudioEnabled(!audioOn)}>
               {audioOn ? <Volume2 size={17} /> : <VolumeX size={17} />}
             </IconPill>
-            <IconPill label="Guida" onClick={() => setGuide(true)}>
-              <CircleHelp size={17} />
-            </IconPill>
+            {mode === "guided" ? (
+              <IconPill label="Guida" onClick={() => setGuide(true)}>
+                <CircleHelp size={17} />
+              </IconPill>
+            ) : null}
             <IconPill label="Pausa" onClick={() => setPause(true)}>
               <Pause size={17} />
             </IconPill>
@@ -196,7 +199,7 @@ export function SimulationScreen({
         <span className="text-[13px] text-slate-500">{MODE_LABEL[mode]}</span>
         {mode === "guided" && (station === 2 || station === 3) ? (
           <button type="button" onClick={() => setAtlasOpen(true)} className="text-[13px] font-medium text-[#1d5c4b]">
-            Atlante
+            Atlante anatomico e parametri
           </button>
         ) : null}
       </div>
@@ -268,7 +271,7 @@ export function SimulationScreen({
         />
       ) : null}
       </div>
-      {guide ? <QuickGuideDialog onClose={() => setGuide(false)} /> : null}
+      {mode === "guided" && guide ? <QuickGuideDialog onClose={() => setGuide(false)} /> : null}
       {mode === "guided" && (station === 2 || station === 3) && atlasOpen ? (
         <ParameterImpactLab
           clinical={clinical}
@@ -287,16 +290,16 @@ export function SimulationScreen({
             <p className="text-[13px] text-slate-500">
               Stazione {station} di {STEPS.length} · {STEPS[station - 1]}
             </p>
-            <h2 className="mt-2 font-display text-[32px] leading-none font-semibold tracking-[-0.02em]">Simulazione in pausa</h2>
+            <h2 className="mt-2 font-display text-[32px] leading-none font-semibold tracking-[-0.02em]">Simulazione sospesa</h2>
             <p className="mt-5 font-display text-[44px] leading-none font-semibold tabular-nums">{clock}</p>
             <p className="mt-2 text-[13px] text-slate-500">{mode === "exam" ? "Tempo residuo" : "Tempo trascorso"}</p>
-            <p className="mt-3 text-[13px] leading-relaxed text-slate-600">Il timer è fermo. Quando riprendi sei ancora in questa stazione, con le scelte già fatte.</p>
+            <p className="mt-3 text-[13px] leading-relaxed text-slate-600">Il cronometro è sospeso. Alla ripresa la stazione e le impostazioni correnti restano invariate.</p>
             <button type="button" className={`${primaryBtn} mt-6 w-full`} onClick={() => setPause(false)}>
               <Play size={16} />
-              Riprendi simulazione
+              Riprendere la simulazione
             </button>
             <button type="button" className={`${ghostBtn} mt-2`} onClick={onExit}>
-              Torna alla libreria
+              Tornare agli scenari clinici
             </button>
           </div>
         </div>

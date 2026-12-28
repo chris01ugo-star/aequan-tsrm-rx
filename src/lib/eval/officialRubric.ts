@@ -1,5 +1,7 @@
 import { DRL_CHEST_PA } from "@/lib/rxPhysics";
-import type { ExamConduct, Finding, ScoreSection } from "@/types/rx";
+import type { BodyDistrict, ExamConduct, Finding, ScoreSection } from "@/types/rx";
+import { districtTeaching } from "@/data/districtTeaching";
+import type { ItemDScore } from "@/lib/eval/itemD";
 import { clampScore, round1 } from "@/lib/eval/review";
 
 export function officialItems(
@@ -8,16 +10,15 @@ export function officialItems(
     positioning: ScoreSection;
     dose: ScoreSection;
     artifacts: ScoreSection;
-    kvpPoints: number;
-    gridPoints: number;
-    focalPoints: number;
-    kvpFindings: Finding[];
-    gridFindings: Finding[];
+    itemD: ItemDScore;
     imageFindings: Finding[];
     cumulativeDap: number;
     dap: number;
+    /** Solo per i testi: il punteggio non dipende da questo campo. */
+    district?: BodyDistrict;
   },
 ): { sections: ScoreSection[]; total: number; band: string; blocked: boolean; blocking: string[] } {
+  const teaching = districtTeaching({ district: parts.district });
   const blocking: string[] = [];
   const severeDrl = parts.dap > DRL_CHEST_PA.dapDGyCm2 * 2 || parts.cumulativeDap > DRL_CHEST_PA.dapDGyCm2 * 2;
   if (conduct.mode === "exam") {
@@ -37,8 +38,8 @@ export function officialItems(
     score: conduct.modalityOk ? 3 : 0,
     findings: [
       conduct.modalityOk
-        ? { level: "ok", text: "Metodica RX convenzionale e distretto torace coerenti con la richiesta RIS." }
-        : { level: "error", text: "Metodica o distretto non corrispondono alla richiesta. In esame è una criticità maggiore." },
+        ? { level: "ok", text: `Metodica e distretto coerenti con la richiesta RIS: radiografia convenzionale ${teaching.of}.` }
+        : { level: "error", text: "Metodica o distretto non corrispondono alla richiesta: l'esposizione risulterebbe priva di giustificazione. In modalità esame costituisce una criticità maggiore." },
     ],
     lines: [{ label: "Metodica e distretto", points: conduct.modalityOk ? 3 : 0, max: 3 }],
   };
@@ -54,14 +55,14 @@ export function officialItems(
     score: clampScore(identity + pregnancy + metals + voice, 4),
     findings: [
       conduct.identityConfirmed
-        ? { level: "ok", text: "Identità confermata dal paziente sul braccialetto, a fronte della richiesta." }
-        : { level: "error", text: "Manca la conferma attiva di nome e data di nascita." },
+        ? { level: "ok", text: "Identificazione attiva eseguita: dati dichiarati dal paziente e confrontati con braccialetto e richiesta." }
+        : { level: "error", text: "Identificazione attiva non eseguita: nome e data di nascita non confermati dal paziente." },
       conduct.pregnancyHandled
-        ? { level: "ok", text: "Controindicazioni verificate in modo coerente con l'anagrafica, senza test non indicati." }
-        : { level: "error", text: "Verifica di gravidanza o controindicazioni non eseguita." },
+        ? { level: "ok", text: "Controindicazioni verificate in modo coerente con il profilo anagrafico." }
+        : { level: "error", text: "Verifica dello stato di gravidanza o di altre controindicazioni non eseguita." },
       conduct.metalsCleared
-        ? { level: "ok", text: "Catenina e bottoni metallici rimossi prima dell'esposizione consegnata." }
-        : { level: "error", text: "Un oggetto metallico sul torace è rimasto nel campo dell'immagine consegnata." },
+        ? { level: "ok", text: "Oggetti metallici compresi nel fascio rimossi prima dell'esposizione consegnata." }
+        : { level: "error", text: `Oggetto metallico nel campo dell'immagine consegnata: l'artefatto radiopaco può sovrapporsi a ${teaching.overlap}.` },
     ],
     lines: [
       { label: "Identificazione attiva", points: identity, max: 1 },
@@ -84,28 +85,30 @@ export function officialItems(
     })),
   };
 
-  const dRaw = parts.kvpPoints + parts.gridPoints + Math.max(0, parts.focalPoints);
+  const { kvp, grid, focal } = parts.itemD;
+  const dRaw = kvp.points + grid.points + focal.points;
+  const dFindings = [...kvp.findings, ...grid.findings, ...focal.findings];
   const itemD: ScoreSection = {
     id: "D",
     title: "Item D — Apparecchiature e parametri espositivi",
     max: 5,
     score: clampScore(dRaw * (5 / 6), 5),
-    findings: [...parts.kvpFindings, ...parts.gridFindings, ...parts.imageFindings.slice(0, 2)],
+    findings: [...dFindings, ...parts.imageFindings.filter((finding) => !dFindings.includes(finding)).slice(0, 1)],
     lines: [
-      { label: "kVp", points: round1(parts.kvpPoints * (5 / 6)), max: round1(3.5 * (5 / 6)) },
-      { label: "Griglia", points: round1(parts.gridPoints * (5 / 6)), max: round1(1.5 * (5 / 6)) },
-      { label: "Macchia focale", points: round1(Math.max(0, parts.focalPoints) * (5 / 6)), max: round1(5 / 6) },
+      { label: "kVp", points: round1(kvp.points * (5 / 6)), max: round1(3.5 * (5 / 6)) },
+      { label: "Griglia", points: round1(grid.points * (5 / 6)), max: round1(1.5 * (5 / 6)) },
+      { label: "Macchia focale", points: round1(focal.points * (5 / 6)), max: round1(5 / 6) },
     ],
   };
 
   const itemE: ScoreSection = {
     id: "E",
-    title: "Item E — Valutazione critica e Reject Analysis",
+    title: "Item E — Valutazione critica e analisi degli scarti",
     max: 4,
     score: clampScore(parts.artifacts.score * (2 / 5) + (conduct.qualityCoherent ? 1 : 0.3) + (conduct.acceptable === true ? 1 : 0.4), 4),
     findings: parts.artifacts.findings,
     lines: [
-      { label: "Reject Analysis", points: round1(parts.artifacts.score * (2 / 5)), max: 2 },
+      { label: "Analisi degli scarti", points: round1(parts.artifacts.score * (2 / 5)), max: 2 },
       { label: "Giudizio di qualità", points: conduct.qualityCoherent ? 1 : 0.3, max: 1 },
       { label: "Accettabilità diagnostica", points: conduct.acceptable === true ? 1 : 0.4, max: 1 },
     ],
@@ -119,8 +122,8 @@ export function officialItems(
     score: clampScore(anatomy + (conduct.pathologyOk ? 2.4 : 0), 4),
     findings: [
       conduct.pathologyOk
-        ? { level: "ok", text: "Quadro riconosciuto: addensamento parenchimale lobare inferiore o medio destro." }
-        : { level: "error", text: "Il quadro patologico selezionato non corrisponde al quesito di polmonite lobare destra." },
+        ? { level: "ok", text: "Quadro radiologico selezionato coerente con quello atteso per il caso." }
+        : { level: "error", text: "Il quadro radiologico selezionato non corrisponde a quello atteso per il caso: riesaminare l'immagine con finestratura adeguata." },
     ],
     lines: [
       { label: "Strutture verificate", points: round1(anatomy), max: 1.6 },
@@ -139,14 +142,14 @@ export function officialItems(
     findings: [
       ...parts.dose.findings.slice(0, 2),
       conduct.quizOk
-        ? { level: "ok", text: "Quesito di radioprotezione corretto: la regola del 15% dimezza circa i mAs a parità di annerimento." }
-        : { level: "error", text: "Quesito di radioprotezione non corretto (D.Lgs. 101/2020, ottimizzazione)." },
+        ? { level: "ok", text: "Quesito di radioprotezione risolto correttamente." }
+        : { level: "error", text: "Quesito di radioprotezione non risolto correttamente (D.Lgs. 101/2020, principio di ottimizzazione)." },
       conduct.routineContactShield
-        ? { level: "warn", text: "Schermatura a contatto sul campo, non indicata di routine sul torace secondo il consenso SIRM/AIFM/EFOMP." }
+        ? { level: "warn", text: "Schermatura a contatto nel campo, non indicata di routine secondo il consenso SIRM/AIFM/EFOMP: può coprire l'anatomia e alterare la risposta dell'AEC." }
         : conduct.practice?.protection === "apron"
-          ? { level: "ok", text: "Camice piombato sul distretto extra-campo, senza schermatura dentro il fascio." }
-          : { level: "ok", text: "Collimazione mirata, senza schermatura a contatto di routine." },
-      { level: "ok", text: "Erogazione solo a porta piombata chiusa. Immagine archiviata verso il PACS." },
+          ? { level: "ok", text: "Camice piombato esterno al campo, senza schermatura nel fascio primario." }
+          : { level: "ok", text: "Ottimizzazione tramite collimazione, senza schermatura a contatto di routine." },
+      { level: "ok", text: "Esposizione eseguita a porta schermata chiusa e immagine archiviata nel PACS." },
     ],
     lines: [
       { label: "Dose e DRL", points: round1(gDose), max: 2.2 },
