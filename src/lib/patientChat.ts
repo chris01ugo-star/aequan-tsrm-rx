@@ -1,4 +1,5 @@
 import { CASES } from "@/data/cases";
+import { birthDateSpoken, patientFullName } from "@/lib/patientIdentity";
 import type { BodyDistrict, ClinicalCase } from "@/types/rx";
 
 /** Limiti condivisi tra modulo di chat e route: oltre questi valori la richiesta non è valida o viene troncata. */
@@ -18,7 +19,9 @@ export type PatientMilestones = {
 export type PatientTone = "empatico" | "neutro" | "frettoloso";
 
 export type PatientProfile = {
-  pseudoId: string;
+  fullName: string;
+  /** Data di nascita come la pronuncia il paziente, con articolo. */
+  birthDate: string;
   ageYears: number;
   sex: string;
   weightKg: number;
@@ -95,7 +98,7 @@ export function mentionsPriorStudies(text: string): boolean {
 function flagsFrom(text: string): PatientMilestones {
   return {
     identityVerified:
-      /nome|cognome|nascita|identit|braccialett|anagraf|generalit|si chiama|chiami|chi è|chi e\b|è lei|e lei\b|lei è|suoi dati|dati personali|conferm\w*\s+(chi|l.?ident)/i.test(
+      /nome|cognome|nascita|quando (è|e|e') nat[oa]|identit|braccialett|anagraf|generalit|si chiama|chiami|chi è|chi e\b|è lei|e lei\b|lei è|suoi dati|dati personali|conferm\w*\s+(chi|l.?ident)/i.test(
         text,
       ),
     examExplained: /radiograf|raggi|in cosa consiste|cosa (faremo|facciamo|succede)|le spiego l.?esame|l.?esame (è|e\b|di|del)/i.test(text),
@@ -224,6 +227,16 @@ function agree(text: string, profile: PatientProfile): string {
     .replace(/\bFermo\b/g, "Ferma");
 }
 
+/** Riferisce il dato richiesto; a una domanda generica sull'identità risponde con entrambi. */
+function identityReply(message: string, profile: PatientProfile): string {
+  const name = /nome|chiam|chi è|chi e\b/i.test(message);
+  const birth = /nascita|nat[oa]\b/i.test(message);
+  const born = `${male(profile) ? "nato" : "nata"} ${profile.birthDate}`;
+  if (name && !birth) return `Mi chiamo ${profile.fullName}.`;
+  if (birth && !name) return `Sono ${born}.`;
+  return `Mi chiamo ${profile.fullName}, sono ${born}.`;
+}
+
 function pregnancyReply(profile: PatientProfile, caseId: string): string {
   if (male(profile)) return "Sono un uomo: la gravidanza non mi riguarda.";
   if (profile.ageYears > 55) return "Alla mia età no, può stare tranquillo.";
@@ -254,7 +267,8 @@ export function patientFacts(profile: PatientProfile, caseId: string) {
 
 export function patientProfileOf(clinical: ClinicalCase): PatientProfile {
   return {
-    pseudoId: clinical.pseudoId,
+    fullName: patientFullName(clinical),
+    birthDate: birthDateSpoken(clinical),
     ageYears: clinical.ageYears,
     sex: clinical.sex,
     weightKg: clinical.weightKg,
@@ -273,7 +287,7 @@ function replyFor(message: string, profile: PatientProfile, detected: PatientMil
   const asked = flagsFrom(message);
   const facts = patientFacts(profile, caseId);
   if (detected.identityVerified && asked.identityVerified) {
-    parts.push(`Sì, sono io: ${profile.pseudoId}, ${profile.ageYears} anni. È scritto anche sul braccialetto.`);
+    parts.push(identityReply(message, profile));
   }
   if (mentionsPriorStudies(message)) parts.push(facts.priorStudies);
   if (asked.pregnancyScreened) parts.push(facts.pregnancy);

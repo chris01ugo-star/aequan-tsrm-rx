@@ -14,6 +14,7 @@ import { CircleHelp, LogOut, Pause, Play, Timer, Volume2, VolumeX } from "lucide
 import { ghostBtn, primaryBtn } from "@/components/ui/buttons";
 import { Stepper } from "@/components/ui/Stepper";
 import { publishPatientRig } from "@/lib/room3dPatientGlb";
+import { birthDateLabel, patientFullName, patientInitials } from "@/lib/patientIdentity";
 import { isRxAudioEnabled, setRxAudioEnabled, subscribeRxAudio } from "@/lib/rxAudio";
 import type { Analysis, ClinicalCase, ExposureShot, GrayWindow, RejectReason, SimMode, Technique } from "@/types/rx";
 
@@ -141,7 +142,6 @@ export function SimulationScreen({
 
   const stationBody =
     "flex min-h-0 flex-1 flex-col lg:overflow-hidden";
-  const initials = clinical.pseudoId.replace(/[^A-Z]/g, "").slice(0, 2) || "PT";
 
   return (
     <div className="relative flex min-h-dvh flex-col gap-4 overflow-x-hidden bg-[#eef1ef] p-3 text-[#141a18] sm:p-5 lg:h-dvh lg:overflow-hidden">
@@ -159,11 +159,11 @@ export function SimulationScreen({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="flex items-center gap-3 rounded-full bg-white py-1 pr-4 pl-1 shadow-[0_0_0_1px_#e6eae8]">
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-[#e6f1ec] text-[12px] font-semibold text-[#1d5c4b]">{initials}</span>
+            <span className="grid h-9 w-9 place-items-center rounded-full bg-[#e6f1ec] text-[12px] font-semibold text-[#1d5c4b]">{patientInitials(clinical)}</span>
             <span className="leading-tight">
-              <span className="block text-[13px] font-semibold">{clinical.pseudoId}</span>
+              <span className="block text-[13px] font-semibold">{patientFullName(clinical)}</span>
               <span className="block text-[12px] text-slate-500">
-                {clinical.ageYears} anni · {clinical.sex}
+                {birthDateLabel(clinical)} · {clinical.ageYears} anni · {clinical.sex}
               </span>
             </span>
           </span>

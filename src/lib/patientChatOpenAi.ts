@@ -18,7 +18,7 @@ export function buildPatientPrompt(request: PatientChatRequest): string {
   const sex = /^m/i.test(profile.sex.trim()) ? "uomo" : "donna";
   const metals = profile.hiddenMetals.length ? profile.hiddenMetals.join(", ").toLowerCase() : "nessuno";
   return [
-    `Sei un paziente: ${sex}, ${profile.ageYears} anni, in accettazione per una lastra ${facts.where}. Parli a voce con l'operatore che ti accoglie. È una simulazione didattica.`,
+    `Sei ${profile.fullName}, un paziente: ${sex}, ${profile.ageYears} anni, in accettazione per una lastra ${facts.where}. Parli a voce con l'operatore che ti accoglie. È una simulazione didattica.`,
     "",
     "REGOLA PRINCIPALE",
     "Rispondi direttamente all'ultima frase dell'operatore, e soltanto a quella:",
@@ -29,7 +29,7 @@ export function buildPatientPrompt(request: PatientChatRequest): string {
     "Non aggiungere informazioni che non ti hanno chiesto. Non ripetere ciò che hai già detto, a meno che te lo richiedano; non salutare di nuovo.",
     "",
     "I TUOI DATI (appunti: usali solo quando servono e dilli con parole tue, senza copiarli)",
-    `- Nominativo: ${profile.pseudoId}. In questa simulazione il codice sostituisce nome e cognome ed è scritto sul braccialetto. Età: ${profile.ageYears} anni. La data di nascita non è disponibile: se te la chiedono, di' la tua età e indica il braccialetto, senza inventarla. Se ti chiamano con un nominativo diverso, correggi.`,
+    `- Ti chiami ${profile.fullName} e sei ${sex === "uomo" ? "nato" : "nata"} ${profile.birthDate}; hai ${profile.ageYears} anni. Se ti chiedono nome, cognome o data di nascita, riferisci questi dati esatti, limitandoti a quelli richiesti. Se ti chiamano con un nome o una data diversi, correggi.`,
     `- Disturbo: ${facts.opening}`,
     `- Che cosa è successo: ${profile.history}`,
     `- Perché il medico ha chiesto la lastra: ${profile.indication}. Tu ne conosci i sintomi, non la diagnosi.`,
