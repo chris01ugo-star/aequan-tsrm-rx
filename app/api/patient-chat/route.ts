@@ -1,11 +1,36 @@
 import { localPatientResponse, parsePatientRequest } from "@/lib/patientChat";
+import { openAiKey, openAiPatientReply } from "@/lib/patientChatOpenAi";
+import { clientIp, createRateLimiter } from "@/lib/rateLimit";
 import { readSameOriginJson } from "@/lib/sameOriginJson";
 
-/** Risposta locale del paziente. Nessuna chiamata a servizi esterni. */
+const WINDOW_MS = 10 * 60_000;
+/** Per sessione di pagina. */
+const perSession = createRateLimiter(25, WINDOW_MS);
+/** Per indirizzo: un'aula condivide spesso lo stesso IP, ma cambiare sessione non deve azzerare il limite. */
+const perAddress = createRateLimiter(400, WINDOW_MS);
+
+function withinLimits(request: Request, sessionId: string): boolean {
+  const ip = clientIp(request);
+  const session = `${ip}|${sessionId}`;
+  if (!perSession.allows(session) || !perAddress.allows(ip)) return false;
+  perSession.record(session);
+  perAddress.record(ip);
+  return true;
+}
+
+/**
+ * Risposta del paziente. OpenAI fornisce soltanto il testo; verifiche, tono e chiarezza
+ * provengono sempre dal motore locale, che copre anche chiave assente, limite, timeout ed errori.
+ */
 export async function POST(request: Request) {
   const raw = await readSameOriginJson(request, 24_000);
   if (!raw.ok) return Response.json({ error: "Richiesta non valida" }, { status: raw.status });
   const parsed = parsePatientRequest(raw.value);
   if (!parsed) return Response.json({ error: "Richiesta non valida" }, { status: 400 });
-  return Response.json(localPatientResponse(parsed));
+
+  const local = localPatientResponse(parsed);
+  const apiKey = openAiKey();
+  if (!apiKey || !withinLimits(request, parsed.sessionId)) return Response.json(local);
+  const reply = await openAiPatientReply(parsed, apiKey, request.signal);
+  return Response.json(reply ? { ...local, reply, source: "openai" } : local);
 }
