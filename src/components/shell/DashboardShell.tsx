@@ -94,7 +94,7 @@ export function DashboardShell({
         </div>
         {help ? (
           <div className="absolute top-[64px] right-4 z-40 w-72 rounded-xl border border-[#e6eae8] bg-white p-4 text-sm leading-relaxed text-slate-600 shadow-lg sm:right-8">
-            AEQUAN ti fa eseguire un torace e poi ti mostra l’effetto di ogni gesto. Non è un dispositivo medico: si valuta la tecnica, non si fa diagnosi sul paziente vero.
+            AEQUAN è un simulatore didattico di tecnica radiografica convenzionale per il Corso di Laurea in TSRM. I casi clinici comprendono otto distretti: torace, addome, rachide, spalla, polso, femore, piede e caviglia. La valutazione riguarda accettazione, posizionamento, parametri di esposizione, radioprotezione e qualità dell’immagine. Non è un dispositivo medico e non formula diagnosi su pazienti reali.
           </div>
         ) : null}
       </header>

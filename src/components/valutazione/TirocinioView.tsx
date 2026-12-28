@@ -1,7 +1,9 @@
 "use client";
 
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
-import { useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { FlashcardDeckHub } from "@/components/flashcards/FlashcardDeckHub";
+import { FlashcardStudySession } from "@/components/flashcards/FlashcardStudySession";
 import { card, primaryBtn, secondaryBtn } from "@/components/ui/buttons";
 import { formatNum } from "@/lib/number";
 
@@ -157,6 +159,8 @@ export function TirocinioView({
 }) {
   const raw = useSyncExternalStore(subscribe, () => window.localStorage.getItem(KEY) ?? "", () => "");
   const state = useMemo(() => parse(raw), [raw]);
+  const [tab, setTab] = useState<"percorso" | "flashcard">("percorso");
+  const [queue, setQueue] = useState<string[] | null>(null);
   const patch = (next: Partial<Saved>) => {
     window.localStorage.setItem(KEY, JSON.stringify({ ...state, ...next }));
     listeners.forEach((listener) => listener());
@@ -170,7 +174,18 @@ export function TirocinioView({
     <div className="mx-auto flex max-w-[1180px] flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
       <Hero done={completed.filter(Boolean).length} onStart={onStartPractical} />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[250px_minmax(0,1fr)]">
+      <div className="flex w-fit gap-1 rounded-full border border-[#e6eae8] bg-white p-1">
+        <Tab on={tab === "percorso"} onClick={() => setTab("percorso")}>
+          Percorso di tirocinio
+        </Tab>
+        <Tab on={tab === "flashcard"} onClick={() => setTab("flashcard")}>
+          Ripasso flashcard
+        </Tab>
+      </div>
+
+      {tab === "flashcard" ? <FlashcardDeckHub onStart={setQueue} /> : null}
+
+      <div className={`${tab === "percorso" ? "grid" : "hidden"} items-start gap-6 lg:grid-cols-[250px_minmax(0,1fr)]`}>
         <aside className={`${card} p-5`}>
           <div className="flex items-start gap-3 border-b border-[#e6eae8] pb-4">
             <div>
@@ -325,7 +340,33 @@ export function TirocinioView({
           ) : null}
         </section>
       </div>
+
+      {queue ? (
+        <FlashcardStudySession
+          cardIds={queue}
+          onClose={() => setQueue(null)}
+          onCases={() => {
+            setQueue(null);
+            onStartPractical();
+          }}
+        />
+      ) : null}
     </div>
+  );
+}
+
+function Tab({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`h-9 rounded-full px-4 text-[14px] font-medium transition ${
+        on ? "bg-[#1d5c4b] text-white" : "text-slate-600 hover:bg-[#f3f5f4] hover:text-[#141a18]"
+      }`}
+    >
+      {children}
+    </button>
   );
 }
 
