@@ -1,4 +1,10 @@
-import type { BodyDistrict } from "@/types/rx";
+import { CASES } from "@/data/cases";
+import { birthDateSpoken, getAgeFromDob, patientFullName } from "@/lib/patientIdentity";
+import type { BodyDistrict, ClinicalCase } from "@/types/rx";
+
+/** Limiti condivisi tra modulo di chat e route: oltre questi valori la richiesta non è valida o viene troncata. */
+export const MAX_MESSAGE_CHARS = 500;
+export const MAX_HISTORY_TURNS = 12;
 
 export type PatientMilestones = {
   identityVerified: boolean;
@@ -13,7 +19,9 @@ export type PatientMilestones = {
 export type PatientTone = "empatico" | "neutro" | "frettoloso";
 
 export type PatientProfile = {
-  pseudoId: string;
+  fullName: string;
+  /** Data di nascita come la pronuncia il paziente, con articolo. */
+  birthDate: string;
   ageYears: number;
   sex: string;
   weightKg: number;
@@ -37,8 +45,30 @@ export type PatientChatRequest = {
   currentMilestones: PatientMilestones;
 };
 
+/** Corpo della POST: il profilo del paziente non viaggia, il server lo legge dal caso. */
+export type PatientChatPayload = Omit<PatientChatRequest, "patientProfile"> & {
+  /** Identificativo casuale della pagina aperta, usato soltanto per il limite di richieste. */
+  sessionId?: string;
+};
+
+export type PatientReplySource = "openai" | "local";
+
+/** Motivo per cui il server ha usato il motore locale. */
+export type FallbackReason =
+  | "missing_key"
+  | "rate_limited"
+  | "timeout"
+  | "openai_http_error"
+  | "openai_network_error"
+  | "filtered_technical_term"
+  | "empty_reply";
+
 export type PatientChatResponse = {
   reply: string;
+  /** Origine del solo testo: verifiche, tono e chiarezza sono sempre deterministici. */
+  source: PatientReplySource;
+  /** Presente soltanto quando `source` vale `local`. */
+  fallbackReason?: FallbackReason;
   detectedMilestones: PatientMilestones;
   communicationFeedback: {
     tone: PatientTone;
@@ -68,7 +98,7 @@ export function mentionsPriorStudies(text: string): boolean {
 function flagsFrom(text: string): PatientMilestones {
   return {
     identityVerified:
-      /nome|cognome|nascita|identit|braccialett|anagraf|generalit|si chiama|chiami|chi è|chi e\b|è lei|e lei\b|lei è|suoi dati|dati personali|conferm\w*\s+(chi|l.?ident)/i.test(
+      /nome|cognome|nascita|quando (è|e|e') nat[oa]|identit|braccialett|anagraf|generalit|si chiama|chiami|chi è|chi e\b|è lei|e lei\b|lei è|suoi dati|dati personali|conferm\w*\s+(chi|l.?ident)/i.test(
         text,
       ),
     examExplained: /radiograf|raggi|in cosa consiste|cosa (faremo|facciamo|succede)|le spiego l.?esame|l.?esame (è|e\b|di|del)/i.test(text),
@@ -197,6 +227,16 @@ function agree(text: string, profile: PatientProfile): string {
     .replace(/\bFermo\b/g, "Ferma");
 }
 
+/** Riferisce il dato richiesto; a una domanda generica sull'identità risponde con entrambi. */
+function identityReply(message: string, profile: PatientProfile): string {
+  const name = /nome|chiam|chi è|chi e\b/i.test(message);
+  const birth = /nascita|nat[oa]\b/i.test(message);
+  const born = `${male(profile) ? "nato" : "nata"} ${profile.birthDate}`;
+  if (name && !birth) return `Mi chiamo ${profile.fullName}.`;
+  if (birth && !name) return `Sono ${born}.`;
+  return `Mi chiamo ${profile.fullName}, sono ${born}.`;
+}
+
 function pregnancyReply(profile: PatientProfile, caseId: string): string {
   if (male(profile)) return "Sono un uomo: la gravidanza non mi riguarda.";
   if (profile.ageYears > 55) return "Alla mia età no, può stare tranquillo.";
@@ -204,31 +244,62 @@ function pregnancyReply(profile: PatientProfile, caseId: string): string {
   return "No, non sono incinta e non ho altri problemi, che io sappia.";
 }
 
+function priorStudiesReply(district: BodyDistrict | undefined, caseId: string): string {
+  if (caseId === "RX-09") return "Mi hanno fatto le lastre quando mi hanno messo il gesso, dovreste averle voi. Oggi non ho fogli con me.";
+  return `Una lastra ${EXAM_WORDS[district ?? "torace"]} l’ho fatta un paio d’anni fa, dovreste averla voi. Oggi non ho fogli con me.`;
+}
+
+function voiceOf(profile: PatientProfile, caseId: string): CaseVoice {
+  return CASE_VOICE[caseId] ?? DISTRICT_VOICE[profile.district ?? "torace"];
+}
+
+/** Risposte di riferimento del caso: il motore locale e il modello raccontano la stessa storia. */
+export function patientFacts(profile: PatientProfile, caseId: string) {
+  const voice = voiceOf(profile, caseId);
+  return {
+    where: EXAM_WORDS[profile.district ?? "torace"],
+    opening: agree(voice.opening, profile),
+    ability: agree(voice.ability, profile),
+    priorStudies: priorStudiesReply(profile.district, caseId),
+    pregnancy: pregnancyReply(profile, caseId),
+  };
+}
+
+export function patientProfileOf(clinical: ClinicalCase): PatientProfile {
+  return {
+    fullName: patientFullName(clinical),
+    birthDate: birthDateSpoken(clinical),
+    ageYears: getAgeFromDob(clinical.birthDate),
+    sex: clinical.sex,
+    weightKg: clinical.weightKg,
+    heightCm: clinical.heightCm,
+    mobility: clinical.mobility,
+    history: clinical.history,
+    question: clinical.question,
+    indication: clinical.indication,
+    district: clinical.district,
+    hiddenMetals: (clinical.personalMetals ?? []).map((metal) => metal.label),
+  };
+}
+
 function replyFor(message: string, profile: PatientProfile, detected: PatientMilestones, caseId: string): string {
   const parts: string[] = [];
   const asked = flagsFrom(message);
-  const where = EXAM_WORDS[profile.district ?? "torace"];
-  const voice = CASE_VOICE[caseId] ?? DISTRICT_VOICE[profile.district ?? "torace"];
+  const facts = patientFacts(profile, caseId);
   if (detected.identityVerified && asked.identityVerified) {
-    parts.push(`Sì, sono io: ${profile.pseudoId}, ${profile.ageYears} anni. È scritto anche sul braccialetto.`);
+    parts.push(identityReply(message, profile));
   }
-  if (mentionsPriorStudies(message)) {
-    parts.push(
-      caseId === "RX-09"
-        ? "Mi hanno fatto le lastre quando mi hanno messo il gesso, dovreste averle voi. Oggi non ho fogli con me."
-        : `Una lastra ${where} l’ho fatta un paio d’anni fa, dovreste averla voi. Oggi non ho fogli con me.`,
-    );
-  }
-  if (asked.pregnancyScreened) parts.push(pregnancyReply(profile, caseId));
-  if (asked.mobilityAndPainChecked) parts.push(agree(voice.ability, profile));
+  if (mentionsPriorStudies(message)) parts.push(facts.priorStudies);
+  if (asked.pregnancyScreened) parts.push(facts.pregnancy);
+  if (asked.mobilityAndPainChecked) parts.push(facts.ability);
   if (asked.metalAsked) {
     const metals = profile.hiddenMetals.length ? profile.hiddenMetals.join(", ").toLowerCase() : "una catenina e l’orologio";
     parts.push(`Sì, ho addosso: ${metals}. Se serve li tolgo.`);
   }
-  if (asked.examExplained) parts.push(`Va bene, ho capito: mi fate una lastra ${where}. Mi dica come devo mettermi.`);
+  if (asked.examExplained) parts.push(`Va bene, ho capito: mi fate una lastra ${facts.where}. Mi dica come devo mettermi.`);
   if (asked.consentObtained) parts.push("Sì, sono d’accordo. Possiamo procedere.");
   if (asked.instructionsGiven) parts.push("Va bene, faccio come mi dice e poi non mi muovo.");
-  if (parts.length === 0) return `Buongiorno. ${agree(voice.opening, profile)} Mi dica pure cosa le serve.`;
+  if (parts.length === 0) return `Buongiorno. ${facts.opening} Mi dica pure cosa le serve.`;
   return parts.slice(0, 3).join(" ");
 }
 
@@ -238,6 +309,7 @@ export function localPatientResponse(request: PatientChatRequest): PatientChatRe
   const tone = toneOf(message);
   return {
     reply: replyFor(message, request.patientProfile, detected, request.caseId),
+    source: "local",
     detectedMilestones: detected,
     communicationFeedback: {
       tone,
@@ -247,76 +319,74 @@ export function localPatientResponse(request: PatientChatRequest): PatientChatRe
   };
 }
 
-function asBool(value: unknown): boolean {
-  return value === true;
-}
-
-export function coercePatientResponse(raw: unknown, request: PatientChatRequest): PatientChatResponse {
-  const local = localPatientResponse(request);
-  if (!raw || typeof raw !== "object") return local;
-  const body = raw as {
-    reply?: unknown;
-    detectedMilestones?: Partial<Record<keyof PatientMilestones, unknown>>;
-    communicationFeedback?: { tone?: unknown; clarityScore?: unknown; briefNote?: unknown };
-  };
-  const fromModel = { ...EMPTY_MILESTONES };
-  for (const key of MILESTONE_KEYS) fromModel[key] = asBool(body.detectedMilestones?.[key]);
-  const tone = body.communicationFeedback?.tone;
-  const score = Number(body.communicationFeedback?.clarityScore);
-  const note = typeof body.communicationFeedback?.briefNote === "string" ? body.communicationFeedback.briefNote.trim() : "";
-  const reply = typeof body.reply === "string" ? body.reply.replace(/\s+/g, " ").trim() : "";
-  return {
-    reply: reply || local.reply,
-    detectedMilestones: mergeMilestones(request.currentMilestones, local.detectedMilestones, fromModel),
-    communicationFeedback: {
-      tone: tone === "empatico" || tone === "neutro" || tone === "frettoloso" ? tone : local.communicationFeedback.tone,
-      clarityScore: Number.isFinite(score) ? Math.max(0, Math.min(100, Math.round(score))) : local.communicationFeedback.clarityScore,
-      briefNote: (note || local.communicationFeedback.briefNote).slice(0, 160),
-    },
-  };
-}
-
-function asDistrict(value: unknown): BodyDistrict | undefined {
-  return typeof value === "string" && Object.keys(EXAM_WORDS).includes(value) ? (value as BodyDistrict) : undefined;
-}
-
-export function parsePatientRequest(raw: unknown): PatientChatRequest | null {
+/** Valida il corpo della POST. Il caso deve esistere e il profilo proviene dal catalogo, mai dal client. */
+export function parsePatientRequest(raw: unknown): (PatientChatRequest & { sessionId: string }) | null {
   if (!raw || typeof raw !== "object") return null;
-  const body = raw as Partial<PatientChatRequest>;
+  const body = raw as Partial<Record<keyof PatientChatPayload, unknown>>;
   if (typeof body.caseId !== "string" || typeof body.userMessage !== "string") return null;
-  const profile = body.patientProfile;
-  if (!profile || typeof profile !== "object") return null;
-  if (typeof profile.pseudoId !== "string" || typeof profile.sex !== "string") return null;
-  const history = Array.isArray(body.history)
-    ? body.history
-        .filter((turn): turn is PatientTurn => Boolean(turn) && (turn.role === "user" || turn.role === "patient") && typeof turn.text === "string")
-        .slice(-16)
-        .map((turn) => ({ role: turn.role, text: turn.text.slice(0, 600) }))
-    : [];
-  const current = { ...EMPTY_MILESTONES };
-  const incoming = body.currentMilestones;
-  if (incoming && typeof incoming === "object") {
-    for (const key of MILESTONE_KEYS) current[key] = incoming[key] === true;
+  const clinical = CASES.find((item) => item.id === body.caseId);
+  const userMessage = body.userMessage.trim();
+  if (!clinical || !userMessage || userMessage.length > MAX_MESSAGE_CHARS) return null;
+  const history = Array.isArray(body.history) ? recentTurns(body.history.filter(isTurn)) : [];
+  const currentMilestones = { ...EMPTY_MILESTONES };
+  if (body.currentMilestones && typeof body.currentMilestones === "object") {
+    const incoming = body.currentMilestones as Partial<Record<keyof PatientMilestones, unknown>>;
+    for (const key of MILESTONE_KEYS) currentMilestones[key] = incoming[key] === true;
   }
-  const userMessage = body.userMessage.trim().slice(0, 600);
-  if (!userMessage) return null;
   return {
-    caseId: body.caseId.slice(0, 40),
-    patientProfile: {
-      pseudoId: String(profile.pseudoId).slice(0, 40),
-      ageYears: Number(profile.ageYears) || 0,
-      sex: String(profile.sex).slice(0, 16),
-      weightKg: Number(profile.weightKg) || 0,
-      heightCm: Number(profile.heightCm) || 0,
-      mobility: String(profile.mobility ?? "").slice(0, 240),
-      history: String(profile.history ?? "").slice(0, 800),
-      question: String(profile.question ?? "").slice(0, 800),
-      indication: String(profile.indication ?? "").slice(0, 240),
-      district: asDistrict(profile.district),
-      hiddenMetals: Array.isArray(profile.hiddenMetals) ? profile.hiddenMetals.map((item) => String(item).slice(0, 80)).slice(0, 8) : [],
-    },
+    caseId: clinical.id,
+    patientProfile: patientProfileOf(clinical),
     history,
     userMessage,
-    currentMilestones: current,
+    currentMilestones,
+    sessionId: typeof body.sessionId === "string" && /^[\w-]{8,64}$/.test(body.sessionId) ? body.sessionId : "",
   };
+}
+
+function isTurn(value: unknown): value is PatientTurn {
+  if (!value || typeof value !== "object") return false;
+  const turn = value as Partial<Record<keyof PatientTurn, unknown>>;
+  return (turn.role === "user" || turn.role === "patient") && typeof turn.text === "string";
+}
+
+function recentTurns(turns: PatientTurn[]): PatientTurn[] {
+  return turns.slice(-MAX_HISTORY_TURNS).map((turn) => ({ role: turn.role, text: turn.text.slice(0, MAX_MESSAGE_CHARS) }));
+}
+
+/** Oltre il limite del server (12 s): un server che non risponde non deve bloccare il colloquio. */
+const CLIENT_TIMEOUT_MS = 15_000;
+let chatSessionId = "";
+
+export type PatientReplyOutcome = {
+  /** `null` se la route non ha risposto: il chiamante usa la risposta locale. */
+  reply: string | null;
+  source: PatientReplySource;
+  /** Motivo del server, oppure `route_<stato HTTP>` o `route_unreachable` se la route non ha risposto. */
+  fallbackReason?: string;
+};
+
+/** Chiede al server il testo della risposta. Non genera mai eccezioni. */
+export async function fetchPatientReply(payload: PatientChatPayload, signal: AbortSignal): Promise<PatientReplyOutcome> {
+  chatSessionId ||= `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const timer = setTimeout(abort, CLIENT_TIMEOUT_MS);
+  signal.addEventListener("abort", abort);
+  try {
+    const response = await fetch("/api/patient-chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...payload, history: recentTurns(payload.history), sessionId: chatSessionId }),
+      signal: controller.signal,
+    });
+    if (!response.ok) return { reply: null, source: "local", fallbackReason: `route_${response.status}` };
+    const data = (await response.json()) as Partial<PatientChatResponse> | null;
+    if (typeof data?.reply !== "string" || !data.reply.trim()) return { reply: null, source: "local", fallbackReason: "route_unreachable" };
+    return { reply: data.reply, source: data.source === "openai" ? "openai" : "local", fallbackReason: data.fallbackReason };
+  } catch {
+    return { reply: null, source: "local", fallbackReason: "route_unreachable" };
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", abort);
+  }
 }

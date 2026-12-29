@@ -21,9 +21,13 @@ import {
 } from "@/components/sim/examSession";
 import {
   EMPTY_MILESTONES,
+  MAX_MESSAGE_CHARS,
+  fetchPatientReply,
   localPatientResponse,
   mentionsPriorStudies,
+  patientProfileOf,
   type PatientMilestones,
+  type PatientReplySource,
   type PatientTurn,
 } from "@/lib/patientChat";
 import { districtTeaching } from "@/data/districtTeaching";
@@ -97,7 +101,9 @@ export function StationAcceptance({
   const done = checks.filter(Boolean).length;
   const pending = checks.findIndex((ok) => !ok);
   const [opened, setOpened] = useState<number | null>(null);
-  const current = opened ?? (pending < 0 ? STEPS.length - 1 : pending);
+  // L'ultima verifica completa il colloquio: la scheda resta aperta finché la risposta non è stata letta.
+  const [chatHeld, setChatHeld] = useState(false);
+  const current = opened ?? (chatHeld ? 1 : pending < 0 ? STEPS.length - 1 : pending);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -158,7 +164,7 @@ export function StationAcceptance({
 
           {current === 1 ? (
             <StationCard step={2} title="Colloquio con il paziente" subtitle="Identificazione attiva, esami precedenti, collaborazione" done={checks[1]}>
-              <PatientChat clinical={clinical} mode={mode} acceptance={acceptance} onChange={onChange} />
+              <PatientChat clinical={clinical} mode={mode} acceptance={acceptance} onChange={onChange} onHold={setChatHeld} />
             </StationCard>
           ) : null}
 
@@ -337,16 +343,21 @@ function tolerancePrompt(clinical: ClinicalCase): string {
   return "Riesce a stare in piedi e a trattenere il respiro per qualche secondo?";
 }
 
+/** Tempo di lettura dell'ultima risposta prima della chiusura automatica del colloquio. */
+const READ_MS = 4000;
+
 function PatientChat({
   clinical,
   mode,
   acceptance,
   onChange,
+  onHold,
 }: {
   clinical: ClinicalCase;
   mode: SimMode;
   acceptance: Acceptance;
   onChange: (patch: Partial<Acceptance>) => void;
+  onHold: (held: boolean) => void;
 }) {
   const [messages, setMessages] = useState<PatientTurn[]>([]);
   const [draft, setDraft] = useState("");
@@ -358,6 +369,11 @@ function PatientChat({
   });
   const [documents, setDocuments] = useState(acceptance.documents);
   const [note, setNote] = useState("");
+  const [waiting, setWaiting] = useState(false);
+  const [lastSource, setLastSource] = useState<PatientReplySource>();
+  const [lastFallbackReason, setLastFallbackReason] = useState<string>();
+  const requestRef = useRef<AbortController | null>(null);
+  const closeTimerRef = useRef<number | undefined>(undefined);
   const threadRef = useRef<HTMLDivElement>(null);
   const historyRef = useRef<PatientTurn[]>([]);
   const milestonesRef = useRef(milestones);
@@ -381,38 +397,44 @@ function PatientChat({
   useEffect(() => {
     const node = threadRef.current;
     if (node) node.scrollTop = node.scrollHeight;
-  }, [messages]);
+  }, [messages, waiting]);
 
-  const send = (preset?: string) => {
+  useEffect(
+    () => () => {
+      requestRef.current?.abort();
+      requestRef.current = null;
+      window.clearTimeout(closeTimerRef.current);
+      onHold(false);
+    },
+    [onHold],
+  );
+
+  const releaseAfterReading = () => {
+    window.clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = window.setTimeout(() => onHold(false), READ_MS);
+  };
+
+  const send = async (preset?: string) => {
     const userMessage = (preset ?? draft).trim();
-    if (!userMessage) return;
+    if (!userMessage || requestRef.current) return;
     const history = historyRef.current;
-    const data = localPatientResponse({
+    // Verifiche, tono e chiarezza dipendono solo dal messaggio dello studente e si registrano
+    // subito in locale: l'esito non cambia con la rete né con l'origine della risposta.
+    const request = {
       caseId: clinical.id,
-      patientProfile: {
-        pseudoId: clinical.pseudoId,
-        ageYears: clinical.ageYears,
-        sex: clinical.sex,
-        weightKg: clinical.weightKg,
-        heightCm: clinical.heightCm,
-        mobility: clinical.mobility,
-        history: clinical.history,
-        question: clinical.question,
-        indication: clinical.indication,
-        district: clinical.district,
-        hiddenMetals: caseMetals(clinical).map((metal) => metal.label),
-      },
+      patientProfile: patientProfileOf(clinical),
       history,
       userMessage,
       currentMilestones: milestonesRef.current,
-    });
-    const spoken: PatientTurn[] = [
-      ...history,
-      { role: "user", text: userMessage },
-      { role: "patient", text: data.reply },
-    ];
-    historyRef.current = spoken;
-    setMessages(spoken);
+    };
+    const data = localPatientResponse(request);
+    const asked: PatientTurn[] = [...history, { role: "user", text: userMessage }];
+    const controller = new AbortController();
+    requestRef.current = controller;
+    window.clearTimeout(closeTimerRef.current);
+    onHold(true);
+    setWaiting(true);
+    setMessages(asked);
     setDraft("");
     setMilestones(data.detectedMilestones);
     milestonesRef.current = data.detectedMilestones;
@@ -425,7 +447,7 @@ function PatientChat({
     const clarity = Math.round(scoresRef.current.reduce((sum, value) => sum + value, 0) / scoresRef.current.length);
     const patch: Partial<Acceptance> = {
       chatSummary: {
-        turns: spoken.length,
+        turns: asked.length + 1,
         milestones: { ...data.detectedMilestones },
         tone: feedback.tone,
         clarityScore: clarity,
@@ -437,10 +459,24 @@ function PatientChat({
     if (data.detectedMilestones.pregnancyScreened) patch.pregnancy = true;
     if (data.detectedMilestones.mobilityAndPainChecked) patch.tolerance = true;
     onChange(patch);
+
+    const outcome = await fetchPatientReply(
+      { caseId: request.caseId, history, userMessage, currentMilestones: request.currentMilestones },
+      controller.signal,
+    );
+    if (controller.signal.aborted) return;
+    const spoken: PatientTurn[] = [...asked, { role: "patient", text: outcome.reply ?? data.reply }];
+    requestRef.current = null;
+    historyRef.current = spoken;
+    setMessages(spoken);
+    setLastSource(outcome.source);
+    setLastFallbackReason(outcome.fallbackReason);
+    setWaiting(false);
+    releaseAfterReading();
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3" data-chat-source={lastSource} data-fallback-reason={lastFallbackReason}>
       <div ref={threadRef} className="flex h-[200px] flex-col gap-2 overflow-y-auto rounded-2xl bg-[#f5f7f6] p-3 rx-scroll" aria-live="polite">
         {messages.length === 0 ? (
           <p className="m-auto max-w-sm text-center text-[13px] leading-relaxed text-slate-500">
@@ -460,6 +496,7 @@ function PatientChat({
             </p>
           ))
         )}
+        {waiting ? <p className="mr-auto px-1 text-[13px] text-slate-500">Il paziente sta rispondendo…</p> : null}
       </div>
       <div className="flex flex-wrap gap-1.5">
         {topics.map((topic) =>
@@ -471,8 +508,9 @@ function PatientChat({
             <button
               key={topic.id}
               type="button"
-              onClick={() => send(topic.text)}
-              className="rounded-full bg-[#f2f4f3] px-2.5 py-1 text-[11px] font-medium text-[#1f3b33] hover:bg-[#e6f1ec]"
+              disabled={waiting}
+              onClick={() => void send(topic.text)}
+              className="disabled:opacity-60 rounded-full bg-[#f2f4f3] px-2.5 py-1 text-[11px] font-medium text-[#1f3b33] hover:bg-[#e6f1ec]"
             >
               {topic.label}
             </button>
@@ -483,7 +521,7 @@ function PatientChat({
         className="flex items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          send();
+          void send();
         }}
       >
         <label className="sr-only" htmlFor="patient-chat">
@@ -492,12 +530,15 @@ function PatientChat({
         <input
           id="patient-chat"
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            if (!waiting) releaseAfterReading();
+          }}
           placeholder="Domanda o istruzione al paziente"
-          maxLength={600}
+          maxLength={MAX_MESSAGE_CHARS}
           className="h-11 min-w-0 flex-1 rounded-full border border-[#e3e8e5] bg-white px-4 text-[14px] outline-none focus:border-[#1d5c4b]"
         />
-        <button type="submit" className={primaryBtn} disabled={draft.trim().length === 0}>
+        <button type="submit" className={primaryBtn} disabled={waiting || draft.trim().length === 0}>
           <Send size={15} />
           Invia
         </button>

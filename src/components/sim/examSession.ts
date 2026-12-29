@@ -1,3 +1,4 @@
+import { getAgeFromDob } from "@/lib/patientIdentity";
 import type { BodyDistrict, CaseMetal, ChatPracticeSummary, ClinicalCase, MetalZone, PracticeRecord, QualityGrade, SimMode } from "@/types/rx";
 
 export type StationId = 1 | 2 | 3 | 4;
@@ -103,7 +104,8 @@ export function metalStillOn(acceptance: Acceptance, clinical?: ClinicalCase): b
 }
 
 export function pregnancyApplicable(clinical: ClinicalCase): boolean {
-  return /^f/i.test(clinical.sex.trim()) && clinical.ageYears >= 12 && clinical.ageYears <= 55;
+  const age = getAgeFromDob(clinical.birthDate);
+  return /^f/i.test(clinical.sex.trim()) && age >= 12 && age <= 55;
 }
 
 export function practiceRecord(acceptance: Acceptance): PracticeRecord {

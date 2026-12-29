@@ -18,7 +18,7 @@ Simulatore didattico di tecnica radiografica convenzionale per il Corso di Laure
 
 | Percorso | Contenuto |
 | --- | --- |
-| `app/` | Layout, pagina unica e route `api/patient-chat` e `api/tutor-debrief`, entrambe con risposta locale |
+| `app/` | Layout, pagina unica e route `api/patient-chat` (OpenAI con fallback locale) e `api/tutor-debrief` (risposta locale) |
 | `src/components/console/RxConsole.tsx` | Stato della sessione e navigazione tra dashboard, simulazione e referto |
 | `src/components/sim/` | Simulazione: accettazione, sala 3D, consolle, qualità (`stations/`) |
 | `src/components/atlas/` | Atlante 3D e laboratorio dei parametri |

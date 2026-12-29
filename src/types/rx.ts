@@ -265,9 +265,14 @@ export type ClinicalCase = {
   modality: string;
   bodyPart: string;
   indication: string;
+  /** Identificativo interno della richiesta. Il paziente non lo usa per presentarsi. */
   pseudoId: string;
+  /** Identità fittizia, da confrontare con quanto dichiara il paziente. */
+  firstName: string;
+  lastName: string;
+  /** Formato AAAA-MM-GG. L'età si ricava con `getAgeFromDob`, senza duplicarla nel caso. */
+  birthDate: string;
   demographics: string;
-  ageYears: number;
   sex: string;
   weightKg: number;
   heightCm: number;
