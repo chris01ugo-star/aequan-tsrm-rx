@@ -1,0 +1,7 @@
+{
+  "caseId": "RX-05",
+  "images": [
+    { "id": "fb365d32-43c1-40a1-a760-8818a28084df", "projection": "AP" },
+    { "id": "6980b338-96ed-4844-b3f0-ec16a4c30e6e", "projection": "LL" }
+  ]
+}

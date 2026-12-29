@@ -5,6 +5,7 @@
  * Se WebGL2 manca, la stessa formula gira su Canvas 2D / CPU.
  */
 
+import { aecLoad } from "@/lib/aec";
 import { presetById, presetDrlDGyCm2, type AnatomyPreset } from "@/data/anatomyPresets";
 import { stampUnremovedMetal } from "@/lib/foreignMetal";
 import { getActiveSet, getEngineMode, resolvePlate, sourceLabel, type PlatePixels, type PlateSlot } from "@/lib/imageStore";
@@ -69,19 +70,17 @@ uniform float uContrast;
 uniform float uHabitus;
 out vec4 outColor;
 
+// fract(1.0) vale 0: senza il limite a 0,99999 l'aria (trasmissione 1) si leggerebbe come opacità massima.
 vec4 pack(float v) {
   vec4 bit = vec4(1.0, 255.0, 65025.0, 16581375.0);
-  vec4 enc = fract(bit * clamp(v, 0.0, 1.0));
+  vec4 enc = fract(bit * clamp(v, 0.0, 0.99999));
   enc -= enc.yzww * vec4(1.0 / 255.0, 1.0 / 255.0, 1.0 / 255.0, 0.0);
   return enc;
 }
 
 float sampleGray(vec2 uv) {
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 0.0;
-  float a = texture(uPlate, vec2(uv.x, 1.0 - uv.y)).r;
-  float edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-  if (edge < 0.045 && a > 0.8) return 0.0;
-  return a;
+  return texture(uPlate, vec2(uv.x, 1.0 - uv.y)).r;
 }
 
 float attenuate(vec2 uv) {
@@ -308,10 +307,7 @@ function sampleGray(plate: Uint8Array, width: number, height: number, u: number,
   if (u < 0 || v < 0 || u > 1 || v > 1) return 0;
   const x = Math.min(width - 1, Math.max(0, (u * (width - 1)) | 0));
   const y = Math.min(height - 1, Math.max(0, ((1 - v) * (height - 1)) | 0));
-  const value = plate[y * width + x] / 255;
-  const edge = Math.min(u, 1 - u, v, 1 - v);
-  if (edge < 0.045 && value > 0.8) return 0;
-  return value;
+  return plate[y * width + x] / 255;
 }
 
 function shadeCpu(
@@ -405,48 +401,12 @@ function fluenceScale(technique: Technique, preset: AnatomyPreset, cutoff: numbe
   return (technique.mas / preset.refMas) * distance * kvp * grid * (1 - 0.12 * cutoff);
 }
 
-function chamberLoad(transmission: Float32Array<ArrayBufferLike>, technique: Technique): number {
-  const boxes = [
-    technique.aecChambers.right ? { x: -9, y: 3 } : null,
-    technique.aecChambers.center ? { x: 0, y: 7.5 } : null,
-    technique.aecChambers.left ? { x: 9, y: 3 } : null,
-  ].filter((item): item is { x: number; y: number } => item !== null);
-  if (boxes.length === 0) return 1;
-  const loads: number[] = [];
-  let field = 0;
-  let fieldN = 0;
-  for (let i = 0; i < transmission.length; i += 8) {
-    const tau = -Math.log(Math.max(transmission[i], 1e-4));
-    if (tau > 0.08) {
-      field += tau;
-      fieldN += 1;
-    }
-  }
-  const fieldTau = fieldN > 0 ? field / fieldN : 0.4;
-  for (const box of boxes) {
-    const cx = ((0.5 + box.x / FIELD_CM) * OUT) | 0;
-    const cy = ((0.5 + box.y / FIELD_CM) * OUT) | 0;
-    const hw = ((6.2 / FIELD_CM) * OUT) / 2;
-    const hh = ((10.4 / FIELD_CM) * OUT) / 2;
-    let sum = 0;
-    let n = 0;
-    for (let y = Math.max(0, cy - hh); y < Math.min(OUT, cy + hh); y += 2) {
-      for (let x = Math.max(0, cx - hw); x < Math.min(OUT, cx + hw); x += 2) {
-        sum += -Math.log(Math.max(transmission[(y | 0) * OUT + (x | 0)], 1e-4));
-        n += 1;
-      }
-    }
-    const tau = n > 0 ? sum / n : 0.05;
-    loads.push(Math.min(4.2, Math.max(0.28, tau / Math.max(fieldTau, 0.08))));
-  }
-  return loads.reduce((sum, value) => sum + value, 0) / loads.length;
-}
-
-function terminatedMas(technique: Technique, preset: AnatomyPreset, transmission: Float32Array<ArrayBufferLike>, cutoff: number): number {
+/** mAs a cui l'AEC termina: a camera coperta come nella lastra centrata il DI è zero, per ogni spessore del paziente. */
+function terminatedMas(technique: Technique, preset: AnatomyPreset, load: number, aecMas: number, cutoff: number): number {
   const probe = { ...technique, mas: preset.refMas };
   const scale = Math.max(0.05, fluenceScale(probe, preset, cutoff));
   const density = 1.25 ** technique.aecDensityStep;
-  const mas = (preset.refMas * chamberLoad(transmission, technique) * density) / scale;
+  const mas = (preset.refMas * load * density * aecMas) / scale;
   return Math.round(Math.min(80, Math.max(0.5, mas)) * 10) / 10;
 }
 
@@ -603,51 +563,6 @@ export function renderPlateExposure(
   return renderWith(technique, seed, resolved.plate, unremovedMetalArtifact, options, resolved);
 }
 
-/** Colletto chiaro e piatto della lastra, attaccato al bordo: nero radiografico. L'osso, che ha contrasto locale, resta. */
-function clearFlatSurround(pixels: Float32Array, shutter: Uint8Array, size: number): void {
-  const gray = new Float32Array(pixels.length);
-  const flat = new Uint8Array(pixels.length);
-  for (let i = 0; i < pixels.length; i += 1) {
-    gray[i] = pixels[i] <= 1230 ? 0 : ((pixels[i] - 1230) / 2100) * 255;
-  }
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const i = y * size + x;
-      if (!shutter[i] || gray[i] < 168) continue;
-      let span = 0;
-      if (x > 3) span = Math.max(span, Math.abs(gray[i] - gray[i - 3]));
-      if (x < size - 4) span = Math.max(span, Math.abs(gray[i] - gray[i + 3]));
-      if (y > 3) span = Math.max(span, Math.abs(gray[i] - gray[i - size * 3]));
-      if (y < size - 4) span = Math.max(span, Math.abs(gray[i] - gray[i + size * 3]));
-      if (span < 18) flat[i] = 1;
-    }
-  }
-  const seen = new Uint8Array(pixels.length);
-  const stack: number[] = [];
-  const push = (i: number) => {
-    if (i < 0 || i >= pixels.length || seen[i] || !flat[i]) return;
-    seen[i] = 1;
-    stack.push(i);
-  };
-  for (let x = 0; x < size; x += 1) {
-    push(x);
-    push((size - 1) * size + x);
-  }
-  for (let y = 0; y < size; y += 1) {
-    push(y * size);
-    push(y * size + size - 1);
-  }
-  while (stack.length > 0) {
-    const i = stack.pop() as number;
-    const x = i % size;
-    if (x > 0) push(i - 1);
-    if (x < size - 1) push(i + 1);
-    if (i >= size) push(i - size);
-    if (i < pixels.length - size) push(i + size);
-  }
-  for (let i = 0; i < pixels.length; i += 1) if (seen[i]) pixels[i] = 0;
-}
-
 function renderWith(
   technique: Technique,
   seed: number,
@@ -664,14 +579,23 @@ function renderWith(
   const habitusPreview = computeExposurePhysics(technique, options?.subject, options?.breathCommandGiven);
   const contrast = kvpContrast(technique.kvp, preset.refKv);
   const habitus = habitusPreview.patient.thicknessRatio;
-  const transmission =
-    shadeGpu(plate, gray, technique, preset, artifact, habitus, contrast) ??
-    shadeCpu(plate, gray, technique, preset, artifact, habitus, contrast);
+  const shade = (view: Technique) =>
+    shadeGpu(plate, gray, view, preset, artifact, habitus, contrast) ??
+    shadeCpu(plate, gray, view, preset, artifact, habitus, contrast);
+  const transmission = shade(technique);
   const cutoff = habitusPreview.gridCutoff;
-  const delivered =
-    technique.exposureMode === "aec"
-      ? { ...technique, mas: terminatedMas(technique, preset, transmission, cutoff) }
-      : technique;
+  let delivered = technique;
+  if (technique.exposureMode === "aec") {
+    const centered = {
+      ...technique,
+      centeringOffsetXCm: 0,
+      centeringOffsetYCm: 0,
+      tubeAngulationCCDeg: 0,
+      tubeAngulationMLDeg: 0,
+    };
+    const load = aecLoad(transmission, shade(centered), OUT, technique.aecChambers);
+    delivered = { ...technique, mas: terminatedMas(technique, preset, load, habitusPreview.patient.aecMas, cutoff) };
+  }
   const physics = computeExposurePhysics(delivered, options?.subject, options?.breathCommandGiven);
   const fluence = Math.max(0.05, fluenceScale(delivered, preset, physics.gridCutoff));
   const heel = Math.min(0.18, anodeHeelAmplitude(toRoomGeometry(delivered)));
@@ -769,7 +693,6 @@ function renderWith(
     if (i < transmission.length - OUT) markPlate(i + OUT);
   }
   for (let i = 0; i < transmission.length; i += 1) if (outsidePlate[i]) pixels[i] = 0;
-  clearFlatSurround(pixels, shutter, OUT);
   if (delivered.markerSide === "DX" || delivered.markerSide === "SX") {
     stampMarker(pixels, shutter, delivered.markerSide, delivered.collW, delivered.collH);
   }

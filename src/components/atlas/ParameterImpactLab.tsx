@@ -17,7 +17,7 @@ import {
 } from "@/data/radiologicalAtlas";
 import { presetForDistrict, referenceGridMode } from "@/data/anatomyPresets";
 import { DEFAULT_TECHNIQUE } from "@/data/cases";
-import { armCasePlates } from "@/lib/imageStore";
+import { armCasePlates, casePlatesReady } from "@/lib/imageStore";
 import { formatNum } from "@/lib/number";
 import { clampTechnique } from "@/lib/rxGeometry";
 import { getSessionImage } from "@/lib/sessionImageStore";
@@ -232,6 +232,10 @@ export function ParameterImpactLab({
 
     void armCasePlates(clinical).then(() => {
       if (cancelled) return;
+      if (!casePlatesReady(clinical)) {
+        setStatus("Radiografia del caso non disponibile");
+        return;
+      }
       timer = window.setTimeout(() => {
         if (cancelled) return;
         try {

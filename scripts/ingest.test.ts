@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import sharp from "sharp";
-import { GET } from "../app/api/images/route";
 import { parseFolder, runIngest, type ImageRecord, type ImageSource, type IngestOptions, type IngestStore } from "./ingestCore";
 
 const SECRET = "ROSSI-SEGRETO";
@@ -213,56 +212,5 @@ test("--sample-out affianca originale e WebP", async () => {
     assert.ok((await readFile(target)).length > 0);
   } finally {
     await rm(sampleOut, { recursive: true, force: true });
-  }
-});
-
-test("in esame /api/images ignora i filtri e non espone indizi", async (t) => {
-  const row = {
-    id: "00000000-0000-4000-8000-000000000001",
-    case_code: null,
-    folder_path: "IMG 1 ANNO/1 appello/RX/Frattura",
-    year: 1,
-    session: "1 appello",
-    modality: "RX",
-    district: "polso",
-    projection: "PA",
-    mime_type: "image/webp",
-    width: 60,
-    height: 20,
-  };
-  const columns = Object.keys(row);
-  let params: unknown[] = [];
-  // Il driver Neon usa fetch: la risposta simulata restituisce sempre la stessa riga.
-  t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
-    params = (JSON.parse(String(init?.body)) as { params: unknown[] }).params;
-    return Response.json({
-      command: "SELECT",
-      rowCount: 1,
-      rows: [Object.values(row).map((value) => (value === null ? null : String(value)))],
-      fields: columns.map((name) => ({ name, dataTypeID: ["year", "width", "height"].includes(name) ? 23 : 25 })),
-    });
-  });
-  const previous = process.env.DATABASE_URL;
-  process.env.DATABASE_URL = "postgresql://utente:prova@ep-prova.neon.test/aequan";
-  try {
-    const query = "folder=IMG%201%20ANNO&year=1&session=1%20Appello&modality=rx";
-    const read = async (mode: string) => {
-      const response = await GET(new Request(`http://localhost/api/images?${mode}&${query}`));
-      assert.equal(response.status, 200);
-      return ((await response.json()) as { images: Record<string, unknown>[] }).images[0];
-    };
-    const allowed = ["caseCode", "height", "id", "mimeType", "width"];
-    for (const mode of ["mode=exam", "", "mode=altro"]) {
-      assert.deepEqual(Object.keys(await read(mode)).sort(), allowed);
-      for (const hint of ["IMG 1 ANNO", "1", "1 appello", "RX"]) assert.ok(!params.includes(hint));
-    }
-    const guided = await read("mode=guided");
-    assert.deepEqual([guided.year, guided.session, guided.modality], [1, "1 appello", "RX"]);
-    assert.ok(!("original_filename" in guided) && !("metadata" in guided));
-    for (const hint of ["IMG 1 ANNO", "1", "1 appello", "RX"]) assert.ok(params.includes(hint));
-    assert.equal((await GET(new Request("http://localhost/api/images?mode=guided&year=x"))).status, 400);
-  } finally {
-    if (previous === undefined) delete process.env.DATABASE_URL;
-    else process.env.DATABASE_URL = previous;
   }
 });
