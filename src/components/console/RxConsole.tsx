@@ -219,11 +219,7 @@ export function RxConsole() {
         setSelectedIndex(exposureCount);
         setExposureCount((count) => count + 1);
         setCumulativeDap((value) => value + dosimetry.dapDGyCm2);
-        setGray(
-          plate && clinical.district && clinical.district !== "torace"
-            ? { windowWidth: 2500, windowLevel: 900, invert: false }
-            : DEFAULT_WINDOW,
-        );
+        setGray(DEFAULT_WINDOW);
         setZoom(1);
         setPanX(0);
         setPanY(0);

@@ -69,19 +69,17 @@ uniform float uContrast;
 uniform float uHabitus;
 out vec4 outColor;
 
+// fract(1.0) vale 0: senza il limite a 0,99999 l'aria (trasmissione 1) si leggerebbe come opacità massima.
 vec4 pack(float v) {
   vec4 bit = vec4(1.0, 255.0, 65025.0, 16581375.0);
-  vec4 enc = fract(bit * clamp(v, 0.0, 1.0));
+  vec4 enc = fract(bit * clamp(v, 0.0, 0.99999));
   enc -= enc.yzww * vec4(1.0 / 255.0, 1.0 / 255.0, 1.0 / 255.0, 0.0);
   return enc;
 }
 
 float sampleGray(vec2 uv) {
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 0.0;
-  float a = texture(uPlate, vec2(uv.x, 1.0 - uv.y)).r;
-  float edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-  if (edge < 0.045 && a > 0.8) return 0.0;
-  return a;
+  return texture(uPlate, vec2(uv.x, 1.0 - uv.y)).r;
 }
 
 float attenuate(vec2 uv) {
@@ -308,10 +306,7 @@ function sampleGray(plate: Uint8Array, width: number, height: number, u: number,
   if (u < 0 || v < 0 || u > 1 || v > 1) return 0;
   const x = Math.min(width - 1, Math.max(0, (u * (width - 1)) | 0));
   const y = Math.min(height - 1, Math.max(0, ((1 - v) * (height - 1)) | 0));
-  const value = plate[y * width + x] / 255;
-  const edge = Math.min(u, 1 - u, v, 1 - v);
-  if (edge < 0.045 && value > 0.8) return 0;
-  return value;
+  return plate[y * width + x] / 255;
 }
 
 function shadeCpu(
@@ -405,6 +400,15 @@ function fluenceScale(technique: Technique, preset: AnatomyPreset, cutoff: numbe
   return (technique.mas / preset.refMas) * distance * kvp * grid * (1 - 0.12 * cutoff);
 }
 
+/**
+ * Spessore ottico letto dalle camere. L'aria diretta (trasmissione 1) vale opacità massima: è la taratura
+ * con cui sono stati fissati mAs, EI e DI in AEC. Modificarla cambia il punteggio, quindi resta separata
+ * dalla resa dell'immagine.
+ */
+function chamberTau(transmission: number): number {
+  return -Math.log(transmission >= 0.9999 ? 1e-4 : Math.max(transmission, 1e-4));
+}
+
 function chamberLoad(transmission: Float32Array<ArrayBufferLike>, technique: Technique): number {
   const boxes = [
     technique.aecChambers.right ? { x: -9, y: 3 } : null,
@@ -416,7 +420,7 @@ function chamberLoad(transmission: Float32Array<ArrayBufferLike>, technique: Tec
   let field = 0;
   let fieldN = 0;
   for (let i = 0; i < transmission.length; i += 8) {
-    const tau = -Math.log(Math.max(transmission[i], 1e-4));
+    const tau = chamberTau(transmission[i]);
     if (tau > 0.08) {
       field += tau;
       fieldN += 1;
@@ -432,7 +436,7 @@ function chamberLoad(transmission: Float32Array<ArrayBufferLike>, technique: Tec
     let n = 0;
     for (let y = Math.max(0, cy - hh); y < Math.min(OUT, cy + hh); y += 2) {
       for (let x = Math.max(0, cx - hw); x < Math.min(OUT, cx + hw); x += 2) {
-        sum += -Math.log(Math.max(transmission[(y | 0) * OUT + (x | 0)], 1e-4));
+        sum += chamberTau(transmission[(y | 0) * OUT + (x | 0)]);
         n += 1;
       }
     }
@@ -603,51 +607,6 @@ export function renderPlateExposure(
   return renderWith(technique, seed, resolved.plate, unremovedMetalArtifact, options, resolved);
 }
 
-/** Colletto chiaro e piatto della lastra, attaccato al bordo: nero radiografico. L'osso, che ha contrasto locale, resta. */
-function clearFlatSurround(pixels: Float32Array, shutter: Uint8Array, size: number): void {
-  const gray = new Float32Array(pixels.length);
-  const flat = new Uint8Array(pixels.length);
-  for (let i = 0; i < pixels.length; i += 1) {
-    gray[i] = pixels[i] <= 1230 ? 0 : ((pixels[i] - 1230) / 2100) * 255;
-  }
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const i = y * size + x;
-      if (!shutter[i] || gray[i] < 168) continue;
-      let span = 0;
-      if (x > 3) span = Math.max(span, Math.abs(gray[i] - gray[i - 3]));
-      if (x < size - 4) span = Math.max(span, Math.abs(gray[i] - gray[i + 3]));
-      if (y > 3) span = Math.max(span, Math.abs(gray[i] - gray[i - size * 3]));
-      if (y < size - 4) span = Math.max(span, Math.abs(gray[i] - gray[i + size * 3]));
-      if (span < 18) flat[i] = 1;
-    }
-  }
-  const seen = new Uint8Array(pixels.length);
-  const stack: number[] = [];
-  const push = (i: number) => {
-    if (i < 0 || i >= pixels.length || seen[i] || !flat[i]) return;
-    seen[i] = 1;
-    stack.push(i);
-  };
-  for (let x = 0; x < size; x += 1) {
-    push(x);
-    push((size - 1) * size + x);
-  }
-  for (let y = 0; y < size; y += 1) {
-    push(y * size);
-    push(y * size + size - 1);
-  }
-  while (stack.length > 0) {
-    const i = stack.pop() as number;
-    const x = i % size;
-    if (x > 0) push(i - 1);
-    if (x < size - 1) push(i + 1);
-    if (i >= size) push(i - size);
-    if (i < pixels.length - size) push(i + size);
-  }
-  for (let i = 0; i < pixels.length; i += 1) if (seen[i]) pixels[i] = 0;
-}
-
 function renderWith(
   technique: Technique,
   seed: number,
@@ -769,7 +728,6 @@ function renderWith(
     if (i < transmission.length - OUT) markPlate(i + OUT);
   }
   for (let i = 0; i < transmission.length; i += 1) if (outsidePlate[i]) pixels[i] = 0;
-  clearFlatSurround(pixels, shutter, OUT);
   if (delivered.markerSide === "DX" || delivered.markerSide === "SX") {
     stampMarker(pixels, shutter, delivered.markerSide, delivered.collW, delivered.collH);
   }

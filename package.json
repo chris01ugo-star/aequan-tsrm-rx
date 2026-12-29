@@ -10,7 +10,7 @@
     "db:migrate": "tsx --conditions=react-server scripts/db-migrate.ts",
     "images:ingest": "tsx --conditions=react-server scripts/ingest-images.ts",
     "images:tag": "tsx --conditions=react-server scripts/tag-case-images.ts",
-    "images:test": "tsx --conditions=react-server --test scripts/ingest.test.ts scripts/tag.test.ts scripts/imageApi.test.ts"
+    "images:test": "tsx --conditions=react-server --test scripts/ingest.test.ts scripts/tag.test.ts scripts/imageApi.test.ts scripts/plateFrame.test.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1198.0",

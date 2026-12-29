@@ -195,7 +195,7 @@ export async function hydrateImageStore(): Promise<void> {
   }
 }
 
-async function decodePlate(plate: StoredPlate, builtIn: boolean): Promise<PlatePixels> {
+async function decodePlate(plate: StoredPlate, builtIn: boolean, invertSource: boolean): Promise<PlatePixels> {
   const blob = new Blob([plate.bytes], { type: plate.mime });
   const bitmap = await createImageBitmap(blob);
   const maxEdge = 512;
@@ -216,7 +216,10 @@ async function decodePlate(plate: StoredPlate, builtIn: boolean): Promise<PlateP
     raw[i] = (image.data[o] * 0.2126 + image.data[o + 1] * 0.7152 + image.data[o + 2] * 0.0722 + 0.5) | 0;
   }
   if (builtIn) clearBurnedExposure(raw, width, height, scale);
+  // La pulizia cerca il chiaro fuori dal campo: su una sorgente bone-black va eseguita a polarità corretta.
+  if (invertSource) for (let i = 0; i < raw.length; i += 1) raw[i] = 255 - raw[i];
   clearWhiteFrame(raw, width, height);
+  if (invertSource) for (let i = 0; i < raw.length; i += 1) raw[i] = 255 - raw[i];
   return { width, height, raw };
 }
 
@@ -241,8 +244,18 @@ function clearBurnedExposure(raw: Uint8Array, width: number, height: number, sca
   }
 }
 
-/** Bordo quasi bianco attaccato al fotogramma (collare del JPEG): diventa nero radiografico. */
-function clearWhiteFrame(raw: Uint8Array, width: number, height: number): void {
+/** Lato, in pixel, dell'area d'angolo da cui parte la ricerca del chiaro fuori dal campo. */
+const CORNER_PX = 12;
+/** Larghezza massima, in pixel, della sfumatura tra collare chiaro e campo irradiato. */
+const FEATHER_PX = 6;
+
+/**
+ * Collare chiaro del file e area bianca esterna al campo irradiato: diventano nero radiografico.
+ * L'area esterna occupa sempre un angolo del fotogramma ed è uniforme. Una protesi o un chiodo che
+ * escono da un solo lato sono altrettanto chiari, ma non partono da un angolo: restano intatti.
+ */
+export function clearWhiteFrame(raw: Uint8Array, width: number, height: number): void {
+  const source = raw.slice();
   const depth = 10;
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < depth; x += 1) {
@@ -266,27 +279,34 @@ function clearWhiteFrame(raw: Uint8Array, width: number, height: number): void {
       if (there >= 200 && there > inward + 30) raw[yy * width + x] = 0;
     }
   }
+  const isFlat = (x: number, y: number) => {
+    const here = source[y * width + x];
+    return [[-3, 0], [3, 0], [0, -3], [0, 3]].every(([dx, dy]) => {
+      const xx = Math.min(width - 1, Math.max(0, x + dx));
+      const yy = Math.min(height - 1, Math.max(0, y + dy));
+      return Math.abs(here - source[yy * width + xx]) < 18;
+    });
+  };
   const seen = new Uint8Array(raw.length);
   const stack: number[] = [];
   const consider = (x: number, y: number) => {
     if (x < 0 || y < 0 || x >= width || y >= height) return;
     const i = y * width + x;
-    if (seen[i] || raw[i] < 246) return;
+    if (seen[i] || !(raw[i] >= 246 || (raw[i] >= 200 && isFlat(x, y)))) return;
     seen[i] = 1;
     stack.push(i);
   };
-  for (let x = 0; x < width; x += 1) {
-    consider(x, 0);
-    consider(x, height - 1);
+  for (let y = 0; y < CORNER_PX; y += 1) {
+    for (let x = 0; x < CORNER_PX; x += 1) {
+      consider(x, y);
+      consider(width - 1 - x, y);
+      consider(x, height - 1 - y);
+      consider(width - 1 - x, height - 1 - y);
+    }
   }
-  for (let y = 0; y < height; y += 1) {
-    consider(0, y);
-    consider(width - 1, y);
-  }
-  const cleared: number[] = [];
   while (stack.length > 0) {
     const i = stack.pop() as number;
-    cleared.push(i);
+    raw[i] = 0;
     const x = i % width;
     const y = (i / width) | 0;
     consider(x + 1, y);
@@ -294,19 +314,33 @@ function clearWhiteFrame(raw: Uint8Array, width: number, height: number): void {
     consider(x, y + 1);
     consider(x, y - 1);
   }
-  for (const i of cleared) raw[i] = 0;
+  // Il test di uniformità si ferma prima del margine: si completa l'area chiara adiacente.
+  const cleared: number[] = [];
+  for (let i = 0; i < seen.length; i += 1) if (seen[i]) cleared.push(i);
   for (const i of cleared) {
     const x = i % width;
     const y = (i / width) | 0;
-    for (let dy = -2; dy <= 2; dy += 1) {
-      for (let dx = -2; dx <= 2; dx += 1) {
-        const xx = x + dx;
-        const yy = y + dy;
-        if (xx < 0 || yy < 0 || xx >= width || yy >= height) continue;
-        const j = yy * width + xx;
-        if (raw[j] >= 228) raw[j] = 0;
+    for (let yy = Math.max(0, y - 4); yy <= Math.min(height - 1, y + 4); yy += 1) {
+      for (let xx = Math.max(0, x - 4); xx <= Math.min(width - 1, x + 4); xx += 1) {
+        if (source[yy * width + xx] >= 200) raw[yy * width + xx] = 0;
       }
     }
+  }
+  // Sfumatura del bordo: si segue solo la discesa ripida di luminanza, poi si trova il campo irradiato.
+  let front: number[] = [];
+  for (let i = 0; i < raw.length; i += 1) if (raw[i] === 0 && source[i] >= 200) front.push(i);
+  for (let step = 0; step < FEATHER_PX && front.length > 0; step += 1) {
+    const next: number[] = [];
+    for (const i of front) {
+      const x = i % width;
+      const near = [x > 0 ? i - 1 : -1, x < width - 1 ? i + 1 : -1, i - width, i + width];
+      for (const j of near) {
+        if (j < 0 || j >= raw.length || raw[j] === 0 || source[j] > source[i] - 8) continue;
+        raw[j] = 0;
+        next.push(j);
+      }
+    }
+    front = next;
   }
 }
 
@@ -328,7 +362,7 @@ async function adoptSet(
   for (const slot of PLATE_SLOTS) {
     const plate = set.slots[slot];
     if (!plate) continue;
-    pixels[slot] = await decodePlate(plate, set.id.startsWith("builtin:"));
+    pixels[slot] = await decodePlate(plate, set.id.startsWith("builtin:"), set.invertSource);
   }
   if (!isCurrent()) return false;
   revokePreviews();
