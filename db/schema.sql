@@ -18,22 +18,34 @@ CREATE TABLE IF NOT EXISTS rx_images (
   original_filename TEXT NOT NULL,
   -- Codice del caso (pseudoId, per esempio PT-AEQ-01).
   case_code TEXT NULL,
+  -- Anno di corso, appello e modalità, ricavati dal percorso (IMG 2 ANNO/1 appello/RM/...).
+  year SMALLINT NULL,
+  session TEXT NULL,
+  modality TEXT NULL,
   district TEXT NULL,
   projection TEXT NULL,
   mime_type TEXT NOT NULL,
   width INT,
   height INT,
-  -- Profondità del PNG originale (per esempio '16-bit'). Il WebP è sempre a 8 bit.
+  -- Profondità del file originale (per esempio '16-bit'). Il WebP è sempre a 8 bit.
   bit_depth TEXT NULL,
   original_bytes BIGINT,
   compressed_bytes BIGINT,
-  -- Impronta del PNG originale: rende ripetibile il caricamento senza duplicati.
+  -- Impronta del file originale: rende ripetibile il caricamento senza duplicati.
   sha256 TEXT UNIQUE NOT NULL,
+  -- duplicate_sources elenca le altre posizioni dello stesso file nell'archivio: solo lato server.
   metadata JSONB NOT NULL DEFAULT '{}',
   is_active BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Per le tabelle create prima dell'introduzione di queste colonne.
+ALTER TABLE rx_images ADD COLUMN IF NOT EXISTS year SMALLINT;
+ALTER TABLE rx_images ADD COLUMN IF NOT EXISTS session TEXT;
+ALTER TABLE rx_images ADD COLUMN IF NOT EXISTS modality TEXT;
+
+CREATE INDEX IF NOT EXISTS rx_images_modality_idx ON rx_images (modality);
+CREATE INDEX IF NOT EXISTS rx_images_year_idx ON rx_images (year);
 CREATE INDEX IF NOT EXISTS rx_images_folder_path_idx ON rx_images (folder_path);
 CREATE INDEX IF NOT EXISTS rx_images_case_code_idx ON rx_images (case_code);
 
