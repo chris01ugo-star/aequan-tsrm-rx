@@ -1,6 +1,6 @@
 /** Prove locali dell'associazione lastre-casi, senza database: `npm run images:test`. */
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { CASES, getCase } from "@/data/cases";
@@ -29,11 +29,18 @@ function row(extra: Partial<TagRow> = {}): TagRow {
   };
 }
 
-test("la mappatura di RX-05 usa le proiezioni del caso", async () => {
-  const text = await readFile(path.join(REPO_ROOT, "scripts", "case-images-rx-05.json"), "utf8");
-  const { clinical, tags: found } = parseMapping(JSON.parse(text), CASES);
-  assert.equal(clinical.pseudoId, "PT-AEQ-05");
-  assert.deepEqual(found.map((tag) => tag.projection), ["AP", "LL"]);
+test("ogni file di mappatura copre tutte le proiezioni del proprio caso, senza lastre ripetute", async () => {
+  const folder = path.join(REPO_ROOT, "scripts");
+  const files = (await readdir(folder)).filter((name) => /^case-images-.+\.json$/.test(name));
+  assert.ok(files.length > 0);
+  const ids: string[] = [];
+  for (const name of files) {
+    const { clinical, tags: found } = parseMapping(JSON.parse(await readFile(path.join(folder, name), "utf8")), CASES);
+    assert.equal(name, `case-images-${clinical.id.toLowerCase()}.json`);
+    assert.deepEqual(found.map((tag) => tag.projection).sort(), Object.keys(clinical.builtInImages ?? {}).sort(), name);
+    ids.push(...found.map((tag) => tag.id));
+  }
+  assert.equal(new Set(ids).size, ids.length);
 });
 
 test("rifiuta casi, id e proiezioni non validi o ripetuti", () => {

@@ -1,0 +1,8 @@
+{
+  "caseId": "RX-10",
+  "images": [
+    { "id": "0cfab119-08da-493e-81ca-cfa481e39e20", "projection": "AP" },
+    { "id": "db202540-72b2-4588-b085-4d60e0e6645e", "projection": "LL" },
+    { "id": "65bcbbcc-a50c-4a7d-884a-9a93d61ac594", "projection": "OBLIQUA" }
+  ]
+}
