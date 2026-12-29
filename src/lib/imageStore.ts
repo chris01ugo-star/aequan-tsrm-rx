@@ -317,15 +317,24 @@ function revokePreviews(): void {
   memory.previews = {};
 }
 
-async function adoptSet(set: UploadedRadiographSet, persistActive: boolean): Promise<void> {
-  revokePreviews();
+/** `isCurrent` false dopo la decodifica: nel frattempo è stato richiesto un altro caso, quindi non si tocca nulla. */
+async function adoptSet(
+  set: UploadedRadiographSet,
+  persistActive: boolean,
+  isCurrent: () => boolean = () => true,
+): Promise<boolean> {
   const pixels: Memory["pixels"] = {};
   const previews: Memory["previews"] = {};
   for (const slot of PLATE_SLOTS) {
     const plate = set.slots[slot];
     if (!plate) continue;
     pixels[slot] = await decodePlate(plate, set.id.startsWith("builtin:"));
-    previews[slot] = URL.createObjectURL(new Blob([plate.bytes], { type: plate.mime }));
+  }
+  if (!isCurrent()) return false;
+  revokePreviews();
+  for (const slot of PLATE_SLOTS) {
+    const plate = set.slots[slot];
+    if (plate) previews[slot] = URL.createObjectURL(new Blob([plate.bytes], { type: plate.mime }));
   }
   memory.active = set;
   memory.pixels = pixels;
@@ -334,6 +343,7 @@ async function adoptSet(set: UploadedRadiographSet, persistActive: boolean): Pro
     window.localStorage.setItem(`${MODE_KEY}.active`, set.id);
   }
   emit();
+  return true;
 }
 
 export async function saveRadiographSet(
@@ -402,9 +412,12 @@ function mid(range: [number, number] | undefined, fallback: number): number {
   return range ? (range[0] + range[1]) / 2 : fallback;
 }
 
+function isTeacherOverride(set: UploadedRadiographSet, caseId: string): boolean {
+  return !set.id.startsWith("builtin:") && (set.id === caseId || set.presetId === caseId || set.name.includes(caseId));
+}
+
 async function findTeacherOverride(caseId: string): Promise<UploadedRadiographSet | null> {
-  const match = (set: UploadedRadiographSet) =>
-    !set.id.startsWith("builtin:") && (set.id === caseId || set.presetId === caseId || set.name.includes(caseId));
+  const match = (set: UploadedRadiographSet) => isTeacherOverride(set, caseId);
   for (const set of memorySets.values()) {
     if (match(set) && Object.values(set.slots).some(Boolean)) return set;
   }
@@ -434,41 +447,62 @@ async function restoreSavedEngine(): Promise<void> {
   await loadRadiographSet(activeId);
 }
 
-/**
- * Priorità: override del docente in IndexedDB per questo caso, altrimenti
- * le radiografie reali del caso. Non scrive la modalità salvata in localStorage.
- */
-export async function armCasePlates(clinical: ClinicalCase): Promise<void> {
-  const token = ++armToken;
-  const override = await findTeacherOverride(clinical.id);
-  if (token !== armToken) return;
-  if (override) {
-    transientArmed = false;
-    memory.mode = "plate";
-    await adoptSet(override, false);
-    return;
-  }
-  const entries = Object.entries(clinical.builtInImages ?? {}).filter((entry): entry is [PlateSlot, string] => {
-    const [slot, url] = entry;
-    return Boolean(url) && (PLATE_SLOTS as string[]).includes(slot);
-  });
-  if (entries.length === 0) {
-    if (transientArmed) {
-      transientArmed = false;
-      await restoreSavedEngine();
+/** Oltre questi tempi si usa il JPEG locale: l'archivio remoto non deve bloccare la simulazione. */
+const LOOKUP_TIMEOUT_MS = 8_000;
+const FILE_TIMEOUT_MS = 15_000;
+
+type CatalogImage = { id: string; projection: string | null };
+
+/** Id delle lastre associate al caso su Neon, per proiezione. Vuoto se il caso non ne ha o il catalogo non risponde. */
+async function findCatalogPlates(caseCode: string): Promise<Partial<Record<PlateSlot, string>>> {
+  const found: Partial<Record<PlateSlot, string>> = {};
+  try {
+    const response = await fetch(`/api/images?caseCode=${encodeURIComponent(caseCode)}`, {
+      signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
+    });
+    if (!response.ok) return found;
+    const { images } = (await response.json()) as { images: CatalogImage[] };
+    for (const image of images) {
+      const slot = PLATE_SLOTS.find((item) => item === image.projection);
+      if (slot) found[slot] ??= `/api/images/${encodeURIComponent(image.id)}/file`;
     }
-    return;
+    return found;
+  } catch {
+    return {};
   }
+}
+
+/** null se il file non arriva o non è un'immagine leggibile. Non rilancia. */
+async function fetchPlate(url: string): Promise<StoredPlate | null> {
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(FILE_TIMEOUT_MS) });
+    if (!response.ok) return null;
+    const bytes = await response.arrayBuffer();
+    const mime = response.headers.get("content-type") || "image/jpeg";
+    (await createImageBitmap(new Blob([bytes], { type: mime }))).close();
+    return { mime, bytes };
+  } catch {
+    return null;
+  }
+}
+
+/** Set già scaricati nella vita della pagina: il laboratorio dei parametri riarma il caso a ogni modifica. */
+const caseSets = new Map<string, Promise<UploadedRadiographSet | null>>();
+
+/** Per ogni proiezione del caso: lastra su Neon, se associata e raggiungibile, altrimenti JPEG locale. */
+async function loadCaseSet(clinical: ClinicalCase, entries: [PlateSlot, string][]): Promise<UploadedRadiographSet | null> {
+  const catalog = await findCatalogPlates(clinical.pseudoId);
   const slots: UploadedRadiographSet["slots"] = {};
-  for (const [slot, url] of entries) {
-    const response = await fetch(url);
-    if (!response.ok) continue;
-    slots[slot] = { mime: response.headers.get("content-type") || "image/jpeg", bytes: await response.arrayBuffer() };
-  }
-  if (token !== armToken) return;
-  if (Object.keys(slots).length === 0) return;
+  await Promise.all(
+    entries.map(async ([slot, localUrl]) => {
+      const remoteUrl = catalog[slot];
+      const plate = (remoteUrl ? await fetchPlate(remoteUrl) : null) ?? (await fetchPlate(localUrl));
+      if (plate) slots[slot] = plate;
+    }),
+  );
+  if (Object.keys(slots).length === 0) return null;
   const preset = presetById(presetIdFor(clinical.district));
-  const set: UploadedRadiographSet = {
+  return {
     id: `builtin:${clinical.id}`,
     name: clinical.title,
     presetId: preset.id,
@@ -482,7 +516,51 @@ export async function armCasePlates(clinical: ClinicalCase): Promise<void> {
     referenceGrid: referenceGridMode(clinical),
     slots,
   };
+}
+
+/** true se lo scatto userebbe le lastre di questo caso. I casi senza lastre usano il motore volumetrico. */
+export function casePlatesReady(clinical: ClinicalCase): boolean {
+  if (Object.keys(clinical.builtInImages ?? {}).length === 0) return true;
+  const active = memory.active;
+  return memory.mode === "plate" && active !== null && (active.id === `builtin:${clinical.id}` || isTeacherOverride(active, clinical.id));
+}
+
+/**
+ * Priorità: override del docente in IndexedDB per questo caso, altrimenti
+ * le radiografie reali del caso. Non scrive la modalità salvata in localStorage.
+ * Se nessuna lastra è disponibile non arma nulla: verificare con `casePlatesReady`.
+ */
+export async function armCasePlates(clinical: ClinicalCase): Promise<void> {
+  const token = ++armToken;
+  const isCurrent = () => token === armToken;
+  const override = await findTeacherOverride(clinical.id);
+  if (!isCurrent()) return;
+  if (override) {
+    transientArmed = false;
+    memory.mode = "plate";
+    await adoptSet(override, false, isCurrent);
+    return;
+  }
+  const entries = Object.entries(clinical.builtInImages ?? {}).filter((entry): entry is [PlateSlot, string] => {
+    const [slot, url] = entry;
+    return Boolean(url) && (PLATE_SLOTS as string[]).includes(slot);
+  });
+  if (entries.length === 0) {
+    if (transientArmed) {
+      transientArmed = false;
+      await restoreSavedEngine();
+    }
+    return;
+  }
+  let pending = caseSets.get(clinical.id);
+  if (!pending) {
+    pending = loadCaseSet(clinical, entries);
+    caseSets.set(clinical.id, pending);
+  }
+  const set = await pending;
+  if (!set) caseSets.delete(clinical.id);
+  if (!set || !isCurrent()) return;
   transientArmed = true;
   memory.mode = "plate";
-  await adoptSet(set, false);
+  if (memory.active !== set) await adoptSet(set, false, isCurrent);
 }

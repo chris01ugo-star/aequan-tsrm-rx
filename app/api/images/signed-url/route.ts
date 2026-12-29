@@ -1,16 +1,15 @@
 import { getSql } from "@/lib/db";
-import { imageJson, imagesNotConfigured, imagesUnavailable } from "@/lib/imageApi";
+import { IMAGE_ID, imageJson, imagesNotConfigured, imagesUnavailable } from "@/lib/imageApi";
 import { isSameOrigin } from "@/lib/sameOriginJson";
 import { createSignedImageUrl, isStorageConfigured } from "@/lib/storage";
 
 const EXPIRES_IN = 900;
-const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** URL temporaneo di una lastra attiva. Il client indica l'id; la chiave di archivio si legge dal database. */
 export async function GET(request: Request) {
   if (!isSameOrigin(request)) return imageJson({ error: "Richiesta non valida" }, 403);
   const id = new URL(request.url).searchParams.get("id") ?? "";
-  if (!UUID.test(id)) return imageJson({ error: "Richiesta non valida" }, 400);
+  if (!IMAGE_ID.test(id)) return imageJson({ error: "Richiesta non valida" }, 400);
 
   try {
     const sql = getSql();

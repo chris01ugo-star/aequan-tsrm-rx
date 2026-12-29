@@ -28,7 +28,7 @@ Simulatore didattico di tecnica radiografica convenzionale per il Corso di Laure
 | `src/lib/` | Fisica (`rxPhysics.ts`), geometria (`rxGeometry.ts`), valutazione (`evaluation.ts`, `osceEvaluation.ts`, `eval/`), archivi locali |
 | `src/types/rx.ts` | Tipi di dominio condivisi |
 | `scripts/` | Esportazione dei modelli 3D da Blender, migrazione del database, conversione e caricamento delle lastre |
-| `app/api/images/` | Catalogo delle lastre e URL firmati temporanei |
+| `app/api/images/` | Catalogo delle lastre, file sulla stessa origine (`[id]/file`) e URL firmati temporanei |
 
 I distretti sono otto (`BodyDistrict`): torace, addome, rachide, spalla, polso, femore, piede, caviglia. Testi, soglie e controlli devono dipendere dal distretto del caso: non presupporre il torace.
 

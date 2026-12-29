@@ -1,5 +1,8 @@
 import "server-only";
 
+/** Formato di rx_images.id. */
+export const IMAGE_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 const NO_STORE = { "Cache-Control": "no-store" };
 
 export function imageJson(body: unknown, status = 200): Response {

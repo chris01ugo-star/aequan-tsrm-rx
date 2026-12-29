@@ -62,6 +62,15 @@ export async function createSignedImageUrl(storageKey: string, expiresInSeconds 
   return getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: storageKey }), { expiresIn: expiresInSeconds });
 }
 
+/** Contenuto dell'oggetto, senza caricarlo per intero in memoria. La chiave deve provenire dal database. */
+export async function openObject(storageKey: string): Promise<{ body: ReadableStream; bytes: number | undefined }> {
+  assertStorageKey(storageKey);
+  const { client, bucket } = requireStorage();
+  const { Body, ContentLength } = await client.send(new GetObjectCommand({ Bucket: bucket, Key: storageKey }));
+  if (!Body) throw new Error("Oggetto senza contenuto");
+  return { body: Body.transformToWebStream(), bytes: ContentLength };
+}
+
 export async function uploadBuffer(storageKey: string, body: Uint8Array, contentType: string): Promise<void> {
   assertStorageKey(storageKey);
   const { client, bucket } = requireStorage();

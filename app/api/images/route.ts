@@ -16,17 +16,23 @@ type ImageRow = {
   height: number | null;
 };
 
+/** Il catalogo completo rivela la soluzione: in produzione serve la variabile IMAGES_GUIDED_CATALOG=1. */
+function guidedAllowed(): boolean {
+  return process.env.NODE_ENV !== "production" || process.env.IMAGES_GUIDED_CATALOG?.trim() === "1";
+}
+
 /**
- * Metadati delle lastre attive, con filtro facoltativo `caseCode`.
- * Cartella, anno, appello, modalità, distretto e proiezione possono rivelare la soluzione: compaiono, e
- * filtrano (`folder` con sottocartelle, `year`, `session`, `modality`), soltanto con `mode=guided`.
- * In ogni altro caso, esame compreso, quei filtri sono ignorati: anche l'esito di un filtro è un indizio.
+ * Senza `mode=guided` serve `caseCode` e si ottengono soltanto le lastre di quel caso, con la proiezione:
+ * è l'unico dato necessario a scegliere la lastra e il client conosce già le proiezioni previste dal caso.
+ * Cartella, anno, appello, modalità e distretto possono rivelare la soluzione: compaiono, e filtrano
+ * (`folder` con sottocartelle, `year`, `session`, `modality`), soltanto con `mode=guided`, se abilitata.
+ * Negli altri casi quei filtri sono ignorati: anche l'esito di un filtro è un indizio.
  * Nome originale, chiave di archivio e metadata non sono mai restituiti.
  */
 export async function GET(request: Request) {
   if (!isSameOrigin(request)) return imageJson({ error: "Richiesta non valida" }, 403);
   const params = new URL(request.url).searchParams;
-  const guided = params.get("mode") === "guided";
+  const guided = params.get("mode") === "guided" && guidedAllowed();
   const caseCode = params.get("caseCode")?.trim() || null;
   const hint = (name: string) => (guided && params.get(name)?.normalize("NFC").trim()) || null;
   const folder = hint("folder")?.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "") || null;
@@ -36,7 +42,8 @@ export async function GET(request: Request) {
   if (
     [caseCode, session, modality].some((value) => value && value.length > 40) ||
     (folder && folder.length > 500) ||
-    (year && !/^[1-9]$/.test(year))
+    (year && !/^[1-9]$/.test(year)) ||
+    (!guided && !caseCode)
   ) {
     return imageJson({ error: "Richiesta non valida" }, 400);
   }
@@ -59,18 +66,18 @@ export async function GET(request: Request) {
     return imageJson({
       images: rows.map((row) => ({
         id: row.id,
-        caseCode: row.case_code,
-        mimeType: row.mime_type,
+        projection: row.projection,
         width: row.width,
         height: row.height,
+        mimeType: row.mime_type,
         ...(guided
           ? {
+              caseCode: row.case_code,
               folder: row.folder_path,
               year: row.year,
               session: row.session,
               modality: row.modality,
               district: row.district,
-              projection: row.projection,
             }
           : {}),
       })),

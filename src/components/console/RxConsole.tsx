@@ -25,7 +25,7 @@ import { TirocinioView } from "@/components/valutazione/TirocinioView";
 import { CASES, DEFAULT_TECHNIQUE, getCase } from "@/data/cases";
 import { evaluateExam, presentArtifacts } from "@/lib/evaluation";
 import { evaluationFromArchive } from "@/lib/osceEvaluation";
-import { armCasePlates, hydrateImageStore } from "@/lib/imageStore";
+import { armCasePlates, casePlatesReady, hydrateImageStore } from "@/lib/imageStore";
 import { formatClock } from "@/lib/number";
 import { clampTechnique } from "@/lib/rxGeometry";
 import {
@@ -94,6 +94,9 @@ export function RxConsole() {
   const [report, setReport] = useState<Report | null>(null);
   const timer = useRef<number | null>(null);
   const pausedRef = useRef(false);
+  /** Cambia a ogni nuova prova: uno scatto in attesa della lastra non deve finire nella prova successiva. */
+  const examRef = useRef(0);
+  const [plateMissing, setPlateMissing] = useState(false);
   const sessionRaw = useSyncExternalStore(subscribeSessions, getSessionSnapshot, () => "[]");
   const progress = useSyncExternalStore(subscribeProgress, getProgressSnapshot, () => "");
   const sessions = useMemo(() => readSessions(sessionRaw), [sessionRaw]);
@@ -128,6 +131,8 @@ export function RxConsole() {
   }, []);
 
   function resetExam() {
+    examRef.current += 1;
+    setPlateMissing(false);
     if (timer.current !== null) window.clearTimeout(timer.current);
     setTechnique(clampTechnique(DEFAULT_TECHNIQUE));
     setShots([]);
@@ -162,13 +167,25 @@ export function RxConsole() {
     void armCasePlates(getCase(id));
   }
 
-  function expose(detail?: { breathHeld?: boolean }) {
+  async function expose(detail?: { breathHeld?: boolean }) {
     if (acquiring || shots.length >= 3 || !doorClosed || aecBlocksExposure(technique)) return;
     const draft = technique;
     const breathHeld = Boolean(detail?.breathHeld);
     const remaining = unremovedFieldMetals(acceptance, clinical);
     const metal = remaining.length > 0;
     setAcquiring(true);
+    setPlateMissing(false);
+    if (!casePlatesReady(clinical)) {
+      const exam = examRef.current;
+      await armCasePlates(clinical);
+      if (exam !== examRef.current) return;
+      if (!casePlatesReady(clinical)) {
+        // Senza la lastra del caso il motore userebbe un altro distretto: l'esposizione non viene registrata.
+        setAcquiring(false);
+        setPlateMissing(true);
+        return;
+      }
+    }
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
       try {
@@ -413,7 +430,7 @@ export function RxConsole() {
           onReject={(index, reason) =>
             setShots((current) => current.map((item, i) => (i === index ? { ...item, rejectReason: reason } : item)))
           }
-          onExpose={expose}
+          onExpose={(detail) => void expose(detail)}
           onDeliver={deliver}
           onPauseChange={(paused) => {
             pausedRef.current = paused;
@@ -425,6 +442,11 @@ export function RxConsole() {
           }}
           {...viewProps}
         />
+        {plateMissing ? (
+          <p role="alert" className="fixed bottom-24 left-1/2 z-50 w-[min(92vw,460px)] -translate-x-1/2 rounded-2xl bg-white px-4 py-3 text-center text-[14px] text-[#141a18] shadow-lg">
+            Radiografia del caso non disponibile. L&apos;esposizione non è stata registrata e il DAP non è variato: verificare la connessione e ripetere il comando.
+          </p>
+        ) : null}
         {overlays}
       </>
     );
