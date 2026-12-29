@@ -42,3 +42,6 @@ yarn-error.log*
 next-env.d.ts
 
 raw-cases-archive/
+
+# riepilogo locale di npm run images:ingest
+/ingest-report.json
