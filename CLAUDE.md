@@ -10,8 +10,9 @@ Simulatore didattico di tecnica radiografica convenzionale per il Corso di Laure
 - **TypeScript in modalità `strict`**, con alias `@/*` verso `src/*`. Non introdurre `any` né `@ts-ignore` per aggirare un errore di tipo.
 - **Tailwind CSS 4**. Riutilizzare i pulsanti e le schede di `src/components/ui/buttons.ts`.
 - **Three.js** con modelli GLB compressi **Draco** (decoder in `public/draco/`).
-- **Persistenza attuale, solo nel browser:** `localStorage` per sessioni, avanzamento e ripassi; IndexedDB per le immagini.
-- **Evoluzione prevista, non ancora presente nel codice:** Supabase per Storage delle immagini, Auth, Postgres e pgvector (RAG). Non presupporne l'esistenza e non anticiparne le dipendenze senza richiesta esplicita.
+- **Persistenza nel browser:** `localStorage` per sessioni, avanzamento e ripassi; IndexedDB per le immagini.
+- **Persistenza sul server:** Neon Postgres (`src/lib/db.ts`, schema in `db/schema.sql`) e bucket privato S3-compatibile (`src/lib/storage.ts`) per il catalogo delle lastre. Senza variabili d'ambiente le route rispondono 503 e la build non fallisce.
+- **Evoluzione prevista, non ancora presente nel codice:** Auth e RAG con pgvector (tabelle `rag_*` predisposte ma vuote). Non presupporne l'esistenza e non anticiparne le dipendenze senza richiesta esplicita.
 
 ## Struttura
 
@@ -26,7 +27,8 @@ Simulatore didattico di tecnica radiografica convenzionale per il Corso di Laure
 | `src/data/` | Casi, flashcard, base di conoscenza clinica, cataloghi anatomici |
 | `src/lib/` | Fisica (`rxPhysics.ts`), geometria (`rxGeometry.ts`), valutazione (`evaluation.ts`, `osceEvaluation.ts`, `eval/`), archivi locali |
 | `src/types/rx.ts` | Tipi di dominio condivisi |
-| `scripts/` | Esportazione dei modelli 3D da Blender |
+| `scripts/` | Esportazione dei modelli 3D da Blender, migrazione del database, conversione e caricamento delle lastre |
+| `app/api/images/` | Catalogo delle lastre e URL firmati temporanei |
 
 I distretti sono otto (`BodyDistrict`): torace, addome, rachide, spalla, polso, femore, piede, caviglia. Testi, soglie e controlli devono dipendere dal distretto del caso: non presupporre il torace.
 
