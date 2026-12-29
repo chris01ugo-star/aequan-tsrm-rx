@@ -2,13 +2,13 @@
  * Converte in WebP i PNG del docente e, soltanto con --apply, li carica nel bucket privato
  * e li registra in rx_images. Uso: `npm run images:ingest -- --help`.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import sharp from "sharp";
 import { getSql, type Sql } from "@/lib/db";
-import { assertStorageKey, checkBucket, isStorageConfigured, uploadBuffer } from "@/lib/storage";
+import { checkBucket, deleteObject, imageStorageKey, isStorageConfigured, uploadBuffer } from "@/lib/storage";
 import type { BodyDistrict } from "@/types/rx";
 import { loadEnv, REPO_ROOT, safeMessage } from "./scriptEnv";
 
@@ -47,6 +47,8 @@ type FileReport = {
   file: string;
   status: "converted" | "uploaded" | "already-present" | "duplicate" | "failed";
   storageKey?: string;
+  /** Oggetto forse rimasto nel bucket senza riga in rx_images: da eliminare a mano. */
+  orphanKey?: string;
   originalBytes: number;
   webpBytes?: number;
   bitDepth?: string;
@@ -137,25 +139,15 @@ async function listPngs(root: string): Promise<{ files: SourceFile[]; ignored: n
   return { files, ignored };
 }
 
-function slug(value: string): string {
-  const ascii = value
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .slice(0, 80)
-    .replace(/^-+|-+$/g, "");
-  return ascii || "senza-nome";
-}
-
-function baseKey(file: SourceFile): string {
-  const folders = file.folder ? file.folder.split("/").map(slug) : [];
-  return ["images", ...folders, slug(file.name.replace(/\.png$/i, ""))].join("/");
+/** Parole minuscole e senza accenti contenute nel percorso. */
+function pathWords(value: string): Set<string> {
+  const ascii = value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return new Set(ascii.split(/[^a-z0-9]+/));
 }
 
 /** Valore ricavato dai nomi delle cartelle soltanto se univoco; altrimenti null, da compilare in seguito. */
 function fromFolder<T extends string>(folder: string, allowed: readonly T[]): T | null {
-  const words = new Set(folder.split("/").flatMap((part) => slug(part).split("-")));
+  const words = pathWords(folder);
   const found = allowed.filter((value) => words.has(value));
   return found.length === 1 ? found[0] : null;
 }
@@ -175,6 +167,7 @@ async function convert(source: Buffer, options: Options) {
   if (options.maxDim) {
     pipeline = pipeline.resize({ width: options.maxDim, height: options.maxDim, fit: "inside", withoutEnlargement: true });
   }
+  // sharp non copia EXIF, XMP, IPTC e testi del PNG se non richiesto: non aggiungere withMetadata() o keepMetadata().
   const { data, info } = await pipeline.webp({ quality: options.quality, effort: 5 }).toBuffer({ resolveWithObject: true });
   return { data, width: info.width, height: info.height, bitDepth: is16Bit ? "16-bit" : "8-bit", warning };
 }
@@ -202,18 +195,33 @@ async function withRetry<T>(action: () => Promise<T>, attempts = 3): Promise<T> 
   }
 }
 
-async function prepareUpload(): Promise<{ sql: Sql; existing: { sha256: string; storage_key: string }[] }> {
+async function prepareUpload(): Promise<{ sql: Sql; storedHashes: Set<string> }> {
   const sql = getSql();
   if (!sql || !isStorageConfigured()) {
     throw new Error("Variabili di database o storage assenti in .env.local (vedere .env.example)");
   }
-  const existing = (await withRetry(() => sql`SELECT sha256, storage_key FROM rx_images`).catch((error: unknown) => {
+  const existing = (await withRetry(() => sql`SELECT sha256 FROM rx_images`).catch((error: unknown) => {
     throw new Error(`Catalogo rx_images non leggibile: verificare DATABASE_URL ed eseguire npm run db:migrate. ${safeMessage(error)}`);
-  })) as { sha256: string; storage_key: string }[];
+  })) as { sha256: string }[];
   await withRetry(checkBucket).catch((error: unknown) => {
     throw new Error(`Bucket non accessibile: verificare S3_BUCKET, endpoint, regione e credenziali. ${safeMessage(error)}`);
   });
-  return { sql, existing };
+  return { sql, storedHashes: new Set(existing.map((row) => row.sha256)) };
+}
+
+/**
+ * Dopo un errore elimina l'oggetto, ma solo se il database conferma che la riga non esiste:
+ * la risposta di un inserimento riuscito può andare persa, e la riga resterebbe senza immagine.
+ */
+async function cleanUp(sql: Sql, id: string, storageKey: string): Promise<"registered" | "deleted" | "orphan"> {
+  try {
+    const rows = await withRetry(() => sql`SELECT 1 FROM rx_images WHERE id = ${id}::uuid`);
+    if (rows.length > 0) return "registered";
+    await withRetry(() => deleteObject(storageKey));
+    return "deleted";
+  } catch {
+    return "orphan";
+  }
 }
 
 function megabytes(bytes: number): string {
@@ -239,8 +247,6 @@ async function main() {
   if (files.length === 0) throw new Error("Nessun PNG trovato in --input");
   const selected = options.limit ? files.slice(0, options.limit) : files;
   const upload = options.apply ? await prepareUpload() : null;
-  const storedHashes = new Set(upload?.existing.map((row) => row.sha256));
-  const usedKeys = new Set(upload?.existing.map((row) => row.storage_key));
   const seenHashes = new Map<string, string>();
   const reports: FileReport[] = [];
 
@@ -251,7 +257,7 @@ async function main() {
     try {
       const source = await readFile(file.absolute);
       const sha256 = createHash("sha256").update(source).digest("hex");
-      if (storedHashes.has(sha256)) return { ...report, status: "already-present" };
+      if (upload?.storedHashes.has(sha256)) return { ...report, status: "already-present" };
       const twin = seenHashes.get(sha256);
       if (twin) return { ...report, status: "duplicate", warning: `Contenuto identico a ${twin}` };
       seenHashes.set(sha256, file.relative);
@@ -261,38 +267,47 @@ async function main() {
       report.bitDepth = webp.bitDepth;
       report.warning = webp.warning;
 
-      // Nomi diversi possono produrre lo stesso slug: in quel caso si aggiunge parte dell'impronta.
-      const base = baseKey(file);
-      const storageKey = usedKeys.has(`${base}.webp`) ? `${base}-${sha256.slice(0, 12)}.webp` : `${base}.webp`;
-      assertStorageKey(storageKey);
-      usedKeys.add(storageKey);
-      report.storageKey = storageKey;
-
       if (options.sampleOut) {
-        const target = path.join(options.sampleOut, storageKey.slice("images/".length));
+        const target = path.join(options.sampleOut, file.relative);
         await mkdir(path.dirname(target), { recursive: true });
-        await writeFile(target, webp.data);
-        await writeFile(target.replace(/\.webp$/, ".png"), source);
+        await writeFile(target, source);
+        await writeFile(`${target}.webp`, webp.data);
       }
 
       if (upload) {
         const { sql } = upload;
-        await withRetry(() => uploadBuffer(storageKey, webp.data, "image/webp"));
+        const id = randomUUID();
+        const storageKey = imageStorageKey(id);
         const metadata = JSON.stringify({ quality: options.quality, maxDim: options.maxDim });
-        await withRetry(
-          () => sql`
-            INSERT INTO rx_images (
-              storage_key, folder_path, original_filename, district, projection, mime_type,
-              width, height, bit_depth, original_bytes, compressed_bytes, sha256, metadata
-            ) VALUES (
-              ${storageKey}, ${file.folder}, ${file.name}, ${fromFolder(file.folder, DISTRICTS)},
-              ${fromFolder(file.folder, PROJECTIONS)?.toUpperCase() ?? null}, 'image/webp',
-              ${webp.width}, ${webp.height}, ${webp.bitDepth}, ${source.byteLength}, ${webp.data.byteLength},
-              ${sha256}, ${metadata}::jsonb
-            )
-            ON CONFLICT (sha256) DO NOTHING
-          `,
-        );
+        let failure: unknown = null;
+        try {
+          await withRetry(() => uploadBuffer(storageKey, webp.data, "image/webp"));
+          await withRetry(
+            () => sql`
+              INSERT INTO rx_images (
+                id, storage_key, folder_path, original_filename, district, projection, mime_type,
+                width, height, bit_depth, original_bytes, compressed_bytes, sha256, metadata
+              ) VALUES (
+                ${id}::uuid, ${storageKey}, ${file.folder}, ${file.name}, ${fromFolder(file.folder, DISTRICTS)},
+                ${fromFolder(file.folder, PROJECTIONS)?.toUpperCase() ?? null}, 'image/webp',
+                ${webp.width}, ${webp.height}, ${webp.bitDepth}, ${source.byteLength}, ${webp.data.byteLength},
+                ${sha256}, ${metadata}::jsonb
+              )
+              ON CONFLICT (sha256) DO NOTHING
+              RETURNING id
+            `,
+          ).then((rows) => {
+            if (rows.length === 0) throw new Error("Impronta già registrata da un'altra esecuzione");
+          });
+        } catch (error) {
+          failure = error;
+        }
+        if (failure) {
+          const outcome = await cleanUp(sql, id, storageKey);
+          if (outcome === "orphan") report.orphanKey = storageKey;
+          if (outcome !== "registered") throw failure;
+        }
+        report.storageKey = storageKey;
         report.status = "uploaded";
       }
       return report;
@@ -326,6 +341,7 @@ async function main() {
   const allOriginalBytes = files.reduce((sum, file) => sum + file.bytes, 0);
   const ratio = originalBytes > 0 ? webpBytes / originalBytes : null;
   const sixteenBit = reports.filter((report) => report.bitDepth === "16-bit");
+  const orphanKeys = reports.flatMap((report) => report.orphanKey ?? []);
   const partial = reports.length < files.length;
   const projectedBytes = ratio === null ? null : Math.round(allOriginalBytes * ratio);
   const summary = {
@@ -341,6 +357,7 @@ async function main() {
     alreadyPresent: count("already-present"),
     duplicates: count("duplicate"),
     failed: count("failed"),
+    orphanKeys,
     originalBytes,
     webpBytes,
     savedPercent: ratio === null ? null : Number(((1 - ratio) * 100).toFixed(1)),
@@ -362,6 +379,9 @@ Peso WebP:          ${megabytes(webpBytes)}${ratio === null ? "" : ` (risparmio 
 PNG a 16 bit:       ${sixteenBit.length}${sixteenBit.length ? " (il WebP è a 8 bit: controllarne la resa)" : ""}`);
   for (const report of sixteenBit.slice(0, 20)) console.log(`  - ${report.file}${report.warning ? `: ${report.warning}` : ""}`);
   if (sixteenBit.length > 20) console.log(`  - e altri ${sixteenBit.length - 20}, elencati nel riepilogo`);
+  if (orphanKeys.length) {
+    console.warn(`Oggetti forse orfani nel bucket: ${orphanKeys.length}, elencati in orphanKeys nel riepilogo`);
+  }
   if (partial && projectedBytes !== null) {
     console.log(`Stima sull'intera cartella: ${megabytes(allOriginalBytes)} PNG, circa ${megabytes(projectedBytes)} WebP`);
   }

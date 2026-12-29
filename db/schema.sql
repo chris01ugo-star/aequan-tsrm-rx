@@ -10,6 +10,7 @@ CREATE EXTENSION IF NOT EXISTS vector;
 -- Catalogo delle lastre didattiche. I file risiedono nel bucket privato.
 CREATE TABLE IF NOT EXISTS rx_images (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  -- Chiave opaca images/<id>.webp: compare nell'URL firmato, quindi non contiene nomi o cartelle.
   storage_key TEXT UNIQUE NOT NULL,
   -- Percorso leggibile della cartella del docente, con separatore '/'. Vuoto per la radice.
   folder_path TEXT NOT NULL,

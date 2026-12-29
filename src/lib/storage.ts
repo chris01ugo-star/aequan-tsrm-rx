@@ -1,5 +1,5 @@
 import "server-only";
-import { GetObjectCommand, HeadBucketCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, HeadBucketCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 type Storage = { client: S3Client; bucket: string };
@@ -39,11 +39,20 @@ export function isStorageConfigured(): boolean {
   return getStorage() !== null;
 }
 
-/** Solo segmenti minuscoli sotto `images/`: esclude `..`, barre iniziali o doppie, `\` e caratteri codificati. */
-const STORAGE_KEY = /^images\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.[a-z0-9]+$/;
+/**
+ * Solo `images/<uuid>.webp`, con l'UUID di rx_images.id. La chiave compare nell'URL firmato:
+ * cartelle e nomi originali rivelerebbero la diagnosi in modalità esame.
+ */
+const STORAGE_KEY = /^images\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.webp$/;
+
+export function imageStorageKey(id: string): string {
+  const storageKey = `images/${id}.webp`;
+  assertStorageKey(storageKey);
+  return storageKey;
+}
 
 export function assertStorageKey(storageKey: string): void {
-  if (storageKey.length > 1024 || !STORAGE_KEY.test(storageKey)) throw new Error("Chiave di archivio non valida");
+  if (!STORAGE_KEY.test(storageKey)) throw new Error("Chiave di archivio non valida");
 }
 
 /** URL di lettura temporaneo. La chiave deve provenire dal database, mai dal client. */
@@ -57,6 +66,12 @@ export async function uploadBuffer(storageKey: string, body: Uint8Array, content
   assertStorageKey(storageKey);
   const { client, bucket } = requireStorage();
   await client.send(new PutObjectCommand({ Bucket: bucket, Key: storageKey, Body: body, ContentType: contentType }));
+}
+
+export async function deleteObject(storageKey: string): Promise<void> {
+  assertStorageKey(storageKey);
+  const { client, bucket } = requireStorage();
+  await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: storageKey }));
 }
 
 /** Verifica credenziali e bucket prima di un caricamento massivo. */
