@@ -5,6 +5,7 @@
  * Se WebGL2 manca, la stessa formula gira su Canvas 2D / CPU.
  */
 
+import { aecLoad } from "@/lib/aec";
 import { presetById, presetDrlDGyCm2, type AnatomyPreset } from "@/data/anatomyPresets";
 import { stampUnremovedMetal } from "@/lib/foreignMetal";
 import { getActiveSet, getEngineMode, resolvePlate, sourceLabel, type PlatePixels, type PlateSlot } from "@/lib/imageStore";
@@ -400,57 +401,12 @@ function fluenceScale(technique: Technique, preset: AnatomyPreset, cutoff: numbe
   return (technique.mas / preset.refMas) * distance * kvp * grid * (1 - 0.12 * cutoff);
 }
 
-/**
- * Spessore ottico letto dalle camere. L'aria diretta (trasmissione 1) vale opacità massima: è la taratura
- * con cui sono stati fissati mAs, EI e DI in AEC. Modificarla cambia il punteggio, quindi resta separata
- * dalla resa dell'immagine.
- */
-function chamberTau(transmission: number): number {
-  return -Math.log(transmission >= 0.9999 ? 1e-4 : Math.max(transmission, 1e-4));
-}
-
-function chamberLoad(transmission: Float32Array<ArrayBufferLike>, technique: Technique): number {
-  const boxes = [
-    technique.aecChambers.right ? { x: -9, y: 3 } : null,
-    technique.aecChambers.center ? { x: 0, y: 7.5 } : null,
-    technique.aecChambers.left ? { x: 9, y: 3 } : null,
-  ].filter((item): item is { x: number; y: number } => item !== null);
-  if (boxes.length === 0) return 1;
-  const loads: number[] = [];
-  let field = 0;
-  let fieldN = 0;
-  for (let i = 0; i < transmission.length; i += 8) {
-    const tau = chamberTau(transmission[i]);
-    if (tau > 0.08) {
-      field += tau;
-      fieldN += 1;
-    }
-  }
-  const fieldTau = fieldN > 0 ? field / fieldN : 0.4;
-  for (const box of boxes) {
-    const cx = ((0.5 + box.x / FIELD_CM) * OUT) | 0;
-    const cy = ((0.5 + box.y / FIELD_CM) * OUT) | 0;
-    const hw = ((6.2 / FIELD_CM) * OUT) / 2;
-    const hh = ((10.4 / FIELD_CM) * OUT) / 2;
-    let sum = 0;
-    let n = 0;
-    for (let y = Math.max(0, cy - hh); y < Math.min(OUT, cy + hh); y += 2) {
-      for (let x = Math.max(0, cx - hw); x < Math.min(OUT, cx + hw); x += 2) {
-        sum += chamberTau(transmission[(y | 0) * OUT + (x | 0)]);
-        n += 1;
-      }
-    }
-    const tau = n > 0 ? sum / n : 0.05;
-    loads.push(Math.min(4.2, Math.max(0.28, tau / Math.max(fieldTau, 0.08))));
-  }
-  return loads.reduce((sum, value) => sum + value, 0) / loads.length;
-}
-
-function terminatedMas(technique: Technique, preset: AnatomyPreset, transmission: Float32Array<ArrayBufferLike>, cutoff: number): number {
+/** mAs a cui l'AEC termina: a camera coperta come nella lastra centrata il DI è zero, per ogni spessore del paziente. */
+function terminatedMas(technique: Technique, preset: AnatomyPreset, load: number, aecMas: number, cutoff: number): number {
   const probe = { ...technique, mas: preset.refMas };
   const scale = Math.max(0.05, fluenceScale(probe, preset, cutoff));
   const density = 1.25 ** technique.aecDensityStep;
-  const mas = (preset.refMas * chamberLoad(transmission, technique) * density) / scale;
+  const mas = (preset.refMas * load * density * aecMas) / scale;
   return Math.round(Math.min(80, Math.max(0.5, mas)) * 10) / 10;
 }
 
@@ -623,14 +579,23 @@ function renderWith(
   const habitusPreview = computeExposurePhysics(technique, options?.subject, options?.breathCommandGiven);
   const contrast = kvpContrast(technique.kvp, preset.refKv);
   const habitus = habitusPreview.patient.thicknessRatio;
-  const transmission =
-    shadeGpu(plate, gray, technique, preset, artifact, habitus, contrast) ??
-    shadeCpu(plate, gray, technique, preset, artifact, habitus, contrast);
+  const shade = (view: Technique) =>
+    shadeGpu(plate, gray, view, preset, artifact, habitus, contrast) ??
+    shadeCpu(plate, gray, view, preset, artifact, habitus, contrast);
+  const transmission = shade(technique);
   const cutoff = habitusPreview.gridCutoff;
-  const delivered =
-    technique.exposureMode === "aec"
-      ? { ...technique, mas: terminatedMas(technique, preset, transmission, cutoff) }
-      : technique;
+  let delivered = technique;
+  if (technique.exposureMode === "aec") {
+    const centered = {
+      ...technique,
+      centeringOffsetXCm: 0,
+      centeringOffsetYCm: 0,
+      tubeAngulationCCDeg: 0,
+      tubeAngulationMLDeg: 0,
+    };
+    const load = aecLoad(transmission, shade(centered), OUT, technique.aecChambers);
+    delivered = { ...technique, mas: terminatedMas(technique, preset, load, habitusPreview.patient.aecMas, cutoff) };
+  }
   const physics = computeExposurePhysics(delivered, options?.subject, options?.breathCommandGiven);
   const fluence = Math.max(0.05, fluenceScale(delivered, preset, physics.gridCutoff));
   const heel = Math.min(0.18, anodeHeelAmplitude(toRoomGeometry(delivered)));
